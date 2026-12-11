@@ -1,0 +1,407 @@
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../id3.dart';
+import '../library.dart';
+import '../player.dart';
+import 'widgets.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key, required this.library, required this.player});
+  final LibraryStore library;
+  final PlayerController player;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final _focus = FocusNode(debugLabel: 'home');
+  final _search = TextEditingController();
+  final _scroll = ScrollController();
+  String _query = '';
+  String? _genre, _artist, _album;
+  SortKey _sortKey = SortKey.artist;
+  bool _ascending = true;
+  final Set<int> _selected = {};
+  int? _anchor;
+  List<Track> _view = const [];
+
+  // Double-click detection.
+  DateTime _lastClick = DateTime(0);
+  int _lastClickIndex = -1;
+
+  // Number-key rating: "7" then "." within 2 seconds = 7.5.
+  int? _pendingDigit;
+  DateTime _pendingAt = DateTime(0);
+
+  LibraryStore get lib => widget.library;
+  PlayerController get player => widget.player;
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    _search.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  // ------------------------------------------------------------ filtering
+
+  static List<String> _distinct(Iterable<String> values) =>
+      values.toSet().toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
+  List<Track> _searchFilter(List<Track> all) {
+    final tokens = _query.toLowerCase().split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
+    if (tokens.isEmpty) return all;
+    return all.where((t) => tokens.every(t.searchText.contains)).toList();
+  }
+
+  // ------------------------------------------------------------ actions
+
+  List<Track> get _selectedTracks => _view.where((t) => _selected.contains(t.id)).toList();
+
+  List<Track> get _ratingTargets {
+    final s = _selectedTracks;
+    if (s.isNotEmpty) return s;
+    final c = player.current;
+    return c == null ? const [] : [c];
+  }
+
+  Future<void> _rate(List<Track> targets, double? rating) async {
+    if (targets.isEmpty) return;
+    final failed = await lib.setRating(targets, rating);
+    if (failed > 0 && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text("Couldn't save the rating into $failed file${failed == 1 ? '' : 's'} "
+              '(it may be read-only or in use).')));
+    }
+  }
+
+  Future<void> _rateWithDialog(List<Track> targets) async {
+    if (targets.isEmpty) return;
+    final subtitle = targets.length == 1 ? '${targets.first.title} — ${targets.first.artist}' : '${targets.length} songs';
+    final v = await showRatingDialog(context, targets.first.rating, subtitle: subtitle);
+    if (v == null) return;
+    await _rate(targets, v < 0 ? null : v);
+    _focus.requestFocus();
+  }
+
+  Future<void> _chooseFolder() async {
+    final path = await FilePicker.platform.getDirectoryPath(dialogTitle: 'Choose your music folder');
+    if (path != null) await lib.setMusicFolder(path);
+  }
+
+  void _playFrom(int index) {
+    if (index >= 0 && index < _view.length) player.playList(_view, index);
+  }
+
+  void _onRowDown(int i, PointerDownEvent e) {
+    _focus.requestFocus();
+    if (i >= _view.length) return;
+    final t = _view[i];
+    if (isSecondaryClick(e)) {
+      if (!_selected.contains(t.id)) {
+        setState(() {
+          _selected
+            ..clear()
+            ..add(t.id);
+          _anchor = i;
+        });
+      }
+      _showContextMenu(e.position);
+      return;
+    }
+    final now = DateTime.now();
+    if (i == _lastClickIndex && now.difference(_lastClick) < const Duration(milliseconds: 400)) {
+      _lastClickIndex = -1;
+      _playFrom(i);
+      return;
+    }
+    _lastClick = now;
+    _lastClickIndex = i;
+    final kb = HardwareKeyboard.instance;
+    setState(() {
+      if (kb.isShiftPressed && _anchor != null && _anchor! < _view.length) {
+        final a = math.min(_anchor!, i), b = math.max(_anchor!, i);
+        _selected
+          ..clear()
+          ..addAll(_view.sublist(a, b + 1).map((t) => t.id));
+      } else if (kb.isMetaPressed || kb.isControlPressed) {
+        if (!_selected.remove(t.id)) _selected.add(t.id);
+        _anchor = i;
+      } else {
+        _selected
+          ..clear()
+          ..add(t.id);
+        _anchor = i;
+      }
+    });
+  }
+
+  Future<void> _showContextMenu(Offset position) async {
+    final targets = _selectedTracks;
+    if (targets.isEmpty) return;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(position & const Size(1, 1), Offset.zero & overlay.size),
+      items: [
+        const PopupMenuItem(value: 'play', child: Text('Play')),
+        const PopupMenuItem(value: 'next', child: Text('Play Next')),
+        const PopupMenuItem(value: 'queue', child: Text('Add to Queue')),
+        const PopupMenuDivider(),
+        const PopupMenuItem(value: 'rate', child: Text('Set Rating…')),
+        const PopupMenuItem(value: 'clear', child: Text('Clear Rating')),
+        if (Platform.isMacOS) ...[
+          const PopupMenuDivider(),
+          const PopupMenuItem(value: 'reveal', child: Text('Show in Finder')),
+        ],
+      ],
+    );
+    switch (choice) {
+      case 'play':
+        _playFrom(_view.indexOf(targets.first));
+      case 'next':
+        player.playNext(targets);
+      case 'queue':
+        player.addToQueue(targets);
+      case 'rate':
+        await _rateWithDialog(targets);
+      case 'clear':
+        await _rate(targets, null);
+      case 'reveal':
+        await Process.run('open', ['-R', targets.first.path]);
+    }
+    _focus.requestFocus();
+  }
+
+  void _moveSelection(int delta) {
+    if (_view.isEmpty) return;
+    var i = _anchor ?? -1;
+    i = (i + delta).clamp(0, _view.length - 1);
+    setState(() {
+      _selected
+        ..clear()
+        ..add(_view[i].id);
+      _anchor = i;
+    });
+    // Keep the row on screen.
+    if (_scroll.hasClients) {
+      final top = i * kRowHeight;
+      final pos = _scroll.position;
+      if (top < pos.pixels) {
+        _scroll.jumpTo(top);
+      } else if (top + kRowHeight > pos.pixels + pos.viewportDimension) {
+        _scroll.jumpTo(math.min(pos.maxScrollExtent, top + kRowHeight - pos.viewportDimension));
+      }
+    }
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    // Typing in the search box must not rate songs.
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx != null && (ctx.widget is EditableText || ctx.findAncestorWidgetOfExactType<EditableText>() != null)) {
+      return KeyEventResult.ignored;
+    }
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.arrowDown) {
+      _moveSelection(1);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowUp) {
+      _moveSelection(-1);
+      return KeyEventResult.handled;
+    }
+    if (e is KeyRepeatEvent) return KeyEventResult.ignored;
+    if (k == LogicalKeyboardKey.space) {
+      player.toggle();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter) {
+      final s = _selectedTracks;
+      if (s.isNotEmpty) _playFrom(_view.indexOf(s.first));
+      return KeyEventResult.handled;
+    }
+    final ch = e.character;
+    if (ch != null && ch.length == 1 && '0123456789'.contains(ch)) {
+      final d = int.parse(ch);
+      _pendingDigit = d == 0 ? null : d;
+      _pendingAt = DateTime.now();
+      _rate(_ratingTargets, d == 0 ? 10 : d.toDouble());
+      return KeyEventResult.handled;
+    }
+    if ((ch == '.' || ch == ',' || k == LogicalKeyboardKey.numpadDecimal) && _pendingDigit != null) {
+      if (DateTime.now().difference(_pendingAt) < const Duration(seconds: 2)) {
+        _rate(_ratingTargets, _pendingDigit! + 0.5);
+      }
+      _pendingDigit = null;
+      return KeyEventResult.handled;
+    }
+    if (ch == '-') {
+      _rate(_ratingTargets, null);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  // ------------------------------------------------------------ build
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Focus(
+        focusNode: _focus,
+        autofocus: true,
+        onKeyEvent: _onKey,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([lib, player]),
+          builder: (context, _) {
+            final all = _searchFilter(lib.tracks);
+            final genres = _distinct(all.map((t) => t.browseGenre));
+            final inGenre = _genre == null ? all : all.where((t) => t.browseGenre == _genre).toList();
+            final artists = _distinct(inGenre.map((t) => t.browseArtist));
+            final inArtist = _artist == null ? inGenre : inGenre.where((t) => t.browseArtist == _artist).toList();
+            final albums = _distinct(inArtist.map((t) => t.browseAlbum));
+            final inAlbum = _album == null ? inArtist : inArtist.where((t) => t.browseAlbum == _album).toList();
+            _view = sortTracks(inAlbum, _sortKey, _ascending);
+
+            return Column(children: [
+              PlayerBar(
+                player: player,
+                search: _search,
+                onSearch: (q) => setState(() => _query = q),
+                onRateCurrent: () {
+                  final c = player.current;
+                  if (c != null) _rateWithDialog([c]);
+                },
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: Row(children: [
+                  SizedBox(width: 200, child: Sidebar(library: lib, onChooseFolder: _chooseFolder)),
+                  const VerticalDivider(width: 1),
+                  Expanded(
+                    child: lib.tracks.isEmpty
+                        ? _emptyState()
+                        : Column(children: [
+                            SizedBox(
+                              height: 170,
+                              child: Row(children: [
+                                Expanded(
+                                  child: BrowserColumn(
+                                    title: 'Genre',
+                                    plural: 'Genres',
+                                    items: genres,
+                                    selected: _genre,
+                                    onSelect: (v) => setState(() {
+                                      _genre = v;
+                                      _artist = null;
+                                      _album = null;
+                                      _focus.requestFocus();
+                                    }),
+                                  ),
+                                ),
+                                const VerticalDivider(width: 1),
+                                Expanded(
+                                  child: BrowserColumn(
+                                    title: 'Artist',
+                                    plural: 'Artists',
+                                    items: artists,
+                                    selected: _artist,
+                                    onSelect: (v) => setState(() {
+                                      _artist = v;
+                                      _album = null;
+                                      _focus.requestFocus();
+                                    }),
+                                  ),
+                                ),
+                                const VerticalDivider(width: 1),
+                                Expanded(
+                                  child: BrowserColumn(
+                                    title: 'Album',
+                                    plural: 'Albums',
+                                    items: albums,
+                                    selected: _album,
+                                    onSelect: (v) => setState(() {
+                                      _album = v;
+                                      _focus.requestFocus();
+                                    }),
+                                  ),
+                                ),
+                              ]),
+                            ),
+                            const Divider(height: 1),
+                            Expanded(
+                              child: TrackTable(
+                                tracks: _view,
+                                current: player.current,
+                                playing: player.playing,
+                                selected: _selected,
+                                sortKey: _sortKey,
+                                ascending: _ascending,
+                                scroll: _scroll,
+                                onSort: (k) => setState(() {
+                                  if (k == _sortKey) {
+                                    _ascending = !_ascending;
+                                  } else {
+                                    _sortKey = k;
+                                    _ascending = true;
+                                  }
+                                }),
+                                onRowDown: _onRowDown,
+                              ),
+                            ),
+                            _statusBar(),
+                          ]),
+                  ),
+                ]),
+              ),
+            ]);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _statusBar() {
+    final ms = _view.fold<int>(0, (a, t) => a + t.durationMs);
+    final hours = ms / 3600000;
+    final time = hours >= 1 ? '${hours.toStringAsFixed(1)} hours' : '${(ms / 60000).round()} minutes';
+    return Container(
+      height: 22,
+      alignment: Alignment.center,
+      color: const Color(0xFF232325),
+      child: Text('${_view.length} songs, $time',
+          style: const TextStyle(fontSize: 11, color: Colors.white54)),
+    );
+  }
+
+  Widget _emptyState() {
+    if (lib.scanning) {
+      return const Center(child: Text('Reading your music…', style: TextStyle(color: Colors.white54)));
+    }
+    return Center(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('🍋', style: TextStyle(fontSize: 56)),
+        const SizedBox(height: 12),
+        Text(lib.musicFolder == null ? 'Welcome to Lemon' : 'No MP3s found in that folder',
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 6),
+        const Text('Choose the folder where your music lives.', style: TextStyle(color: Colors.white54)),
+        const SizedBox(height: 16),
+        FilledButton(onPressed: _chooseFolder, child: const Text('Choose Music Folder…')),
+        const SizedBox(height: 24),
+        Text('Ratings: select a song and press 1–9 (0 = 10). Press . straight after for a half point, - to clear.',
+            style: const TextStyle(fontSize: 12, color: Colors.white38)),
+        Text('Lemon saves ratings inside the MP3 (${kRatingField} field), so they travel with the file.',
+            style: const TextStyle(fontSize: 12, color: Colors.white38)),
+      ]),
+    );
+  }
+}

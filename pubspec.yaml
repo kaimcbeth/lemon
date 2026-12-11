@@ -1,0 +1,24 @@
+name: lemon
+description: "Lemon: a music player with Soulseek downloads and out-of-10 ratings."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  just_audio: ^0.10.4
+  file_picker: ^10.1.0
+  sqlite3: ^2.7.5
+  sqlite3_flutter_libs: ^0.5.32
+  path_provider: ^2.1.5
+  path: ^1.9.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

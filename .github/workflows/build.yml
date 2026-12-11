@@ -1,0 +1,84 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: bash tool/ci_step.sh "pub get" flutter pub get
+      - run: bash tool/ci_step.sh "analyze" flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: bash tool/ci_step.sh "tests" flutter test
+
+  macos:
+    needs: check
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter create --platforms=macos,android --org com.kaimcbeth --project-name lemon .
+      - run: bash tool/patch_platforms.sh
+      - run: bash tool/ci_step.sh "macOS build" flutter build macos --release
+      - run: |
+          APP=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
+          ditto -c -k --sequesterRsrc --keepParent "$APP" Lemon-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lemon-mac
+          path: Lemon-mac.zip
+
+  android:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter create --platforms=macos,android --org com.kaimcbeth --project-name lemon .
+      - run: bash tool/patch_platforms.sh
+      - run: bash tool/ci_step.sh "Android build" flutter build apk --release
+      - run: cp build/app/outputs/flutter-apk/app-release.apk Lemon-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lemon-android
+          path: Lemon-android.apk
+
+  release:
+    needs: [macos, android]
+    if: always() && needs.macos.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest -y --cleanup-tag -R "$GITHUB_REPOSITORY" || true
+          gh release create latest dist/* -R "$GITHUB_REPOSITORY" --prerelease \
+            --target "$GITHUB_SHA" --title "Lemon (latest build)" \
+            --notes "Automatic build of ${GITHUB_SHA::7}. Mac: download Lemon-mac.zip. Android: Lemon-android.apk."

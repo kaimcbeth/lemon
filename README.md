@@ -1,0 +1,24 @@
+# 🍋 Lemon
+
+A Swinsian-style music player for Mac and Android that downloads from Soulseek, converts to 128 kbps MP3, and rates songs out of 10 (with half points).
+
+## Get the app
+
+Every change pushed to `main` is built automatically. Download the newest build from the **Releases** page ("Lemon (latest build)"):
+
+- **Mac:** `Lemon-mac.zip`. Unzip it and drag Lemon into Applications. The first time you open it, right-click → Open (it isn't signed by Apple yet).
+- **Android:** `Lemon-android.apk`
+
+## Ratings
+
+Ratings are stored **inside each MP3**, in a custom ID3v2 field: `TXXX:RATING10`, for example `7.5`. They travel with the file. No standard star rating is written.
+
+Keyboard: select a song, press `1`–`9` (`0` = 10), then `.` straight after for a half point. `-` clears the rating.
+
+## Build plan
+
+1. Mac player: library, playback and ratings ← *in progress*
+2. Soulseek search and download, 128 kbps conversion, folder sharing
+3. Smart playlists, tag editing, duplicates, Swinsian import
+4. QNAP sync service
+5. Android app

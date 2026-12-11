@@ -1,0 +1,312 @@
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:sqlite3/sqlite3.dart';
+
+import 'id3.dart';
+
+class Track {
+  Track({
+    required this.id,
+    required this.path,
+    this.title = '',
+    this.artist = '',
+    this.album = '',
+    this.albumArtist = '',
+    this.genre = '',
+    this.trackNo,
+    this.discNo,
+    this.year = '',
+    this.durationMs = 0,
+    this.bitrate = 0,
+    this.rating,
+    this.playCount = 0,
+    this.lastPlayed,
+    this.dateAdded = 0,
+  });
+
+  factory Track.fromRow(Row r) => Track(
+        id: r['id'] as int,
+        path: r['path'] as String,
+        title: (r['title'] as String?) ?? '',
+        artist: (r['artist'] as String?) ?? '',
+        album: (r['album'] as String?) ?? '',
+        albumArtist: (r['album_artist'] as String?) ?? '',
+        genre: (r['genre'] as String?) ?? '',
+        trackNo: r['track_no'] as int?,
+        discNo: r['disc_no'] as int?,
+        year: (r['year'] as String?) ?? '',
+        durationMs: (r['duration_ms'] as int?) ?? 0,
+        bitrate: (r['bitrate'] as int?) ?? 0,
+        rating: (r['rating'] as num?)?.toDouble(),
+        playCount: (r['play_count'] as int?) ?? 0,
+        lastPlayed: r['last_played'] as int?,
+        dateAdded: (r['date_added'] as int?) ?? 0,
+      );
+
+  final int id;
+  final String path;
+  final String title, artist, album, albumArtist, genre, year;
+  final int? trackNo, discNo;
+  final int durationMs, bitrate, dateAdded;
+  double? rating;
+  int playCount;
+  int? lastPlayed;
+
+  String get browseArtist {
+    final a = albumArtist.isNotEmpty ? albumArtist : artist;
+    return a.isEmpty ? 'Unknown Artist' : a;
+  }
+
+  String get browseAlbum => album.isEmpty ? 'Unknown Album' : album;
+  String get browseGenre => genre.isEmpty ? 'Unknown Genre' : genre;
+
+  late final String searchText = '$title $artist $album $albumArtist $genre'.toLowerCase();
+}
+
+enum SortKey { track, title, artist, album, genre, time, rating, plays }
+
+int _cmpStr(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
+
+int _albumOrder(Track a, Track b) {
+  var c = _cmpStr(a.album, b.album);
+  if (c != 0) return c;
+  c = (a.discNo ?? 0).compareTo(b.discNo ?? 0);
+  if (c != 0) return c;
+  c = (a.trackNo ?? 0).compareTo(b.trackNo ?? 0);
+  if (c != 0) return c;
+  return _cmpStr(a.title, b.title);
+}
+
+int _baseOrder(Track a, Track b) {
+  final c = _cmpStr(a.browseArtist, b.browseArtist);
+  return c != 0 ? c : _albumOrder(a, b);
+}
+
+List<Track> sortTracks(List<Track> list, SortKey key, bool ascending) {
+  int cmp(Track a, Track b) {
+    var c = switch (key) {
+      SortKey.track => (a.trackNo ?? 0).compareTo(b.trackNo ?? 0),
+      SortKey.title => _cmpStr(a.title, b.title),
+      SortKey.artist => _cmpStr(a.browseArtist, b.browseArtist),
+      SortKey.album => _albumOrder(a, b),
+      SortKey.genre => _cmpStr(a.genre, b.genre),
+      SortKey.time => a.durationMs.compareTo(b.durationMs),
+      SortKey.rating => (a.rating ?? -1).compareTo(b.rating ?? -1),
+      SortKey.plays => a.playCount.compareTo(b.playCount),
+    };
+    if (!ascending) c = -c;
+    return c != 0 ? c : _baseOrder(a, b);
+  }
+
+  return List.of(list)..sort(cmp);
+}
+
+// ---- background work (top-level so isolates capture nothing else) ----
+
+Map<String, List<int>> _listMp3Files(String folder) {
+  final out = <String, List<int>>{};
+  void walk(Directory d) {
+    List<FileSystemEntity> entries;
+    try {
+      entries = d.listSync(followLinks: false);
+    } catch (_) {
+      return;
+    }
+    for (final e in entries) {
+      final name = p.basename(e.path);
+      if (name.startsWith('.')) continue;
+      if (e is Directory) {
+        walk(e);
+      } else if (e is File && name.toLowerCase().endsWith('.mp3')) {
+        try {
+          final st = e.statSync();
+          out[e.path] = [st.modified.millisecondsSinceEpoch, st.size];
+        } catch (_) {}
+      }
+    }
+  }
+
+  walk(Directory(folder));
+  return out;
+}
+
+Future<Map<String, List<int>>> _listInBackground(String folder) => Isolate.run(() => _listMp3Files(folder));
+
+Future<List<Map<String, Object?>>> _readInBackground(List<String> paths) =>
+    Isolate.run(() => paths.map(readTrackFile).whereType<Map<String, Object?>>().toList());
+
+Future<bool> _writeRatingInBackground(String path, double? rating) =>
+    Isolate.run(() => Id3Tag.writeRating(path, rating));
+
+Future<Uint8List?> loadArtwork(String path) => Isolate.run(() => readPicture(path));
+
+/// The music library: an index (SQLite) of the MP3s in the music folder.
+/// The files themselves are the source of truth for ratings.
+class LibraryStore extends ChangeNotifier {
+  late final Database _db;
+  final List<Track> tracks = [];
+  String? musicFolder;
+  bool scanning = false;
+  int scanDone = 0, scanTotal = 0;
+  String? lastError;
+
+  Future<void> open() async {
+    final dir = await getApplicationSupportDirectory();
+    await dir.create(recursive: true);
+    _db = sqlite3.open(p.join(dir.path, 'lemon.db'));
+    _db.execute('''
+      CREATE TABLE IF NOT EXISTS tracks(
+        id INTEGER PRIMARY KEY,
+        path TEXT NOT NULL UNIQUE,
+        title TEXT, artist TEXT, album TEXT, album_artist TEXT, genre TEXT,
+        track_no INTEGER, disc_no INTEGER, year TEXT,
+        duration_ms INTEGER, bitrate INTEGER, rating REAL,
+        play_count INTEGER NOT NULL DEFAULT 0, last_played INTEGER,
+        date_added INTEGER, mtime INTEGER, size INTEGER
+      )''');
+    _db.execute('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)');
+    musicFolder = getSetting('music_folder');
+    _load();
+  }
+
+  String? getSetting(String key) {
+    final r = _db.select('SELECT value FROM settings WHERE key = ?', [key]);
+    return r.isEmpty ? null : r.first['value'] as String?;
+  }
+
+  void setSetting(String key, String value) =>
+      _db.execute('INSERT INTO settings(key, value) VALUES(?, ?) '
+          'ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value]);
+
+  void _load() {
+    tracks
+      ..clear()
+      ..addAll(_db.select('SELECT * FROM tracks').map(Track.fromRow));
+  }
+
+  Future<void> setMusicFolder(String folder) async {
+    musicFolder = folder;
+    setSetting('music_folder', folder);
+    notifyListeners();
+    await scan();
+  }
+
+  /// Finds new, changed and removed MP3s in the music folder.
+  Future<void> scan() async {
+    final folder = musicFolder;
+    if (folder == null || scanning) return;
+    scanning = true;
+    scanDone = 0;
+    scanTotal = 0;
+    lastError = null;
+    notifyListeners();
+    try {
+      final found = await _listInBackground(folder);
+      final existing = <String, Row>{
+        for (final r in _db.select('SELECT path, mtime, size FROM tracks')) r['path'] as String: r,
+      };
+      final toRead = <String>[];
+      found.forEach((path, st) {
+        final e = existing[path];
+        if (e == null || e['mtime'] != st[0] || e['size'] != st[1]) toRead.add(path);
+      });
+      final removed = existing.keys.where((k) => !found.containsKey(k)).toList();
+      if (removed.isNotEmpty) {
+        _db.execute('BEGIN');
+        final del = _db.prepare('DELETE FROM tracks WHERE path = ?');
+        for (final r in removed) {
+          del.execute([r]);
+        }
+        del.dispose();
+        _db.execute('COMMIT');
+      }
+      scanTotal = toRead.length;
+      notifyListeners();
+      const batch = 50;
+      for (var i = 0; i < toRead.length; i += batch) {
+        final chunk = toRead.sublist(i, math.min(i + batch, toRead.length));
+        final infos = await _readInBackground(chunk);
+        _upsert(infos, found);
+        scanDone = math.min(i + batch, toRead.length);
+        if (scanDone % 500 == 0 || scanDone == toRead.length) _load();
+        notifyListeners();
+      }
+      _load();
+    } catch (e) {
+      lastError = 'Scan failed: $e';
+    } finally {
+      scanning = false;
+      notifyListeners();
+    }
+  }
+
+  void _upsert(List<Map<String, Object?>> infos, Map<String, List<int>> stats) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _db.execute('BEGIN');
+    final stmt = _db.prepare('''
+      INSERT INTO tracks(path, title, artist, album, album_artist, genre, track_no, disc_no, year,
+                         duration_ms, bitrate, rating, mtime, size, date_added)
+      VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(path) DO UPDATE SET
+        title = excluded.title, artist = excluded.artist, album = excluded.album,
+        album_artist = excluded.album_artist, genre = excluded.genre,
+        track_no = excluded.track_no, disc_no = excluded.disc_no, year = excluded.year,
+        duration_ms = excluded.duration_ms, bitrate = excluded.bitrate,
+        rating = excluded.rating, mtime = excluded.mtime, size = excluded.size''');
+    for (final m in infos) {
+      final st = stats[m['path']] ?? [0, 0];
+      stmt.execute([
+        m['path'], m['title'], m['artist'], m['album'], m['album_artist'], m['genre'],
+        m['track_no'], m['disc_no'], m['year'], m['duration_ms'], m['bitrate'], m['rating'],
+        st[0], st[1], now,
+      ]);
+    }
+    stmt.dispose();
+    _db.execute('COMMIT');
+  }
+
+  /// Writes the rating into each file, then updates the index.
+  /// Returns how many files could not be written.
+  Future<int> setRating(List<Track> list, double? rating) async {
+    final value = rating == null ? null : normalizeRating(rating);
+    var failed = 0;
+    for (final t in list) {
+      final ok = await _writeRatingInBackground(t.path, value);
+      if (!ok) {
+        failed++;
+        continue;
+      }
+      final st = File(t.path).statSync();
+      _db.execute('UPDATE tracks SET rating = ?, mtime = ?, size = ? WHERE id = ?',
+          [value, st.modified.millisecondsSinceEpoch, st.size, t.id]);
+      t.rating = value;
+      for (final same in tracks) {
+        if (same.id == t.id && !identical(same, t)) same.rating = value;
+      }
+    }
+    notifyListeners();
+    return failed;
+  }
+
+  void recordPlay(Track t) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _db.execute('UPDATE tracks SET play_count = play_count + 1, last_played = ? WHERE id = ?', [now, t.id]);
+    for (final same in tracks) {
+      if (same.id == t.id) {
+        same.playCount++;
+        same.lastPlayed = now;
+      }
+    }
+    if (!tracks.any((x) => identical(x, t))) {
+      t.playCount++;
+      t.lastPlayed = now;
+    }
+    notifyListeners();
+  }
+}
