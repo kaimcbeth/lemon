@@ -1,0 +1,29 @@
+[
+  {
+    "version": "0.4",
+    "date": "2026-12-14",
+    "title": "Soulseek, playlists, the visualiser and Android",
+    "changes": [
+      "Search Soulseek and click Add to Library: Lemon downloads, converts to 128 kbps and files it in your music.",
+      "Share folders back to Soulseek. Your ratings are removed from every file you send.",
+      "Rate by pressing on the number and dragging up or down.",
+      "Playlists and smart playlists, like everything rated 8 or more that you added this month.",
+      "Edit song info and artwork for one song or many at once.",
+      "Find songs you have more than once, and move the extras to the Trash.",
+      "A full-window visualiser with four presets: Lemon Swirl, Battery Acid, Star Tunnel and Liquid Neon.",
+      "A short walkthrough the first time you open Lemon.",
+      "The Android app, with a phone layout, a mini player and a Now Playing screen.",
+      "A new lemon icon."
+    ]
+  },
+  {
+    "version": "0.1",
+    "date": "2026-12-11",
+    "title": "First Mac build",
+    "changes": [
+      "Browse your MP3s by genre, artist and album, with search and sortable columns.",
+      "Rate songs out of 10 in half points. Ratings are saved inside the MP3 file.",
+      "Play, pause, skip, queue songs and count plays."
+    ]
+  }
+]

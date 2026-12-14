@@ -1,0 +1,11 @@
+{
+  "cleanUrls": true,
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- .",
+  "redirects": [
+    { "source": "/download/mac", "destination": "https://github.com/kaimcbeth/lemon/releases/download/latest/Lemon-mac.zip", "permanent": false },
+    { "source": "/download/android", "destination": "https://github.com/kaimcbeth/lemon/releases/download/latest/Lemon-android.apk", "permanent": false }
+  ],
+  "headers": [
+    { "source": "/changelog.json", "headers": [{ "key": "Cache-Control", "value": "public, max-age=300" }] }
+  ]
+}

@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lemon — a music player for people who rate everything</title>
+<meta name="description" content="Lemon is a music player for Mac and Android. Find music on Soulseek, keep it as tidy 128 kbps MP3s, and rate every song out of 10.">
+<link rel="icon" href="/favicon.png">
+<meta property="og:title" content="Lemon">
+<meta property="og:description" content="Find it on Soulseek. Keep it tidy. Rate it out of ten.">
+<meta property="og:image" content="/img/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --peel: #F5D90A;
+    --rind: #E2B800;
+    --pith: #FFF8CF;
+    --ink: #26210A;
+    --leaf: #2F7A35;
+    --chrome: #2C2E5A;
+    --chrome-hi: #6E74C9;
+    --display: "Bricolage Grotesque", system-ui, sans-serif;
+    --body: "Atkinson Hyperlegible", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--peel);
+    color: var(--ink);
+    font: 400 1.0625rem/1.55 var(--body);
+  }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+  header.top { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font: 800 1.5rem/1 var(--display); letter-spacing: -0.02em; }
+  .brand img { width: 40px; height: 40px; }
+  nav.top a { margin-left: 22px; text-decoration: none; font-weight: 700; }
+  nav.top a:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+  /* Hero: words on the left, a 2003-style player window on the right */
+  .hero { display: grid; grid-template-columns: 1fr 1.08fr; gap: 56px; align-items: center; padding: 36px 0 72px; }
+  .hero h1 {
+    font: 800 clamp(2.7rem, 6.2vw, 5.1rem)/0.94 var(--display);
+    letter-spacing: -0.035em;
+    margin: 0 0 22px;
+    font-variation-settings: "opsz" 96;
+  }
+  .hero p.lede { font-size: 1.2rem; max-width: 30em; margin: 0 0 30px; }
+  .downloads { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 15px 22px; border-radius: 14px;
+    background: var(--ink); color: var(--peel);
+    text-decoration: none; font: 700 1.05rem/1 var(--body);
+    box-shadow: 0 4px 0 #000;
+    transition: transform .08s, box-shadow .08s;
+  }
+  .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #000; }
+  .btn.secondary { background: var(--pith); color: var(--ink); box-shadow: 0 4px 0 var(--rind); }
+  .btn svg { width: 20px; height: 20px; flex: none; }
+  .build { margin-top: 14px; font-size: .92rem; opacity: .78; min-height: 1.4em; }
+
+  .player {
+    border-radius: 18px 18px 26px 26px;
+    padding: 10px 10px 14px;
+    background: linear-gradient(180deg, var(--chrome-hi), var(--chrome) 22%, #1a1b3a);
+    box-shadow: inset 0 2px 0 rgba(255,255,255,.35), inset 0 -3px 0 rgba(0,0,0,.4), 0 26px 50px -18px rgba(38,33,10,.55);
+    transform: rotate(1.2deg);
+  }
+  .player .titlebar { display: flex; align-items: center; gap: 8px; color: #E8EAFF; font: 700 .85rem/1 var(--body); padding: 2px 8px 10px; }
+  .player .titlebar .dots { margin-left: auto; display: flex; gap: 6px; }
+  .player .titlebar .dots i { width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff9, #0000 60%), var(--peel); display: block; }
+  .player .titlebar .dots i + i { background: radial-gradient(circle at 35% 35%, #fff9, #0000 60%), #8DE07F; }
+  .player .titlebar .dots i + i + i { background: radial-gradient(circle at 35% 35%, #fff9, #0000 60%), #FF7A6B; }
+  .screen { position: relative; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; background: #000; box-shadow: inset 0 0 0 2px #0008; }
+  .screen canvas { width: 100%; height: 100%; display: block; }
+  .screen .now { position: absolute; left: 14px; bottom: 12px; color: #fff; font: 700 .9rem/1.3 var(--body); text-shadow: 0 1px 6px #000; }
+  .screen .now span { display: block; font-weight: 400; opacity: .75; font-size: .8rem; }
+  .controls { display: flex; align-items: center; gap: 10px; padding: 12px 6px 0; }
+  .controls button {
+    width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer;
+    background: linear-gradient(180deg, #fff, #c9cbe8); color: var(--chrome);
+    box-shadow: inset 0 -2px 0 #0003, 0 2px 4px #0006;
+    display: grid; place-items: center;
+  }
+  .controls button.play { width: 50px; height: 50px; background: linear-gradient(180deg, #fff6a8, var(--peel)); color: var(--ink); }
+  .controls button svg { width: 18px; height: 18px; }
+  .controls .preset { margin-left: auto; color: #E8EAFF; font: 700 .85rem/1 var(--body); text-align: right; }
+  .controls .preset small { display: block; font-weight: 400; opacity: .7; margin-top: 4px; }
+
+  /* Screens */
+  section { padding: 64px 0; }
+  h2 { font: 800 clamp(2rem, 4vw, 3rem)/1 var(--display); letter-spacing: -0.03em; margin: 0 0 14px; }
+  .section-lede { max-width: 36em; margin: 0 0 36px; font-size: 1.1rem; }
+  .shots { display: grid; grid-template-columns: 1.9fr 1fr; gap: 28px; align-items: center; }
+  .shots figure { margin: 0; }
+  .shots img { width: 100%; height: auto; display: block; border-radius: 12px; box-shadow: 0 20px 40px -22px #26210A99; }
+  .shots .phones { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .shots .phones img { border-radius: 18px; border: 5px solid var(--ink); }
+  figcaption { font-size: .9rem; margin-top: 10px; opacity: .8; }
+
+  .peel { background: var(--pith); border-radius: 36px; padding: 56px 48px; }
+  .features { display: grid; grid-template-columns: repeat(2, 1fr); gap: 34px 48px; margin: 0; padding: 0; list-style: none; }
+  .features h3 { font: 800 1.35rem/1.15 var(--display); margin: 0 0 6px; letter-spacing: -0.01em; }
+  .features p { margin: 0; max-width: 30em; }
+  .rating-demo { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 8px; background: var(--peel); font-weight: 700; cursor: ns-resize; user-select: none; touch-action: none; }
+
+  /* Changelog: a dated timeline */
+  .log { list-style: none; padding: 0; margin: 0; border-left: 4px solid var(--ink); }
+  .log > li { position: relative; padding: 0 0 44px 34px; }
+  .log > li::before { content: ""; position: absolute; left: -14px; top: 4px; width: 24px; height: 24px; border-radius: 50%; background: var(--peel); border: 4px solid var(--ink); }
+  .log > li:first-child::before { background: var(--leaf); }
+  .log time { font-weight: 700; }
+  .log h3 { font: 800 1.6rem/1.1 var(--display); margin: 4px 0 12px; letter-spacing: -0.02em; }
+  .log .ver { display: inline-block; margin-left: 10px; padding: 3px 9px; border-radius: 999px; background: var(--ink); color: var(--peel); font: 700 .8rem/1.2 var(--body); vertical-align: 3px; }
+  .log ul { margin: 0; padding-left: 1.1em; max-width: 40em; }
+  .log ul li { margin: 5px 0; }
+
+  .help { display: grid; grid-template-columns: repeat(2, 1fr); gap: 40px; }
+  .help h3 { font: 800 1.3rem/1.2 var(--display); margin: 0 0 8px; }
+  .help ol { margin: 0; padding-left: 1.2em; }
+  .help li { margin: 6px 0; }
+
+  footer { padding: 40px 0 60px; font-size: .95rem; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
+
+  @media (max-width: 860px) {
+    .hero { grid-template-columns: 1fr; gap: 40px; padding-top: 12px; }
+    .player { transform: none; }
+    .shots { grid-template-columns: 1fr; }
+    .features, .help { grid-template-columns: 1fr; }
+    .peel { padding: 36px 22px; border-radius: 24px; }
+    nav.top a:first-child { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .btn { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="/"><img src="/img/icon.png" alt="">Lemon</a>
+    <nav class="top"><a href="#features">What it does</a><a href="#changelog">Changelog</a><a href="#download">Download</a></nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div>
+        <h1>Find it. Keep it tidy. Rate it out of ten.</h1>
+        <p class="lede">Lemon is a music player for Mac and Android. It finds albums on Soulseek, keeps them as 128&nbsp;kbps MP3s, and lets you score every song in half points. Your ratings are saved inside the files themselves.</p>
+        <div class="downloads" id="download">
+          <a class="btn" href="/download/mac">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.8-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9-.1 0-2.6-1-2.6-4.1zM13.9 4.9c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3-1.5z"/></svg>
+            Download for Mac
+          </a>
+          <a class="btn secondary" href="/download/android">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.5 9.5H6.5a1 1 0 0 0-1 1V17a1.5 1.5 0 0 0 1.5 1.5H8V21a1 1 0 0 0 2 0v-2.5h4V21a1 1 0 0 0 2 0v-2.5h1A1.5 1.5 0 0 0 18.5 17v-6.5a1 1 0 0 0-1-1zM4 9.5a1 1 0 0 0-1 1V15a1 1 0 0 0 2 0v-4.5a1 1 0 0 0-1-1zm16 0a1 1 0 0 0-1 1V15a1 1 0 0 0 2 0v-4.5a1 1 0 0 0-1-1zM15.5 4.2l1-1.6a.3.3 0 0 0-.5-.3l-1 1.6A6.2 6.2 0 0 0 12 3.3c-1 0-2 .2-3 .6l-1-1.6a.3.3 0 0 0-.5.3l1 1.6A5.2 5.2 0 0 0 6 8.5h12a5.2 5.2 0 0 0-2.5-4.3zM9.5 6.8a.7.7 0 1 1 0-1.4.7.7 0 0 1 0 1.4zm5 0a.7.7 0 1 1 0-1.4.7.7 0 0 1 0 1.4z"/></svg>
+            Download for Android
+          </a>
+        </div>
+        <p class="build" id="build">Free. Always the newest build.</p>
+      </div>
+
+      <div class="player" aria-label="Lemon's visualiser, running live">
+        <div class="titlebar">Lemon Visualiser<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+        <div class="screen">
+          <canvas id="vis" width="640" height="400" aria-hidden="true"></canvas>
+          <div class="now">Glasshouse<span>Velvet Harbor — Night Swimming</span></div>
+        </div>
+        <div class="controls">
+          <button type="button" id="prev" aria-label="Previous visualisation"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+          <button type="button" class="play" id="pause" aria-label="Pause visualiser"><svg viewBox="0 0 24 24" fill="currentColor" id="pauseIcon"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
+          <button type="button" id="next" aria-label="Next visualisation"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6z"/></svg></button>
+          <div class="preset" id="presetName">Lemon Swirl<small>Click the arrows to switch</small></div>
+        </div>
+      </div>
+    </div>
+
+    <section aria-labelledby="look">
+      <h2 id="look">On your Mac and your phone</h2>
+      <p class="section-lede">A column browser and a proper song list on the Mac, like the players you grew up with. On Android, tabs, a mini player and a big Now Playing screen.</p>
+      <div class="shots">
+        <figure>
+          <img src="/img/mac-library.webp" alt="Lemon on a Mac: genre, artist and album columns above a song list with ratings" loading="lazy" width="1024" height="674">
+          <figcaption>Your library, with every rating in yellow.</figcaption>
+        </figure>
+        <div class="phones">
+          <figure><img src="/img/android-library.webp" alt="Lemon on Android: a list of songs with ratings" loading="lazy" width="540" height="1200"></figure>
+          <figure><img src="/img/android-nowplaying.webp" alt="Lemon on Android: the Now Playing screen with a 5.5 rating" loading="lazy" width="540" height="1200"></figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="peel" aria-labelledby="what">
+      <h2 id="what">What it does</h2>
+      <p class="section-lede">Everything you need to go from “I want that album” to listening and rating it.</p>
+      <ul class="features">
+        <li><h3>Add albums straight from Soulseek</h3><p>Search like you would in Nicotine+. Results are grouped into albums with the fastest, most complete source first. Click Add to Library and it downloads, converts and turns up in your music.</p></li>
+        <li><h3>Rate in half points</h3><p>Press on a rating and drag up or down. Try it: <span class="rating-demo" id="rateDemo" tabindex="0" role="slider" aria-label="Example rating" aria-valuemin="0" aria-valuemax="10" aria-valuenow="7.5">★ <span id="rateVal">7.5</span></span>. Ratings live inside each MP3, so they go wherever the file goes.</p></li>
+        <li><h3>Tidy 128&nbsp;kbps library</h3><p>Every download becomes a 128&nbsp;kbps MP3 with its tags and artwork kept, so your library stays small enough to carry around.</p></li>
+        <li><h3>Smart playlists</h3><p>Make playlists that fill themselves, like everything rated 8 or more that you added this month, or songs you haven’t played in a year.</p></li>
+        <li><h3>Fix names and artwork</h3><p>Edit song info for one song or a whole album at once, and find the songs you have more than once.</p></li>
+        <li><h3>Share back, privately</h3><p>Pick folders to share on Soulseek. Lemon strips your ratings from every file it sends.</p></li>
+      </ul>
+    </section>
+
+    <section id="changelog" aria-labelledby="changes">
+      <h2 id="changes">Changelog</h2>
+      <p class="section-lede">What’s new in each version. The download buttons always give you the latest one.</p>
+      <ol class="log" id="log"><li><p>Loading the changelog…</p></li></ol>
+    </section>
+
+    <section class="peel" aria-labelledby="installing">
+      <h2 id="installing">Installing</h2>
+      <div class="help">
+        <div>
+          <h3>Mac</h3>
+          <ol>
+            <li>Download and double-click the zip.</li>
+            <li>Drag Lemon into your Applications folder.</li>
+            <li>The first time, right-click Lemon and choose Open. If your Mac still blocks it, go to System Settings → Privacy &amp; Security and click Open Anyway.</li>
+          </ol>
+        </div>
+        <div>
+          <h3>Android</h3>
+          <ol>
+            <li>Download the APK on your phone and tap it.</li>
+            <li>If asked, allow your browser to install apps.</li>
+            <li>Open Lemon and allow “All files access” so it can read your music and save ratings.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>🍋 Lemon</span>
+    <a href="https://github.com/kaimcbeth/lemon">Source on GitHub</a>
+    <a href="https://github.com/kaimcbeth/lemon/releases/tag/latest">All downloads</a>
+  </div>
+</footer>
+
+<script>
+// ---------------------------------------------------------------- latest build date
+fetch('https://api.github.com/repos/kaimcbeth/lemon/releases/tags/latest')
+  .then(r => r.ok ? r.json() : null)
+  .then(rel => {
+    if (!rel) return;
+    const d = new Date(rel.published_at || rel.created_at);
+    document.getElementById('build').textContent =
+      'Free. Latest build: ' + d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) + '.';
+  }).catch(() => {});
+
+// ---------------------------------------------------------------- changelog
+fetch('/changelog.json').then(r => r.json()).then(entries => {
+  const log = document.getElementById('log');
+  log.innerHTML = '';
+  for (const e of entries) {
+    const li = document.createElement('li');
+    const time = document.createElement('time');
+    time.dateTime = e.date;
+    time.textContent = new Date(e.date + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+    const h = document.createElement('h3');
+    h.textContent = e.title;
+    const v = document.createElement('span');
+    v.className = 'ver';
+    v.textContent = 'v' + e.version;
+    h.appendChild(v);
+    const ul = document.createElement('ul');
+    for (const c of e.changes) { const i = document.createElement('li'); i.textContent = c; ul.appendChild(i); }
+    li.append(time, h, ul);
+    log.appendChild(li);
+  }
+}).catch(() => {
+  document.getElementById('log').innerHTML = '<li><p>Couldn’t load the changelog. Try refreshing the page.</p></li>';
+});
+
+// ---------------------------------------------------------------- rating demo
+(() => {
+  const el = document.getElementById('rateDemo'), out = document.getElementById('rateVal');
+  let v = 7.5, startY = 0, startV = 0, dragging = false;
+  const fmt = x => x <= 0 ? '–' : (x % 1 ? x.toFixed(1) : String(x));
+  const set = x => { v = Math.max(0, Math.min(10, Math.round(x * 2) / 2)); out.textContent = fmt(v); el.setAttribute('aria-valuenow', v); };
+  el.addEventListener('pointerdown', e => { dragging = true; startY = e.clientY; startV = v; el.setPointerCapture(e.pointerId); });
+  el.addEventListener('pointermove', e => { if (dragging) set(startV + Math.round((startY - e.clientY) / 7) * 0.5); });
+  el.addEventListener('pointerup', () => dragging = false);
+  el.addEventListener('keydown', e => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { set(v + 0.5); e.preventDefault(); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { set(v - 0.5); e.preventDefault(); }
+  });
+})();
+
+// ---------------------------------------------------------------- the visualiser
+(() => {
+  const canvas = document.getElementById('vis');
+  const ctx = canvas.getContext('2d');
+  const buf = document.createElement('canvas');
+  buf.width = canvas.width; buf.height = canvas.height;
+  const b = buf.getContext('2d');
+  const W = canvas.width, H = canvas.height, cx = W / 2, cy = H / 2, R = Math.min(W, H);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const names = ['Lemon Swirl', 'Battery Acid', 'Star Tunnel', 'Liquid Neon'];
+  let preset = 0, t = 0, running = !reduce, last = performance.now();
+  const bands = new Array(24).fill(0), peaks = new Array(24).fill(0);
+
+  // No audio on the website, so a made-up beat drives it.
+  function music() {
+    const beat = Math.pow(Math.max(0, Math.sin(t * Math.PI * 2 * 2.05)), 6);
+    for (let i = 0; i < 24; i++) {
+      const target = Math.min(1, (0.35 + 0.3 * Math.sin(t * (1.1 + i * 0.13) + i)) * (1 - i / 40) + beat * (i < 6 ? 0.6 : 0.15));
+      bands[i] += (target - bands[i]) * (target > bands[i] ? 0.6 : 0.12);
+      peaks[i] = Math.max(peaks[i] - 0.006, bands[i]);
+    }
+  }
+  const bass = () => (bands[0] + bands[1] + bands[2] + bands[3]) / 4;
+  const level = () => bands.reduce((a, x) => a + x, 0) / 24;
+  const hsl = (h, l = 55) => `hsl(${((h % 360) + 360) % 360} 95% ${l}%)`;
+
+  function feedback({ zoom = 1.02, rot = 0, keep = 0.9, hue = 3, dy = 0 }) {
+    b.globalCompositeOperation = 'copy';
+    b.drawImage(canvas, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.globalAlpha = keep;
+    if ('filter' in ctx) ctx.filter = `hue-rotate(${hue}deg)`;
+    ctx.translate(cx, cy + dy); ctx.rotate(rot); ctx.scale(zoom, zoom); ctx.translate(-cx, -cy);
+    ctx.drawImage(buf, 0, 0);
+    ctx.restore();
+    if ('filter' in ctx) ctx.filter = 'none';
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'lighter';
+  }
+
+  function frame() {
+    music();
+    switch (preset) {
+      case 0: {
+        feedback({ zoom: 1.012 + bass() * 0.03, rot: 0.012 + bass() * 0.03, keep: 0.93, hue: 4 });
+        for (let i = 0; i < 24; i++) {
+          const a = i / 24 * Math.PI * 2 + t * 0.7, r = R * (0.12 + bands[i] * 0.28);
+          ctx.fillStyle = hsl(t * 40 + i * 15, 45 + bands[i] * 20);
+          ctx.beginPath(); ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 2 + bands[i] * R * 0.025, 0, 7); ctx.fill();
+          ctx.fillStyle = hsl(t * 40 + 180 + i * 10, 60);
+          ctx.beginPath(); ctx.arc(cx + Math.cos(-a * 1.5) * r * .6, cy + Math.sin(-a * 1.5) * r * .6, 1.5 + bands[i] * R * 0.015, 0, 7); ctx.fill();
+        }
+        break;
+      }
+      case 1: {
+        feedback({ zoom: 1, keep: 0.72, hue: 1, dy: -2 - bass() * 6 });
+        ctx.globalCompositeOperation = 'source-over';
+        const w = W / 24;
+        for (let i = 0; i < 24; i++) {
+          const h = bands[i] * H * 0.42, x = i * w + w * 0.12;
+          const g = ctx.createLinearGradient(0, cy - h, 0, cy + h);
+          g.addColorStop(0, hsl(i * 8 + t * 20, 60)); g.addColorStop(.5, hsl(i * 8 + t * 20 + 60, 30)); g.addColorStop(1, hsl(i * 8 + t * 20, 60));
+          ctx.fillStyle = g; ctx.fillRect(x, cy - h, w * 0.76, h * 2);
+          const p = peaks[i] * H * 0.42;
+          ctx.fillStyle = '#fff'; ctx.fillRect(x, cy - p - 4, w * .76, 3); ctx.fillRect(x, cy + p + 1, w * .76, 3);
+        }
+        break;
+      }
+      case 2: {
+        feedback({ zoom: 0.965 - bass() * 0.02, rot: -0.02, keep: 0.94, hue: -5 });
+        const n = 5 + Math.round(level() * 4);
+        for (let ring = 0; ring < 2; ring++) {
+          ctx.beginPath();
+          for (let k = 0; k <= n * 2; k++) {
+            const a = k / (n * 2) * Math.PI * 2 + t * (ring ? -1.1 : 0.8), bb = bands[(k * 3 + ring * 7) % 24];
+            const r = R * (k % 2 ? 0.16 + bb * 0.08 : 0.34 + bb * 0.12) * (ring ? 0.6 : 1);
+            const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+            k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+          }
+          ctx.strokeStyle = hsl(t * 60 + ring * 140); ctx.lineWidth = 2 + level() * 4; ctx.stroke();
+        }
+        break;
+      }
+      default: {
+        feedback({ zoom: 1, keep: 0.9, hue: 6, dy: 3 + bass() * 8 });
+        for (let line = 0; line < 3; line++) {
+          ctx.beginPath();
+          for (let x = 0; x <= W; x += 6) {
+            const u = x / W, bb = bands[Math.min(23, Math.floor(u * 23))];
+            const y = cy + Math.sin(u * Math.PI * (3 + line) + t * (2 + line)) * H * 0.08 * (0.5 + level()) + (line - 1) * H * 0.12 - bb * H * 0.22 * (line % 2 ? -1 : 1);
+            x ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+          }
+          ctx.strokeStyle = hsl(t * 30 + line * 110); ctx.lineWidth = 3 + level() * 5; ctx.stroke();
+        }
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (running) { t += dt; frame(); }
+    requestAnimationFrame(loop);
+  }
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  if (reduce) { for (let i = 0; i < 90; i++) { t += 1 / 30; frame(); } }
+  requestAnimationFrame(loop);
+
+  const label = document.getElementById('presetName');
+  const show = () => { label.firstChild.textContent = names[preset]; };
+  document.getElementById('next').onclick = () => { preset = (preset + 1) % 4; show(); };
+  document.getElementById('prev').onclick = () => { preset = (preset + 3) % 4; show(); };
+  const pauseBtn = document.getElementById('pause');
+  pauseBtn.onclick = () => {
+    running = !running;
+    pauseBtn.setAttribute('aria-label', running ? 'Pause visualiser' : 'Play visualiser');
+    document.getElementById('pauseIcon').innerHTML = running
+      ? '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>'
+      : '<path d="M7 5v14l11-7z"/>';
+  };
+  if (reduce) {
+    pauseBtn.setAttribute('aria-label', 'Play visualiser');
+    document.getElementById('pauseIcon').innerHTML = '<path d="M7 5v14l11-7z"/>';
+  }
+  canvas.parentElement.addEventListener('click', () => document.getElementById('next').click());
+})();
+</script>
+</body>
+</html>
