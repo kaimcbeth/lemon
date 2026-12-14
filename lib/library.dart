@@ -88,7 +88,8 @@ int _baseOrder(Track a, Track b) {
   return c != 0 ? c : _albumOrder(a, b);
 }
 
-List<Track> sortTracks(List<Track> list, SortKey key, bool ascending) {
+List<Track> sortTracks(List<Track> list, SortKey? key, bool ascending) {
+  if (key == null) return List.of(list);
   int cmp(Track a, Track b) {
     var c = switch (key) {
       SortKey.track => (a.trackNo ?? 0).compareTo(b.trackNo ?? 0),
@@ -264,6 +265,30 @@ class LibraryStore extends ChangeNotifier {
     }
     _db.execute('COMMIT');
     notifyListeners();
+  }
+
+  /// Moves files to the Trash (Finder on Mac, deleted elsewhere) and forgets them.
+  Future<int> trashTracks(List<Track> list) async {
+    var failed = 0;
+    for (final t in list) {
+      try {
+        if (Platform.isMacOS) {
+          final escaped = t.path.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
+          final r = await Process.run('osascript', ['-e', 'tell application "Finder" to delete POSIX file "$escaped"']);
+          if (r.exitCode != 0) throw Exception(r.stderr);
+        } else {
+          await File(t.path).delete();
+        }
+        _db.execute('DELETE FROM tracks WHERE id = ?', [t.id]);
+        _db.execute('DELETE FROM playlist_tracks WHERE track_id = ?', [t.id]);
+      } catch (_) {
+        failed++;
+      }
+    }
+    _load();
+    _loadPlaylists();
+    notifyListeners();
+    return failed;
   }
 
   List<Track> tracksFor(Playlist pl) {

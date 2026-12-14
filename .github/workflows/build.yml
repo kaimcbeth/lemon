@@ -48,7 +48,7 @@ jobs:
           APP=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
           BIN=$(ls "$APP/Contents/MacOS/" | head -1)
           n=1
-          for s in main browse search rating menu welcome scanning soulseek downloads settings; do
+          for s in main browse search rating menu welcome scanning soulseek downloads settings playlist smart tags duplicates; do
             LEMON_DEMO=$s "$APP/Contents/MacOS/$BIN" &
             pid=$!
             sleep 14

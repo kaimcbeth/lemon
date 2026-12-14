@@ -337,7 +337,7 @@ class TrackTable extends StatelessWidget {
   final Track? current;
   final bool playing;
   final Set<int> selected;
-  final SortKey sortKey;
+  final SortKey? sortKey;
   final bool ascending;
   final ValueChanged<SortKey> onSort;
   final void Function(int index, PointerDownEvent event) onRowDown;
@@ -433,7 +433,7 @@ bool isSecondaryClick(PointerDownEvent e) => (e.buttons & kSecondaryMouseButton)
 
 // ---------------------------------------------------------------- sidebar
 
-enum Section { music, soulseek, downloads }
+enum Section { music, playlist, duplicates, soulseek, downloads }
 
 class Sidebar extends StatelessWidget {
   const Sidebar({
@@ -486,6 +486,7 @@ class Sidebar extends StatelessWidget {
         const Text('LIBRARY', style: header),
         const SizedBox(height: 6),
         _item(Icons.library_music, 'Music', Section.music, trailing: '${library.tracks.length}'),
+        _item(Icons.content_copy, 'Duplicates', Section.duplicates),
         const SizedBox(height: 14),
         const Text('SOULSEEK', style: header),
         const SizedBox(height: 6),

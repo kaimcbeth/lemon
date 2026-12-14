@@ -9,8 +9,11 @@ import '../downloads.dart';
 import '../id3.dart';
 import '../library.dart';
 import '../player.dart';
+import '../playlists.dart';
 import '../soulseek/client.dart';
+import 'playlists_ui.dart';
 import 'soulseek_view.dart';
+import 'tag_editor.dart';
 import 'widgets.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -42,12 +45,16 @@ class _HomeScreenState extends State<HomeScreen> {
   final _scroll = ScrollController();
   String _query = '';
   String? _genre, _artist, _album;
-  SortKey _sortKey = SortKey.artist;
+  SortKey? _sortKey = SortKey.artist;
   bool _ascending = true;
   final Set<int> _selected = {};
   int? _anchor;
   List<Track> _view = const [];
   Section _section = Section.music;
+  int? _playlistId;
+
+  Playlist? get _playlist =>
+      _section == Section.playlist ? lib.playlists.where((p) => p.id == _playlistId).firstOrNull : null;
 
   // Double-click detection.
   DateTime _lastClick = DateTime(0);
@@ -85,6 +92,24 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() => _section = Section.downloads);
       case 'settings':
         await _openSettings();
+      case 'playlist':
+        final pl = lib.createPlaylist('Road Trip', tracks: lib.tracks.where((t) => (t.rating ?? 0) >= 8).take(14).toList());
+        lib.createPlaylist('Rainy Sundays');
+        lib.createPlaylist('Top Rated', smart: SmartRules(rules: [Rule(RuleField.rating, '>=', '9')]));
+        setState(() {
+          _section = Section.playlist;
+          _playlistId = pl.id;
+          _sortKey = null;
+        });
+      case 'smart':
+        lib.createPlaylist('Road Trip');
+        await showSmartPlaylistDialog(context,
+            name: 'Fresh Favourites',
+            rules: SmartRules(rules: [Rule(RuleField.rating, '>=', '8'), Rule(RuleField.added, 'within', '30')], limit: 50));
+      case 'tags':
+        await showTagEditor(context, lib, lib.tracks.where((t) => t.album == 'Lanterns').toList());
+      case 'duplicates':
+        setState(() => _section = Section.duplicates);
       case 'rating':
         await showRatingDialog(context, 7.5, subtitle: 'Glasshouse — Velvet Harbor');
       case 'menu':
@@ -212,12 +237,17 @@ class _HomeScreenState extends State<HomeScreen> {
         const PopupMenuDivider(),
         const PopupMenuItem(value: 'rate', child: Text('Set Rating…')),
         const PopupMenuItem(value: 'clear', child: Text('Clear Rating')),
-        if (Platform.isMacOS) ...[
-          const PopupMenuDivider(),
-          const PopupMenuItem(value: 'reveal', child: Text('Show in Finder')),
-        ],
+        const PopupMenuDivider(),
+        PopupMenuItem(value: 'edit', child: Text(targets.length > 1 ? 'Edit Info for ${targets.length} Songs…' : 'Edit Info…')),
+        const PopupMenuItem(value: 'addpl', child: Text('Add to Playlist…')),
+        if (_playlist != null && !_playlist!.isSmart)
+          const PopupMenuItem(value: 'rmpl', child: Text('Remove from Playlist')),
+        const PopupMenuDivider(),
+        if (Platform.isMacOS) const PopupMenuItem(value: 'reveal', child: Text('Show in Finder')),
+        const PopupMenuItem(value: 'trash', child: Text('Move to Trash…')),
       ],
     );
+    if (!mounted) return;
     switch (choice) {
       case 'play':
         _playFrom(_view.indexOf(targets.first));
@@ -231,8 +261,59 @@ class _HomeScreenState extends State<HomeScreen> {
         await _rate(targets, null);
       case 'reveal':
         await Process.run('open', ['-R', targets.first.path]);
+      case 'edit':
+        await showTagEditor(context, lib, targets);
+      case 'addpl':
+        await _addToPlaylist(targets, position);
+      case 'rmpl':
+        lib.removeFromPlaylist(_playlist!, targets);
+        setState(_selected.clear);
+      case 'trash':
+        await _trash(targets);
     }
     _focus.requestFocus();
+  }
+
+  Future<void> _addToPlaylist(List<Track> targets, Offset position) async {
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final normal = lib.playlists.where((p) => !p.isSmart).toList();
+    final choice = await showMenu<int>(
+      context: context,
+      position: RelativeRect.fromRect(position & const Size(1, 1), Offset.zero & overlay.size),
+      items: [
+        const PopupMenuItem(value: -1, child: Text('New Playlist…')),
+        if (normal.isNotEmpty) const PopupMenuDivider(),
+        for (final p in normal) PopupMenuItem(value: p.id, child: Text(p.name)),
+      ],
+    );
+    if (choice == null || !mounted) return;
+    if (choice == -1) {
+      final name = await askName(context, 'New Playlist', 'Untitled Playlist');
+      if (name != null) lib.createPlaylist(name, tracks: targets);
+    } else {
+      lib.addToPlaylist(normal.firstWhere((p) => p.id == choice), targets);
+    }
+  }
+
+  Future<void> _trash(List<Track> targets) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(targets.length == 1 ? 'Move “${targets.first.title}” to the Trash?' : 'Move ${targets.length} songs to the Trash?'),
+        content: const Text('The files go to the Trash, so you can still get them back from there.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Move to Trash')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final failed = await lib.trashTracks(targets);
+    if (!mounted) return;
+    setState(_selected.clear);
+    if (failed > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Couldn't move $failed file(s) to the Trash.")));
+    }
   }
 
   void _moveSelection(int delta) {
@@ -274,7 +355,14 @@ class _HomeScreenState extends State<HomeScreen> {
       return KeyEventResult.handled;
     }
     if (e is KeyRepeatEvent) return KeyEventResult.ignored;
-    if (_section != Section.music && k != LogicalKeyboardKey.space) return KeyEventResult.ignored;
+    if (_section != Section.music && _section != Section.playlist && k != LogicalKeyboardKey.space) {
+      return KeyEventResult.ignored;
+    }
+    if (k == LogicalKeyboardKey.keyI && (HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isControlPressed)) {
+      final s = _selectedTracks;
+      if (s.isNotEmpty) showTagEditor(context, lib, s);
+      return KeyEventResult.handled;
+    }
     if (k == LogicalKeyboardKey.space) {
       player.toggle();
       return KeyEventResult.handled;
@@ -318,7 +406,8 @@ class _HomeScreenState extends State<HomeScreen> {
         child: ListenableBuilder(
           listenable: Listenable.merge([lib, player, widget.client, widget.downloads]),
           builder: (context, _) {
-            final all = _searchFilter(lib.tracks);
+            final pl = _playlist;
+            final all = _searchFilter(pl == null ? lib.tracks : lib.tracksFor(pl));
             final genres = _distinct(all.map((t) => t.browseGenre));
             final inGenre = _genre == null ? all : all.where((t) => t.browseGenre == _genre).toList();
             final artists = _distinct(inGenre.map((t) => t.browseArtist));
@@ -346,7 +435,24 @@ class _HomeScreenState extends State<HomeScreen> {
                       library: lib,
                       onChooseFolder: _chooseFolder,
                       section: _section,
-                      onSection: (s) => setState(() => _section = s),
+                      onSection: (s) => setState(() {
+                        _section = s;
+                        _playlistId = null;
+                        _selected.clear();
+                        _genre = _artist = _album = null;
+                        if (s == Section.music) _sortKey ??= SortKey.artist;
+                      }),
+                      playlists: PlaylistSidebar(
+                        library: lib,
+                        selectedId: _playlistId,
+                        onSelect: (p) => setState(() {
+                          _section = Section.playlist;
+                          _playlistId = p.id;
+                          _selected.clear();
+                          _genre = _artist = _album = null;
+                          _sortKey = p.isSmart ? SortKey.artist : null;
+                        }),
+                      ),
                       onSettings: _openSettings,
                       downloadsActive: widget.downloads.activeCount,
                       soulseekConnected: widget.client.isConnected,
@@ -358,6 +464,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         ? SoulseekView(client: widget.client, downloads: widget.downloads, onOpenSettings: _openSettings)
                         : _section == Section.downloads
                         ? DownloadsView(downloads: widget.downloads, client: widget.client)
+                        : _section == Section.duplicates
+                        ? DuplicatesView(library: lib, onTrash: _trash)
+                        : _section == Section.playlist && _playlist != null && all.isEmpty && _query.isEmpty
+                        ? _emptyPlaylist(_playlist!)
                         : lib.tracks.isEmpty
                         ? _emptyState()
                         : Column(children: [
@@ -440,6 +550,21 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  Widget _emptyPlaylist(Playlist p) => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(p.isSmart ? Icons.auto_awesome : Icons.queue_music, size: 48, color: Colors.white24),
+          const SizedBox(height: 10),
+          Text(p.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Text(
+            p.isSmart
+                ? 'No songs match these rules yet. Right-click the playlist to edit them.'
+                : 'Empty. Right-click songs in Music and choose Add to Playlist.',
+            style: const TextStyle(color: Colors.white54),
+          ),
+        ]),
+      );
 
   Widget _statusBar() {
     final ms = _view.fold<int>(0, (a, t) => a + t.durationMs);
