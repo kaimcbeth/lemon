@@ -63,9 +63,25 @@ class _Upload {
 class SoulseekClient extends ChangeNotifier {
   SoulseekClient(this.shares);
 
-  static const host = 'server.slsknet.org';
-  static const port = 2242;
+  static const defaultHost = 'server.slsknet.org';
+  static const defaultPort = 2242;
   static const maxUploads = 2;
+
+  /// The Soulseek server. Only changed by tests.
+  String host = defaultHost;
+  int port = defaultPort;
+
+  /// Why Soulseek doesn't allow [name] as a username, or null if it's fine.
+  /// Mirrors the server's own rules so people find out before signing in.
+  static String? usernameProblem(String name) {
+    if (name.isEmpty) return 'Pick a username.';
+    if (name != name.trim()) return 'No spaces at the start or end of the username.';
+    if (name.length > 30) return 'Usernames can be at most 30 characters.';
+    if (name.runes.any((c) => c < 0x20 || c > 0x7e)) {
+      return 'Use plain letters, numbers and punctuation only (no accents or emoji).';
+    }
+    return null;
+  }
 
   final ShareIndex shares;
   DownloadHooks? downloads;
@@ -74,6 +90,12 @@ class SoulseekClient extends ChangeNotifier {
   String status = 'Not connected';
   String? username;
   String? _password;
+
+  /// The server's reason for refusing the last sign-in (e.g. INVALIDPASS), or null.
+  String? lastRejection;
+
+  /// The server's welcome message after signing in.
+  String? motd;
   int preferredPort = 2234;
   int listenPort = 0;
   bool _stayConnected = false;
@@ -109,13 +131,24 @@ class SoulseekClient extends ChangeNotifier {
 
   // ------------------------------------------------------------------ login
 
-  Future<void> connect(String user, String password) async {
+  /// Signs in to Soulseek. There is no separate sign-up: if nobody has the
+  /// username yet, the server creates the account with this password on the
+  /// spot. [creating] only changes the wording of errors (a "wrong password"
+  /// for someone making a new account means the name is taken).
+  Future<void> connect(String user, String password, {bool creating = false}) async {
     if (state == SlskState.connecting) return;
     disconnect(keepWanted: true);
     username = user.trim();
     _password = password;
+    lastRejection = null;
+    final problem = usernameProblem(username!) ?? (password.isEmpty ? 'Enter a password.' : null);
+    if (problem != null) {
+      _stayConnected = false;
+      _setStatus(SlskState.failed, problem);
+      return;
+    }
     _stayConnected = true;
-    _setStatus(SlskState.connecting, 'Connecting to Soulseek…');
+    _setStatus(SlskState.connecting, creating ? 'Creating your Soulseek account…' : 'Connecting to Soulseek…');
     try {
       await _startListener();
       final socket = await Socket.connect(host, port, timeout: const Duration(seconds: 15));
@@ -129,16 +162,25 @@ class SoulseekClient extends ChangeNotifier {
             ..str(checksum)
             ..u32(1))
           .frame32(ServerCode.login));
-      final reply = Reader(await c.readMessage(timeout: const Duration(seconds: 20)));
+      final Reader reply;
+      try {
+        reply = Reader(await c.readMessage(timeout: const Duration(seconds: 20)));
+      } on TimeoutException {
+        // A banned account gets no answer at all.
+        throw ProtocolError("the server didn't answer the sign-in");
+      }
       if (reply.u32() != ServerCode.login) throw ProtocolError('Unexpected reply from server');
       if (!reply.boolean()) {
         final reason = reply.str();
+        final detail = reply.done ? '' : reply.str();
+        lastRejection = reason;
         _stayConnected = false;
         c.close();
         _server = null;
-        _setStatus(SlskState.failed, _loginError(reason));
+        _setStatus(SlskState.failed, loginError(reason, detail: detail, creating: creating));
         return;
       }
+      motd = reply.done ? null : reply.str();
       c.send((Msg()..u32(listenPort)).frame32(ServerCode.setWaitPort));
       c.send((Msg()
             ..u32(shares.folderCount)
@@ -149,7 +191,7 @@ class SoulseekClient extends ChangeNotifier {
       c.send((Msg()..i32(2)).frame32(ServerCode.setStatus));
       _pingTimer?.cancel();
       _pingTimer = Timer.periodic(const Duration(minutes: 2), (_) => _server?.send(Msg().frame32(ServerCode.serverPing)));
-      _setStatus(SlskState.connected, 'Connected as $username');
+      _setStatus(SlskState.connected, creating ? 'Account ready. Connected as $username' : 'Connected as $username');
       _serverLoop(c);
     } catch (e) {
       _server?.close();
@@ -159,12 +201,23 @@ class SoulseekClient extends ChangeNotifier {
     }
   }
 
-  String _loginError(String reason) => switch (reason) {
-        'INVALIDPASS' => 'Wrong password for that username.',
-        'INVALIDUSERNAME' => 'That username isn\'t allowed. Try another.',
+  /// Plain-language text for a refused sign-in.
+  static String loginError(String reason, {String detail = '', bool creating = false}) => switch (reason) {
+        'INVALIDPASS' => creating
+            ? 'That username is already taken. Pick another one.'
+            : 'Wrong password for that username. (If this is meant to be a new account, the name is already taken.)',
+        'INVALIDUSERNAME' => switch (detail) {
+            'Nick too long.' => 'Usernames can be at most 30 characters.',
+            'Invalid characters in nick.' => 'Use plain letters, numbers and punctuation only (no accents or emoji).',
+            'No leading and trailing spaces allowed in nick.' => 'No spaces at the start or end of the username.',
+            'Nick empty.' => 'Pick a username.',
+            _ => 'Soulseek doesn\'t allow that username. Try another.',
+          },
+        'EMPTYPASSWORD' => 'Enter a password.',
         'SVRFULL' => 'The Soulseek server is full. Try again later.',
+        'SVRPRIVATE' => 'Soulseek isn\'t accepting new accounts right now. Try again later, or sign in to an existing one.',
         'INVALIDVERSION' => 'The server rejected this app version.',
-        _ => 'Login refused ($reason).',
+        _ => 'Sign-in refused ($reason).',
       };
 
   String _friendly(Object e) {

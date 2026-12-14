@@ -544,7 +544,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   const VerticalDivider(width: 1),
                   Expanded(
                     child: _section == Section.soulseek
-                        ? SoulseekView(client: widget.client, downloads: widget.downloads, onOpenSettings: _openSettings)
+                        ? SoulseekView(client: widget.client, library: widget.library, downloads: widget.downloads, onOpenSettings: _openSettings)
                         : _section == Section.downloads
                         ? DownloadsView(downloads: widget.downloads, client: widget.client)
                         : _section == Section.duplicates
