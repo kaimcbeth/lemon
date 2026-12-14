@@ -88,6 +88,13 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
+  /// Shows a song as current without loading audio (for screenshots).
+  void showDemo(List<Track> tracks, int index) {
+    _queue = List.of(tracks);
+    _index = index;
+    notifyListeners();
+  }
+
   void seek(Duration d) => _player.seek(d);
 
   void playNext(List<Track> tracks) {

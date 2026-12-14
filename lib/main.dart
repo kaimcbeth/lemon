@@ -1,4 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+
+import 'demo.dart';
 
 import 'library.dart';
 import 'player.dart';
@@ -12,6 +16,11 @@ Future<void> main() async {
   await library.open();
   final player = PlayerController(library);
   runApp(LemonApp(library: library, player: player));
+  if (Platform.environment['LEMON_DEMO'] == '1') {
+    library.loadDemo(demoTracks());
+    player.showDemo(library.tracks, 2);
+    return;
+  }
   // Pick up anything that changed in the music folder since last time.
   library.scan();
 }

@@ -41,6 +41,22 @@ jobs:
         with:
           name: Lemon-mac
           path: Lemon-mac.zip
+      - name: Screenshot with sample songs
+        continue-on-error: true
+        run: |
+          APP=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
+          BIN=$(ls "$APP/Contents/MacOS/" | head -1)
+          LEMON_DEMO=1 "$APP/Contents/MacOS/$BIN" &
+          sleep 20
+          osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '"$!"') to true' || true
+          sleep 2
+          screencapture -x Lemon-screenshot.png
+          kill $! || true
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('Lemon-screenshot.png') != ''
+        with:
+          name: Lemon-screenshot
+          path: Lemon-screenshot.png
 
   android:
     needs: check

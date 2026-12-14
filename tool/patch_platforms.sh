@@ -9,6 +9,9 @@ if [[ "$OSTYPE" == darwin* ]] && [ -d macos ]; then
       || /usr/libexec/PlistBuddy -c "Set :com.apple.security.network.client true" "$f"
   done
   sed -i '' 's/^PRODUCT_NAME = .*/PRODUCT_NAME = Lemon/' macos/Runner/Configs/AppInfo.xcconfig
+  # Open at a comfortable size for a library app.
+  sed -i '' 's/let windowFrame = self.frame/let windowFrame = NSRect(x: 80, y: 80, width: 1280, height: 800)/' macos/Runner/MainFlutterWindow.swift
+  grep -q 'NSRect(x: 80' macos/Runner/MainFlutterWindow.swift || echo "::warning::window size patch did not apply"
 fi
 if [[ "$OSTYPE" != darwin* ]] && [ -f android/app/src/main/AndroidManifest.xml ]; then
   grep -q 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml || \

@@ -190,6 +190,15 @@ class LibraryStore extends ChangeNotifier {
       ..addAll(_db.select('SELECT * FROM tracks').map(Track.fromRow));
   }
 
+  /// Shows sample songs without touching the index (for screenshots).
+  void loadDemo(List<Track> demo) {
+    tracks
+      ..clear()
+      ..addAll(demo);
+    musicFolder = '/Users/you/Music/Lemon';
+    notifyListeners();
+  }
+
   Future<void> setMusicFolder(String folder) async {
     musicFolder = folder;
     setSetting('music_folder', folder);
