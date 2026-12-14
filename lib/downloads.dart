@@ -1,5 +1,5 @@
 // Download queue: asks peers for files, receives them, converts them to
-// 128 kbps MP3 into the music folder, and adds them to the library.
+// chosen quality into the music folder, and adds them to the library.
 
 import 'dart:async';
 import 'dart:io';
@@ -15,6 +15,7 @@ import 'id3.dart';
 import 'library.dart';
 import 'soulseek/client.dart';
 import 'soulseek/protocol.dart';
+import 'tags.dart';
 
 enum DlState { requesting, queued, transferring, converting, done, failed }
 
@@ -41,7 +42,7 @@ class DownloadItem {
         DlState.requesting => 'Asking $user…',
         DlState.queued => place == null || place == 0 ? 'Queued by $user' : 'Queued (#$place in $user\'s line)',
         DlState.transferring => '${(progress * 100).round()}%',
-        DlState.converting => 'Converting to 128 kbps…',
+        DlState.converting => 'Adding to library…',
         DlState.done => 'Done',
         DlState.failed => 'Failed${error == null ? '' : ': $error'}',
       };
@@ -52,14 +53,22 @@ String _safeName(String s) {
   return cleaned.isEmpty ? 'Untitled' : cleaned;
 }
 
-/// Converts [input] to a 128 kbps MP3 at [output]. MP3s already at 128 kbps
-/// or lower are moved as they are.
-Future<void> convertTo128(String input, String output) async {
+/// Puts a downloaded file into the library at [output] in the chosen quality.
+/// Never makes a file bigger for nothing: an MP3 already at or below the
+/// chosen bitrate is moved as it is.
+Future<void> convertForLibrary(String input, String output, Quality quality) async {
   await Directory(p.dirname(output)).create(recursive: true);
-  if (input.toLowerCase().endsWith('.mp3')) {
+  final inExt = p.extension(input).replaceFirst('.', '').toLowerCase();
+  final outExt = p.extension(output).replaceFirst('.', '').toLowerCase();
+  if (inExt == outExt && (inExt == 'flac' || quality == Quality.original)) {
+    await _move(input, output);
+    return;
+  }
+  if (inExt == 'mp3' && outExt == 'mp3') {
     final info = await Isolate.run(() => readTrackFile(input));
     final br = (info?['bitrate'] as int?) ?? 0;
-    if (br > 0 && br <= 130) {
+    final target = quality == Quality.original ? 100000 : quality.kbps;
+    if (br > 0 && br <= target + 2) {
       await _move(input, output);
       return;
     }
@@ -69,16 +78,17 @@ Future<void> convertTo128(String input, String output) async {
     return ReturnCode.isSuccess(await session.getReturnCode());
   }
 
-  final base = ['-y', '-hide_banner', '-i', input, '-map_metadata', '0', '-id3v2_version', '3'];
+  final kbps = quality == Quality.original ? 320 : quality.kbps;
+  final codec = outExt == 'flac'
+      ? ['-c:a', 'flac']
+      : ['-c:a', 'libmp3lame', '-b:a', '${kbps}k', '-id3v2_version', '3'];
+  final base = ['-y', '-hide_banner', '-i', input, '-map_metadata', '0'];
   // First try keeping the album art; some files have odd art streams, so
   // fall back to audio only.
   var ok = await run([
-    ...base, '-map', '0:a:0', '-map', '0:v:0?', '-c:v', 'copy', '-disposition:v', 'attached_pic',
-    '-c:a', 'libmp3lame', '-b:a', '128k', output,
+    ...base, '-map', '0:a:0', '-map', '0:v:0?', '-c:v', 'copy', '-disposition:v', 'attached_pic', ...codec, output,
   ]);
-  if (!ok) {
-    ok = await run([...base, '-map', '0:a:0', '-vn', '-c:a', 'libmp3lame', '-b:a', '128k', output]);
-  }
+  if (!ok) ok = await run([...base, '-map', '0:a:0', '-vn', ...codec, output]);
   if (!ok) throw Exception('conversion failed');
   try {
     await File(input).delete();
@@ -239,14 +249,16 @@ class DownloadManager extends ChangeNotifier implements DownloadHooks {
     it.state = DlState.converting;
     notifyListeners();
     final base = p.basenameWithoutExtension(it.name);
-    var out = p.join(folder, 'Soulseek', _safeName(it.albumFolder), '${_safeName(base)}.mp3');
+    final quality = library.quality;
+    final ext = targetExtension(p.extension(it.name).replaceFirst('.', ''), quality);
+    var out = p.join(folder, 'Soulseek', _safeName(it.albumFolder), '${_safeName(base)}.$ext');
     var n = 2;
     while (await File(out).exists()) {
-      out = p.join(folder, 'Soulseek', _safeName(it.albumFolder), '${_safeName(base)} ($n).mp3');
+      out = p.join(folder, 'Soulseek', _safeName(it.albumFolder), '${_safeName(base)} ($n).$ext');
       n++;
     }
     try {
-      await convertTo128(partial, out);
+      await convertForLibrary(partial, out, quality);
       it
         ..state = DlState.done
         ..output = out;

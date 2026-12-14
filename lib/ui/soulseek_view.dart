@@ -7,6 +7,7 @@ import '../downloads.dart';
 import '../library.dart';
 import '../soulseek/client.dart';
 import '../soulseek/protocol.dart';
+import '../tags.dart';
 import 'walkthrough.dart';
 import 'widgets.dart';
 
@@ -579,6 +580,25 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                   'Only one app can be signed in to a Soulseek account at a time, so quit SoulseekQt while Lemon is connected. '
                   'Your password is stored only on this computer.',
                   style: note),
+              const SizedBox(height: 20),
+              const Text('QUALITY', style: h),
+              const SizedBox(height: 4),
+              const Text('What “Add to Library” keeps. Lower numbers mean smaller files; original keeps the files as you downloaded them.',
+                  style: note),
+              DropdownButton<Quality>(
+                value: widget.library.quality,
+                isExpanded: true,
+                items: [for (final q in Quality.values) DropdownMenuItem(value: q, child: Text(q.label))],
+                onChanged: (q) => setState(() {
+                  if (q != null) widget.library.quality = q;
+                }),
+              ),
+              Text(
+                widget.library.quality == Quality.original
+                    ? 'MP3 and FLAC files are kept as they are. WAV/AIFF become FLAC (same quality, smaller); M4A, OGG and others become MP3 320 so they can hold your ratings.'
+                    : 'Files that are already ${widget.library.quality.kbps} kbps or smaller are kept as they are.',
+                style: note,
+              ),
               const SizedBox(height: 20),
               const Text('SHARED FOLDERS', style: h),
               const SizedBox(height: 4),

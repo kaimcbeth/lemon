@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../id3.dart';
+import '../tags.dart';
 import '../library.dart';
 import 'widgets.dart';
 
@@ -113,8 +114,7 @@ class _TagEditorState extends State<_TagEditor> {
     final failed = await Isolate.run(() {
       var n = 0;
       for (final p in paths) {
-        if (!p.toLowerCase().endsWith('.mp3') ||
-            !Id3Tag.writeFields(p, changes, picture: art, pictureMime: mime, removePicture: remove)) {
+        if (!writeFieldsAny(p, changes, picture: art, pictureMime: mime, removePicture: remove)) {
           n++;
         }
       }

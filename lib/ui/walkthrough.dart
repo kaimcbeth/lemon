@@ -77,7 +77,7 @@ class _WalkthroughState extends State<_Walkthrough> {
           const Text('Welcome to Lemon', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
           const Text(
-            'A music player that finds music on Soulseek, keeps it as tidy 128 kbps MP3s, '
+            'A music player that finds music on Soulseek, keeps your library tidy, '
             'and lets you rate every song out of 10.\n\nThis takes about a minute.',
             textAlign: TextAlign.center,
             style: body,

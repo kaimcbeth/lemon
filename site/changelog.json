@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.5",
+    "date": "2026-12-14",
+    "title": "Choose your quality",
+    "changes": [
+      "Pick what Add to Library keeps: original quality, or MP3 at 320, 256, 192, 128 or 96 kbps. It's in Settings.",
+      "FLAC support: Lemon now plays FLAC files and can rate, tag and add artwork to them.",
+      "Files are never made bigger than they need to be: an MP3 already at or below your chosen quality is kept as it is."
+    ]
+  },
+  {
     "version": "0.4",
     "date": "2026-12-14",
     "title": "Soulseek, playlists, the visualiser and Android",

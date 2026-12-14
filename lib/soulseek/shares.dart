@@ -6,7 +6,7 @@ import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 
-import '../id3.dart';
+import '../tags.dart';
 import 'protocol.dart';
 
 const kShareExtensions = {'mp3', 'flac', 'm4a', 'ogg', 'opus', 'wav', 'aiff', 'aif', 'wma', 'ape', 'wv', 'alac'};
@@ -45,8 +45,8 @@ List<List<Object?>> _indexShares(List<String> folders) {
           try {
             final size = e.lengthSync();
             int? br, dur;
-            if (ext == 'mp3') {
-              final info = readTrackFile(e.path);
+            if (ext == 'mp3' || ext == 'flac') {
+              final info = readTrackInfo(e.path);
               br = info?['bitrate'] as int?;
               final ms = info?['duration_ms'] as int?;
               dur = ms == null ? null : ms ~/ 1000;

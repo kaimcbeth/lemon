@@ -9,6 +9,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import 'id3.dart';
 import 'playlists.dart';
+import 'tags.dart';
 
 class Track {
   Track({
@@ -124,7 +125,7 @@ Map<String, List<int>> _listMp3Files(String folder) {
       if (name.startsWith('.')) continue;
       if (e is Directory) {
         walk(e);
-      } else if (e is File && name.toLowerCase().endsWith('.mp3')) {
+      } else if (e is File && kLibraryExtensions.contains(p.extension(name).replaceFirst('.', '').toLowerCase())) {
         try {
           final st = e.statSync();
           out[e.path] = [st.modified.millisecondsSinceEpoch, st.size];
@@ -140,12 +141,12 @@ Map<String, List<int>> _listMp3Files(String folder) {
 Future<Map<String, List<int>>> _listInBackground(String folder) => Isolate.run(() => _listMp3Files(folder));
 
 Future<List<Map<String, Object?>>> _readInBackground(List<String> paths) =>
-    Isolate.run(() => paths.map(readTrackFile).whereType<Map<String, Object?>>().toList());
+    Isolate.run(() => paths.map(readTrackInfo).whereType<Map<String, Object?>>().toList());
 
 Future<bool> _writeRatingInBackground(String path, double? rating) =>
-    Isolate.run(() => Id3Tag.writeRating(path, rating));
+    Isolate.run(() => writeRatingAny(path, rating));
 
-Future<Uint8List?> loadArtwork(String path) => Isolate.run(() => readPicture(path));
+Future<Uint8List?> loadArtwork(String path) => Isolate.run(() => readArtwork(path));
 
 /// The music library: an index (SQLite) of the MP3s in the music folder.
 /// The files themselves are the source of truth for ratings.
@@ -408,6 +409,9 @@ class LibraryStore extends ChangeNotifier {
     if (raw == null || raw.isEmpty) return [];
     return raw.split('\n').where((s) => s.isNotEmpty).toList();
   }
+
+  Quality get quality => Quality.parse(getSetting('quality'));
+  set quality(Quality q) => setSetting('quality', q.name);
 
   set sharedFolders(List<String> folders) => setSetting('shared_folders', folders.join('\n'));
 

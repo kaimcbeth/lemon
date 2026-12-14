@@ -10,7 +10,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
-import '../id3.dart';
+import '../tags.dart';
 import 'protocol.dart';
 import 'shares.dart';
 
@@ -697,15 +697,15 @@ class SoulseekClient extends ChangeNotifier {
     File? temp;
     try {
       var local = u.file.localPath;
-      if (local.toLowerCase().endsWith('.mp3')) {
+      if (isTaggable(local)) {
         final path = local;
-        final hasRating = await Isolate.run(() => readTrackFile(path)?['rating'] != null);
+        final hasRating = await Isolate.run(() => readTrackInfo(path)?['rating'] != null);
         if (hasRating) {
           // Your ratings stay private: send a copy without them.
-          temp = File(p.join(Directory.systemTemp.path, 'lemon-upload-${nextToken()}.mp3'));
+          temp = File(p.join(Directory.systemTemp.path, 'lemon-upload-${nextToken()}${p.extension(local)}'));
           await File(local).copy(temp.path);
           final tp = temp.path;
-          await Isolate.run(() => Id3Tag.writeRating(tp, null));
+          await Isolate.run(() => writeRatingAny(tp, null));
           local = temp.path;
         }
       }
