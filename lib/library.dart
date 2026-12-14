@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -9,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import 'id3.dart';
+import 'playlists.dart';
 
 class Track {
   Track({
@@ -171,8 +171,12 @@ class LibraryStore extends ChangeNotifier {
         date_added INTEGER, mtime INTEGER, size INTEGER
       )''');
     _db.execute('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)');
+    _db.execute('CREATE TABLE IF NOT EXISTS playlists(id INTEGER PRIMARY KEY, name TEXT NOT NULL, rules TEXT)');
+    _db.execute('CREATE TABLE IF NOT EXISTS playlist_tracks(playlist_id INTEGER NOT NULL, track_id INTEGER NOT NULL, '
+        'position INTEGER NOT NULL)');
     musicFolder = getSetting('music_folder');
     _load();
+    _loadPlaylists();
   }
 
   String? getSetting(String key) {
@@ -188,6 +192,84 @@ class LibraryStore extends ChangeNotifier {
     tracks
       ..clear()
       ..addAll(_db.select('SELECT * FROM tracks').map(Track.fromRow));
+  }
+
+  // ------------------------------------------------------------ playlists
+
+  final List<Playlist> playlists = [];
+
+  void _loadPlaylists() {
+    playlists.clear();
+    for (final r in _db.select('SELECT id, name, rules FROM playlists ORDER BY name COLLATE NOCASE')) {
+      final rules = r['rules'] as String?;
+      final pl = Playlist(r['id'] as int, r['name'] as String, smart: rules == null ? null : SmartRules.decode(rules));
+      if (!pl.isSmart) {
+        pl.trackIds.addAll(_db
+            .select('SELECT track_id FROM playlist_tracks WHERE playlist_id = ? ORDER BY position', [pl.id])
+            .map((x) => x['track_id'] as int));
+      }
+      playlists.add(pl);
+    }
+  }
+
+  Playlist createPlaylist(String name, {SmartRules? smart, List<Track> tracks = const []}) {
+    _db.execute('INSERT INTO playlists(name, rules) VALUES(?, ?)', [name, smart?.encode()]);
+    final id = _db.lastInsertRowId;
+    _loadPlaylists();
+    final pl = playlists.firstWhere((p) => p.id == id);
+    if (tracks.isNotEmpty) addToPlaylist(pl, tracks);
+    notifyListeners();
+    return pl;
+  }
+
+  void renamePlaylist(Playlist pl, String name) {
+    _db.execute('UPDATE playlists SET name = ? WHERE id = ?', [name, pl.id]);
+    _loadPlaylists();
+    notifyListeners();
+  }
+
+  void updateRules(Playlist pl, SmartRules rules) {
+    _db.execute('UPDATE playlists SET rules = ? WHERE id = ?', [rules.encode(), pl.id]);
+    _loadPlaylists();
+    notifyListeners();
+  }
+
+  void deletePlaylist(Playlist pl) {
+    _db.execute('DELETE FROM playlist_tracks WHERE playlist_id = ?', [pl.id]);
+    _db.execute('DELETE FROM playlists WHERE id = ?', [pl.id]);
+    _loadPlaylists();
+    notifyListeners();
+  }
+
+  void addToPlaylist(Playlist pl, List<Track> add) {
+    if (pl.isSmart) return;
+    var pos = pl.trackIds.length;
+    _db.execute('BEGIN');
+    for (final t in add) {
+      if (pl.trackIds.contains(t.id)) continue;
+      _db.execute('INSERT INTO playlist_tracks(playlist_id, track_id, position) VALUES(?, ?, ?)', [pl.id, t.id, pos++]);
+      pl.trackIds.add(t.id);
+    }
+    _db.execute('COMMIT');
+    notifyListeners();
+  }
+
+  void removeFromPlaylist(Playlist pl, List<Track> remove) {
+    final ids = remove.map((t) => t.id).toSet();
+    pl.trackIds.removeWhere(ids.contains);
+    _db.execute('BEGIN');
+    _db.execute('DELETE FROM playlist_tracks WHERE playlist_id = ?', [pl.id]);
+    for (var i = 0; i < pl.trackIds.length; i++) {
+      _db.execute('INSERT INTO playlist_tracks(playlist_id, track_id, position) VALUES(?, ?, ?)', [pl.id, pl.trackIds[i], i]);
+    }
+    _db.execute('COMMIT');
+    notifyListeners();
+  }
+
+  List<Track> tracksFor(Playlist pl) {
+    if (pl.isSmart) return pl.smart!.apply(tracks);
+    final byId = {for (final t in tracks) t.id: t};
+    return [for (final id in pl.trackIds) if (byId[id] != null) byId[id]!];
   }
 
   /// Shows sample songs without touching the index (for screenshots).

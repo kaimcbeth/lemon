@@ -137,4 +137,30 @@ void main() {
     expect(info['artist'], 'Old Artist');
     expect(info['genre'], 'Jazz');
   });
+
+  test('edits text fields and cover art, keeping the rating and audio', () {
+    final audio = fakeAudio(30);
+    final f = File('${dir.path}/f.mp3')..writeAsBytesSync(audio);
+    expect(Id3Tag.writeRating(f.path, 8.5), isTrue);
+    expect(
+        Id3Tag.writeFields(f.path, {'title': 'Nouveau Titre ✓', 'artist': 'Some Band', 'year': '2021', 'track_no': '4/10'},
+            picture: Uint8List.fromList([0xFF, 0xD8, 1, 2, 3])),
+        isTrue);
+    var info = readTrackFile(f.path)!;
+    expect(info['title'], 'Nouveau Titre ✓');
+    expect(info['artist'], 'Some Band');
+    expect(info['year'], '2021');
+    expect(info['track_no'], 4);
+    expect(info['rating'], 8.5);
+    expect(readPicture(f.path), [0xFF, 0xD8, 1, 2, 3]);
+    expect(audioPart(f), audio);
+
+    // Clearing a field removes it; removing art works.
+    expect(Id3Tag.writeFields(f.path, {'artist': ''}, removePicture: true), isTrue);
+    info = readTrackFile(f.path)!;
+    expect(info['artist'], '');
+    expect(info['title'], 'Nouveau Titre ✓');
+    expect(readPicture(f.path), isNull);
+    expect(audioPart(f), audio);
+  });
 }

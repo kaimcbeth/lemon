@@ -3,9 +3,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import 'demo.dart';
-
+import 'downloads.dart';
 import 'library.dart';
 import 'player.dart';
+import 'soulseek/client.dart';
+import 'soulseek/shares.dart';
 import 'ui/home.dart';
 
 const kLemon = Color(0xFFF5D90A);

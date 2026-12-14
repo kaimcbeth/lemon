@@ -301,9 +301,63 @@ class Id3Tag {
   }
 
   /// Writes (or with null, removes) the Lemon rating in [path].
+  static bool writeRating(String path, double? rating) => rewrite(path, (tag, frames) {
+        frames.removeWhere(tag.isRatingFrame);
+        if (rating != null) {
+          frames.add(Id3Frame('TXXX', 0, txxxData(kRatingField, formatRating(normalizeRating(rating)))));
+        }
+      });
+
+  /// Text frame content: UTF-16 for v2.3, UTF-8 for v2.4.
+  static Uint8List textData(int version, String value) {
+    if (version == 4) return Uint8List.fromList([3, ...utf8.encode(value)]);
+    final b = <int>[1, 0xff, 0xfe];
+    for (final u in value.codeUnits) {
+      b
+        ..add(u & 0xff)
+        ..add(u >> 8);
+    }
+    return Uint8List.fromList(b);
+  }
+
+  /// Tag field names Lemon can edit, mapped to frame ids (v2.3 / v2.4).
+  static const editableFields = {
+    'title': ['TIT2'],
+    'artist': ['TPE1'],
+    'album': ['TALB'],
+    'album_artist': ['TPE2'],
+    'genre': ['TCON'],
+    'year': ['TYER', 'TDRC'],
+    'track_no': ['TRCK'],
+    'disc_no': ['TPOS'],
+  };
+
+  /// Sets text fields (keys from [editableFields]); an empty value removes
+  /// the field. [picture] replaces the cover art; [removePicture] deletes it.
+  static bool writeFields(String path, Map<String, String> fields,
+      {Uint8List? picture, String pictureMime = 'image/jpeg', bool removePicture = false}) {
+    return rewrite(path, (tag, frames) {
+      final version = tag.version == 4 ? 4 : 3;
+      fields.forEach((key, value) {
+        final ids = editableFields[key];
+        if (ids == null) return;
+        frames.removeWhere((f) => ids.contains(f.id) || (key == 'year' && (f.id == 'TYER' || f.id == 'TDRC')));
+        if (value.trim().isEmpty) return;
+        final id = key == 'year' ? (version == 4 ? 'TDRC' : 'TYER') : ids.first;
+        frames.add(Id3Frame(id, 0, textData(version, value.trim())));
+      });
+      if (picture != null || removePicture) frames.removeWhere((f) => f.id == 'APIC');
+      if (picture != null) {
+        frames.add(Id3Frame('APIC', 0,
+            Uint8List.fromList([0, ...latin1.encode(pictureMime), 0, 3, 0, ...picture])));
+      }
+    });
+  }
+
+  /// Rewrites the tag of [path] after [edit] changes its frame list.
   /// Rewrites only the tag area when it fits, otherwise the whole file
   /// (via a temporary file, so a failure never leaves a broken file).
-  static bool writeRating(String path, double? rating) {
+  static bool rewrite(String path, void Function(Id3Tag tag, List<Id3Frame> frames) edit) {
     final file = File(path);
     RandomAccessFile? raf;
     final tmp = File('$path.lemon-tmp');
@@ -323,23 +377,13 @@ class Id3Tag {
       } else {
         tag = Id3Tag(3, const [], 0);
       }
-      var version = tag.version;
-      List<Id3Frame> frames;
-      if (version == 2) {
-        frames = convertV22(tag.frames);
-        version = 3;
-      } else {
-        frames = tag.frames.where((f) => !tag.isRatingFrame(f)).toList();
-      }
-      if (version == 3 && tag.version == 2) {
-        frames = frames.where((f) => !Id3Tag(3, frames, 0).isRatingFrame(f)).toList();
-      }
-      if (rating != null) {
-        frames.add(Id3Frame('TXXX', 0, txxxData(kRatingField, formatRating(normalizeRating(rating)))));
-      }
+      if (tag.version == 2) tag = Id3Tag(3, convertV22(tag.frames), tag.totalSize);
+      final frames = List<Id3Frame>.of(tag.frames);
+      edit(tag, frames);
+      final version = tag.version;
       final bodyLen = render(version, frames, 0).length - 10;
       final spare = total - 10 - bodyLen;
-      if (total > 0 && version == tag.version && spare >= 0) {
+      if (total > 0 && spare >= 0) {
         raf.setPositionSync(0);
         raf.writeFromSync(render(version, frames, spare));
         raf.flushSync();
