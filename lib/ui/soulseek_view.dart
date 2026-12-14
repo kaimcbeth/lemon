@@ -8,6 +8,7 @@ import '../library.dart';
 import '../soulseek/client.dart';
 import '../soulseek/protocol.dart';
 import '../tags.dart';
+import '../updater.dart';
 import 'soulseek_sign_in.dart';
 import 'walkthrough.dart';
 import 'widgets.dart';
@@ -493,6 +494,7 @@ class _SettingsDialog extends StatefulWidget {
 class _SettingsDialogState extends State<_SettingsDialog> {
   late final _port = TextEditingController(text: widget.library.getSetting('slsk_port') ?? '2234');
   late List<String> _shared = widget.library.sharedFolders;
+  final Future<String> _version = Updater.currentVersion();
 
   @override
   void dispose() {
@@ -590,6 +592,22 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                 child: TextButton.icon(onPressed: _addShare, icon: const Icon(Icons.add), label: const Text('Share a folder…')),
               ),
               Text('${widget.client.shares.fileCount} files shared', style: note),
+              if (Updater.supported) ...[
+                const SizedBox(height: 20),
+                const Text('UPDATES', style: h),
+                const SizedBox(height: 4),
+                const Text('Lemon checks for a new version when it opens and every hour, and asks before installing it.', style: note),
+                const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(
+                    child: FutureBuilder<String>(
+                      future: _version,
+                      builder: (context, v) => Text(v.data == null || v.data!.isEmpty ? '' : 'You have Lemon ${v.data}', style: note),
+                    ),
+                  ),
+                  OutlinedButton(onPressed: Updater.checkNow, child: const Text('Check for Updates')),
+                ]),
+              ],
             ]),
           ),
         ),

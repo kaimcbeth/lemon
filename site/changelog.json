@@ -7,7 +7,18 @@
       "The Soulseek tab now shows a sign-in box when you're not connected, instead of sending you to Settings.",
       "New to Soulseek? Choose Create an account, pick a username nobody has and a password. Soulseek makes the account the moment you sign in, no email needed.",
       "If the username is already taken, Lemon says so plainly instead of calling it a wrong password. Usernames Soulseek won't accept (too long, accents, emoji) are caught before signing in.",
-      "Lemon only remembers your username and password once they've worked, and signs you in automatically next time."
+      "Lemon remembers your username and password (unless Soulseek refused them) and signs you in automatically next time."
+    ]
+  },
+  {
+    "version": "0.8",
+    "date": "2026-12-14",
+    "title": "Updates inside the app",
+    "changes": [
+      "Lemon now updates itself. When a new version is out it tells you, shows what changed and installs it with one click. No more downloading it again from the website.",
+      "On Mac, updates install straight over the old app, so they skip the long first-open security check a browser download gets.",
+      "Settings has a Check for Updates button and shows which version you have.",
+      "On Android, Lemon downloads the new version and opens the installer for you. You'll need to remove and reinstall Lemon once to switch to the new update-friendly version."
     ]
   },
   {
