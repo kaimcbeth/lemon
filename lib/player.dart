@@ -1,13 +1,28 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 
 import 'library.dart';
 
+/// [tracks] in a random order that starts with the song at [first].
+List<T> shuffledFrom<T>(List<T> tracks, int first, Random random) {
+  final rest = [
+    for (var i = 0; i < tracks.length; i++)
+      if (i != first) tracks[i]
+  ]..shuffle(random);
+  return [tracks[first], ...rest];
+}
+
+/// [queue] with everything after [index] mixed up; what's played and the current song stay put.
+List<T> shuffleAfter<T>(List<T> queue, int index, Random random) =>
+    [...queue.sublist(0, index + 1), ...queue.sublist(index + 1)..shuffle(random)];
+
 /// Plays a queue of tracks and counts plays.
 class PlayerController extends ChangeNotifier {
-  PlayerController(this.library) {
+  PlayerController(this.library, {Random? random}) : _random = random ?? Random() {
+    _shuffle = library.getSetting('shuffle') == 'on';
     _player.playerStateStream.listen((s) {
       if (s.processingState == ProcessingState.completed) _onCompleted();
       notifyListeners();
@@ -16,8 +31,13 @@ class PlayerController extends ChangeNotifier {
 
   final LibraryStore library;
   final AudioPlayer _player = AudioPlayer();
+  final Random _random;
   List<Track> _queue = [];
   int _index = -1;
+
+  /// The queue in its own order, kept so turning shuffle off puts it back.
+  List<Track> _ordered = [];
+  bool _shuffle = false;
   bool _advancing = false;
   String? error;
 
@@ -25,14 +45,55 @@ class PlayerController extends ChangeNotifier {
   bool get playing => _player.playing && _player.processingState != ProcessingState.completed;
   Stream<Duration> get positionStream => _player.positionStream;
   Duration get position => _player.position;
-  Duration get duration =>
-      _player.duration ?? Duration(milliseconds: current?.durationMs ?? 0);
+  Duration get duration => _player.duration ?? Duration(milliseconds: current?.durationMs ?? 0);
   List<Track> get queue => List.unmodifiable(_queue);
   int get index => _index;
 
-  Future<void> playList(List<Track> tracks, int start) async {
-    _queue = List.of(tracks);
-    await _playIndex(start);
+  /// Shuffle on: songs play in a random order (each once) until the list runs out.
+  bool get shuffle => _shuffle;
+
+  set shuffle(bool on) {
+    if (on == _shuffle) return;
+    _shuffle = on;
+    library.setSetting('shuffle', on ? 'on' : 'off');
+    final c = current;
+    if (on) {
+      // Keep what has played and the current song; mix up what's still to come.
+      _queue = shuffleAfter(_queue, _index, _random);
+    } else {
+      // Back to the list's own order, carrying on after the current song.
+      final at = c == null ? -1 : _ordered.indexOf(c);
+      if (at >= 0) {
+        _queue = List.of(_ordered);
+        _index = at;
+      }
+    }
+    notifyListeners();
+  }
+
+  void toggleShuffle() => shuffle = !shuffle;
+
+  /// Plays [tracks], starting with the song at [start]. With no [start], begins at
+  /// the top, or with a random song when shuffle is on.
+  Future<void> playList(List<Track> tracks, [int? start]) async {
+    if (tracks.isEmpty) return;
+    _ordered = List.of(tracks);
+    if (!_shuffle) {
+      _queue = List.of(tracks);
+      await _playIndex(start ?? 0);
+      return;
+    }
+    _queue = shuffledFrom(tracks, start ?? _random.nextInt(tracks.length), _random);
+    await _playIndex(0);
+  }
+
+  /// Plays [tracks] in a random order, turning shuffle on.
+  Future<void> playShuffled(List<Track> tracks) {
+    if (!_shuffle) {
+      _shuffle = true;
+      library.setSetting('shuffle', 'on');
+    }
+    return playList(tracks);
   }
 
   Future<void> _playIndex(int i) async {
@@ -91,6 +152,7 @@ class PlayerController extends ChangeNotifier {
   /// Shows a song as current without loading audio (for screenshots).
   void showDemo(List<Track> tracks, int index) {
     _queue = List.of(tracks);
+    _ordered = List.of(tracks);
     _index = index;
     notifyListeners();
   }
@@ -103,6 +165,8 @@ class PlayerController extends ChangeNotifier {
       return;
     }
     _queue.insertAll(_index + 1, tracks);
+    final at = _ordered.indexOf(current!);
+    _ordered.insertAll(at < 0 ? _ordered.length : at + 1, tracks);
     notifyListeners();
   }
 
@@ -112,6 +176,7 @@ class PlayerController extends ChangeNotifier {
       return;
     }
     _queue.addAll(tracks);
+    _ordered.addAll(tracks);
     notifyListeners();
   }
 }

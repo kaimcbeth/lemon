@@ -10,6 +10,24 @@ import '../library.dart';
 import '../player.dart';
 
 const kLemonColor = Color(0xFFF5D90A);
+
+/// Shuffle on/off: lemon when on, grey when off.
+class ShuffleButton extends StatelessWidget {
+  const ShuffleButton({super.key, required this.player, this.size = 20});
+  final PlayerController player;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        key: const ValueKey('shuffle'),
+        iconSize: size,
+        isSelected: player.shuffle,
+        icon: const Icon(Icons.shuffle, color: Colors.white38),
+        selectedIcon: const Icon(Icons.shuffle_on_outlined, color: kLemonColor),
+        tooltip: player.shuffle ? 'Shuffle is on' : 'Shuffle is off',
+        onPressed: player.toggleShuffle,
+      );
+}
 const kRowHeight = 22.0;
 
 String formatDuration(int ms) {
@@ -87,6 +105,7 @@ class PlayerBar extends StatelessWidget {
           tooltip: 'Play/Pause (space)',
         ),
         IconButton(icon: const Icon(Icons.skip_next), onPressed: player.next, tooltip: 'Next'),
+        ShuffleButton(player: player),
         const SizedBox(width: 12),
         if (t != null) ArtworkThumb(path: t.path, size: 56),
         const SizedBox(width: 12),

@@ -2,13 +2,14 @@
   {
     "version": "0.10",
     "date": "2026-12-14",
-    "title": "Artists, with their photos",
+    "title": "Artists with their photos, and Shuffle",
     "changes": [
       "In the album view, choose Show: Artists to see every artist as a round photo. Photos are found on Deezer the first time you look and kept on your computer, so it only happens once per artist. Only the artist's name is sent.",
       "Type in the new Find box to narrow the grid to matching artists (or albums). Press Enter to open the first match, Escape to clear it.",
       "Click an artist to see their photo, name, albums, songs, average rating and plays above their songs, with Play and Shuffle buttons.",
       "Wrong photo, or none found? Right-click the artist and choose your own photo, look again, or remove it. Turn photos off any time in Settings.",
-      "On Android, the Artists list shows the photos too."
+      "On Android, the Artists list shows the photos too.",
+      "New Shuffle button next to Previous, Play and Next (and on Android's Now Playing screen). When it's lit, songs play in a random order, each once, starting with the one you picked. Turn it off and the list carries on in its own order. Lemon remembers the setting."
     ]
   },
   {
