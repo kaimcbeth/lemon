@@ -11,9 +11,12 @@ import '../player.dart';
 import 'widgets.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.library, required this.player});
+  const HomeScreen({super.key, required this.library, required this.player, this.demo});
   final LibraryStore library;
   final PlayerController player;
+
+  /// Screenshot mode: which state to show (see main.dart).
+  final String? demo;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -41,6 +44,34 @@ class _HomeScreenState extends State<HomeScreen> {
 
   LibraryStore get lib => widget.library;
   PlayerController get player => widget.player;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.demo != null) WidgetsBinding.instance.addPostFrameCallback((_) => _runDemo());
+  }
+
+  Future<void> _runDemo() async {
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (!mounted) return;
+    switch (widget.demo) {
+      case 'browse':
+        setState(() {
+          _artist = 'Velvet Harbor';
+          _selected.addAll([10, 11]);
+          _anchor = 2;
+        });
+      case 'search':
+        _search.text = 'sat';
+        setState(() => _query = 'sat');
+      case 'rating':
+        await showRatingDialog(context, 7.5, subtitle: 'Glasshouse — Velvet Harbor');
+      case 'menu':
+        setState(() => _selected.add(lib.tracks[30].id));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        if (mounted) await _showContextMenu(const Offset(430, 470));
+    }
+  }
 
   @override
   void dispose() {

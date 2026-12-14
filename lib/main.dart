@@ -15,10 +15,18 @@ Future<void> main() async {
   final library = LibraryStore();
   await library.open();
   final player = PlayerController(library);
-  runApp(LemonApp(library: library, player: player));
-  if (Platform.environment['LEMON_DEMO'] == '1') {
-    library.loadDemo(demoTracks());
-    player.showDemo(library.tracks, 2);
+  final demo = Platform.environment['LEMON_DEMO'];
+  runApp(LemonApp(library: library, player: player, demo: demo));
+  if (demo != null && demo.isNotEmpty && demo != '0') {
+    if (demo == 'scanning') {
+      library.scanning = true;
+      library.scanTotal = 4210;
+      library.scanDone = 1830;
+      library.musicFolder = '/Users/you/Music/Lemon';
+    } else if (demo != 'welcome') {
+      library.loadDemo(demoTracks());
+      player.showDemo(library.tracks, 2);
+    }
     return;
   }
   // Pick up anything that changed in the music folder since last time.
@@ -26,10 +34,11 @@ Future<void> main() async {
 }
 
 class LemonApp extends StatelessWidget {
-  const LemonApp({super.key, required this.library, required this.player});
+  const LemonApp({super.key, required this.library, required this.player, this.demo});
 
   final LibraryStore library;
   final PlayerController player;
+  final String? demo;
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +53,7 @@ class LemonApp extends StatelessWidget {
         scaffoldBackgroundColor: const Color(0xFF1C1C1E),
         dividerColor: Colors.white12,
       ),
-      home: HomeScreen(library: library, player: player),
+      home: HomeScreen(library: library, player: player, demo: demo),
     );
   }
 }
