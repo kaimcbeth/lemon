@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -13,6 +14,7 @@ import '../player.dart';
 import '../playlists.dart';
 import '../soulseek/client.dart';
 import '../visualizer.dart';
+import 'album_grid.dart';
 import 'playlists_ui.dart';
 import 'soulseek_view.dart';
 import 'musicbrainz_dialog.dart';
@@ -60,6 +62,15 @@ class _HomeScreenState extends State<HomeScreen> {
   int? _playlistId;
   bool _dragging = false;
 
+  // Album view (cover grid on top, the selected album's songs underneath).
+  bool _albumView = false;
+  AlbumSort _albumSort = AlbumSort.artist;
+  bool _albumAscending = true;
+  double _coverSize = kDefaultCoverSize;
+  double _gridShare = 0.62; // how much of the height the grid gets
+  String? _gridAlbum;
+  Timer? _saveViewTimer;
+
   Playlist? get _playlist =>
       _section == Section.playlist ? lib.playlists.where((p) => p.id == _playlistId).firstOrNull : null;
 
@@ -77,6 +88,12 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _albumView = lib.getSetting('library_view') == 'albums';
+    _albumSort = AlbumSort.parse(lib.getSetting('album_sort'));
+    _albumAscending = lib.getSetting('album_ascending') != 'false';
+    _coverSize = (double.tryParse(lib.getSetting('album_cover_size') ?? '') ?? kDefaultCoverSize)
+        .clamp(kMinCoverSize, kMaxCoverSize);
+    _gridShare = (double.tryParse(lib.getSetting('album_grid_share') ?? '') ?? _gridShare).clamp(0.2, 0.85);
     if (widget.demo != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _runDemo());
     } else if (lib.getSetting('onboarded') == null) {
@@ -128,6 +145,11 @@ class _HomeScreenState extends State<HomeScreen> {
         await openVisualizer(context, player, widget.analyzer, demo: true, preset: int.parse(widget.demo!.substring(3)));
       case 'duplicates':
         setState(() => _section = Section.duplicates);
+      case 'albums':
+        setState(() {
+          _albumView = true;
+          _gridAlbum = albumKey(lib.tracks.firstWhere((t) => t.album == 'Lanterns'));
+        });
       case 'rating':
         await showRatingDialog(context, 7.5, subtitle: 'Glasshouse — Velvet Harbor');
       case 'menu':
@@ -139,6 +161,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _saveViewTimer?.cancel();
     _focus.dispose();
     _search.dispose();
     _scroll.dispose();
@@ -459,6 +482,127 @@ class _HomeScreenState extends State<HomeScreen> {
     return KeyEventResult.ignored;
   }
 
+  // ------------------------------------------------------------ album view
+
+  /// Remembers the album view's settings (batched, so dragging a slider doesn't write every frame).
+  void _saveViewSettings() {
+    if (widget.demo != null) return;
+    _saveViewTimer?.cancel();
+    _saveViewTimer = Timer(const Duration(milliseconds: 400), () {
+      lib.setSetting('library_view', _albumView ? 'albums' : 'songs');
+      lib.setSetting('album_sort', _albumSort.name);
+      lib.setSetting('album_ascending', '$_albumAscending');
+      lib.setSetting('album_cover_size', _coverSize.toStringAsFixed(0));
+      lib.setSetting('album_grid_share', _gridShare.toStringAsFixed(3));
+    });
+  }
+
+  void _setAlbumView(bool on) {
+    if (on == _albumView) return;
+    setState(() {
+      _albumView = on;
+      _gridAlbum = null;
+      _genre = _artist = _album = null;
+      _selected.clear();
+      _anchor = null;
+    });
+    _saveViewSettings();
+  }
+
+  void _selectGridAlbum(Album? a) {
+    setState(() {
+      _gridAlbum = a?.key;
+      _selected.clear();
+      _anchor = null;
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    _focus.requestFocus();
+  }
+
+  Future<void> _albumContextMenu(Album a, Offset position) async {
+    setState(() {
+      _gridAlbum = a.key;
+      _selected
+        ..clear()
+        ..addAll(a.tracks.map((t) => t.id));
+      _anchor = null;
+    });
+    // Let the song list update to this album before the menu reads the selection.
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) await _showContextMenu(position);
+  }
+
+  Widget _albumLayout(List<Track> all, List<Album> albums) {
+    return LayoutBuilder(builder: (context, box) {
+      final gridHeight = (box.maxHeight * _gridShare).clamp(120.0, math.max(120.0, box.maxHeight - 140)).toDouble();
+      return Column(children: [
+        SizedBox(
+          height: gridHeight,
+          child: AlbumGrid(
+            albums: albums,
+            selected: _gridAlbum,
+            onSelect: _selectGridAlbum,
+            onPlay: (a) => player.playList(a.tracks, 0),
+            onContextMenu: _albumContextMenu,
+            sort: _albumSort,
+            ascending: _albumAscending,
+            onSort: (sort, asc) {
+              setState(() {
+                _albumSort = sort;
+                _albumAscending = asc;
+              });
+              _saveViewSettings();
+            },
+            coverSize: _coverSize,
+            onCoverSize: (v) {
+              setState(() => _coverSize = v);
+              _saveViewSettings();
+            },
+          ),
+        ),
+        // Drag this line to give the covers or the songs more room.
+        MouseRegion(
+          cursor: SystemMouseCursors.resizeRow,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onVerticalDragUpdate: (d) {
+              setState(() => _gridShare = ((gridHeight + d.delta.dy) / box.maxHeight).clamp(0.2, 0.85));
+            },
+            onVerticalDragEnd: (_) => _saveViewSettings(),
+            child: Container(
+              height: 5,
+              alignment: Alignment.center,
+              child: const Divider(height: 1, thickness: 1),
+            ),
+          ),
+        ),
+        Expanded(child: _trackTable(TrackColumns.albums)),
+        _statusBar(),
+      ]);
+    });
+  }
+
+  Widget _trackTable(TrackColumns columns) => TrackTable(
+        tracks: _view,
+        current: player.current,
+        playing: player.playing,
+        selected: _selected,
+        sortKey: _sortKey,
+        ascending: _ascending,
+        scroll: _scroll,
+        columns: columns,
+        onSort: (k) => setState(() {
+          if (k == _sortKey) {
+            _ascending = !_ascending;
+          } else {
+            _sortKey = k;
+            _ascending = true;
+          }
+        }),
+        onRowDown: _onRowDown,
+        onRate: (t, v) => _rate([t], v),
+      );
+
   // ------------------------------------------------------------ build
 
   @override
@@ -490,13 +634,20 @@ class _HomeScreenState extends State<HomeScreen> {
           builder: (context, _) {
             final pl = _playlist;
             final all = _searchFilter(pl == null ? lib.tracks : lib.tracksFor(pl));
+            var albums = const <Album>[];
+            if (_albumView) {
+              albums = groupAlbums(all, _albumSort, _albumAscending);
+              final sel = _gridAlbum == null ? null : albums.where((a) => a.key == _gridAlbum).firstOrNull;
+              if (sel == null) _gridAlbum = null;
+              _view = sortTracks(sel?.tracks ?? all, _sortKey, _ascending);
+            }
             final genres = _distinct(all.map((t) => t.browseGenre));
             final inGenre = _genre == null ? all : all.where((t) => t.browseGenre == _genre).toList();
             final artists = _distinct(inGenre.map((t) => t.browseArtist));
             final inArtist = _artist == null ? inGenre : inGenre.where((t) => t.browseArtist == _artist).toList();
-            final albums = _distinct(inArtist.map((t) => t.browseAlbum));
+            final albumNames = _distinct(inArtist.map((t) => t.browseAlbum));
             final inAlbum = _album == null ? inArtist : inArtist.where((t) => t.browseAlbum == _album).toList();
-            _view = sortTracks(inAlbum, _sortKey, _ascending);
+            if (!_albumView) _view = sortTracks(inAlbum, _sortKey, _ascending);
 
             return Column(children: [
               PlayerBar(
@@ -523,6 +674,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         _playlistId = null;
                         _selected.clear();
                         _genre = _artist = _album = null;
+                        _gridAlbum = null;
                         if (s == Section.music) _sortKey ??= SortKey.artist;
                       }),
                       playlists: PlaylistSidebar(
@@ -533,6 +685,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           _playlistId = p.id;
                           _selected.clear();
                           _genre = _artist = _album = null;
+                          _gridAlbum = null;
                           _sortKey = p.isSmart ? SortKey.artist : null;
                         }),
                       ),
@@ -553,6 +706,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         ? _emptyPlaylist(_playlist!)
                         : lib.tracks.isEmpty
                         ? _emptyState()
+                        : _albumView
+                        ? _albumLayout(all, albums)
                         : Column(children: [
                             SizedBox(
                               height: 170,
@@ -590,7 +745,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   child: BrowserColumn(
                                     title: 'Album',
                                     plural: 'Albums',
-                                    items: albums,
+                                    items: albumNames,
                                     selected: _album,
                                     onSelect: (v) => setState(() {
                                       _album = v;
@@ -601,27 +756,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               ]),
                             ),
                             const Divider(height: 1),
-                            Expanded(
-                              child: TrackTable(
-                                tracks: _view,
-                                current: player.current,
-                                playing: player.playing,
-                                selected: _selected,
-                                sortKey: _sortKey,
-                                ascending: _ascending,
-                                scroll: _scroll,
-                                onSort: (k) => setState(() {
-                                  if (k == _sortKey) {
-                                    _ascending = !_ascending;
-                                  } else {
-                                    _sortKey = k;
-                                    _ascending = true;
-                                  }
-                                }),
-                                onRowDown: _onRowDown,
-                                onRate: (t, v) => _rate([t], v),
-                              ),
-                            ),
+                            Expanded(child: _trackTable(TrackColumns.standard)),
                             _statusBar(),
                           ]),
                   ),
@@ -654,12 +789,40 @@ class _HomeScreenState extends State<HomeScreen> {
     final time = hours >= 1 ? '${hours.toStringAsFixed(1)} hours' : '${(ms / 60000).round()} minutes';
     return Container(
       height: 22,
-      alignment: Alignment.center,
       color: const Color(0xFF232325),
-      child: Text('${_view.length} songs, $time',
-          style: const TextStyle(fontSize: 11, color: Colors.white54)),
+      child: Stack(alignment: Alignment.center, children: [
+        Text('${_view.length} songs, $time', style: const TextStyle(fontSize: 11, color: Colors.white54)),
+        Positioned(
+          left: 6,
+          top: 0,
+          bottom: 0,
+          child: Row(children: [
+            _viewButton(Icons.view_list, 'Song list', !_albumView, () => _setAlbumView(false)),
+            const SizedBox(width: 2),
+            _viewButton(Icons.grid_view, 'Album grid', _albumView, () => _setAlbumView(true)),
+          ]),
+        ),
+      ]),
     );
   }
+
+  Widget _viewButton(IconData icon, String tip, bool active, VoidCallback onTap) => Tooltip(
+        message: tip,
+        waitDuration: const Duration(milliseconds: 500),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(4),
+          child: Container(
+            width: 26,
+            height: 18,
+            decoration: BoxDecoration(
+              color: active ? kLemonColor.withValues(alpha: 0.2) : null,
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Icon(icon, size: 14, color: active ? kLemonColor : Colors.white54),
+          ),
+        ),
+      );
 
   Widget _emptyState() {
     if (lib.scanning) {

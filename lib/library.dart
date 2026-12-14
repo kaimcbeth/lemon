@@ -70,7 +70,7 @@ class Track {
   late final String searchText = '$title $artist $album $albumArtist $genre'.toLowerCase();
 }
 
-enum SortKey { track, title, artist, album, genre, time, rating, plays }
+enum SortKey { track, title, artist, album, genre, time, rating, plays, added }
 
 int _cmpStr(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
 
@@ -101,6 +101,7 @@ List<Track> sortTracks(List<Track> list, SortKey? key, bool ascending) {
       SortKey.time => a.durationMs.compareTo(b.durationMs),
       SortKey.rating => (a.rating ?? -1).compareTo(b.rating ?? -1),
       SortKey.plays => a.playCount.compareTo(b.playCount),
+      SortKey.added => a.dateAdded.compareTo(b.dateAdded),
     };
     if (!ascending) c = -c;
     return c != 0 ? c : _baseOrder(a, b);
@@ -234,6 +235,30 @@ Future<bool> _writeRatingInBackground(String path, double? rating) =>
     Isolate.run(() => writeRatingAny(path, rating));
 
 Future<Uint8List?> loadArtwork(String path) => Isolate.run(() => readArtwork(path));
+
+/// Recently loaded cover art, so scrolling back through the album grid
+/// doesn't read the same files again. A null entry means "this file has no art".
+class ArtworkCache {
+  static const _max = 400;
+  static final _bytes = <String, Uint8List?>{};
+  static final _pending = <String, Future<Uint8List?>>{};
+
+  static bool has(String path) => _bytes.containsKey(path);
+  static Uint8List? peek(String path) => _bytes[path];
+
+  static Future<Uint8List?> load(String path) {
+    if (_bytes.containsKey(path)) return Future.value(_bytes[path]);
+    return _pending[path] ??= loadArtwork(path).then<Uint8List?>((b) => b, onError: (_) => null).then((b) {
+      _pending.remove(path);
+      _bytes[path] = b;
+      if (_bytes.length > _max) _bytes.remove(_bytes.keys.first);
+      return b;
+    });
+  }
+
+  /// Forget a file's art, after its tags (and maybe its cover) were rewritten.
+  static void evict(String path) => _bytes.remove(path);
+}
 
 /// The music library: an index (SQLite) of the MP3s in the music folder.
 /// The files themselves are the source of truth for ratings.
@@ -479,6 +504,7 @@ class LibraryStore extends ChangeNotifier {
   /// Adds (or refreshes) specific files, e.g. new downloads.
   Future<void> addFiles(List<String> paths) async {
     if (paths.isEmpty) return;
+    paths.forEach(ArtworkCache.evict);
     final infos = await _readInBackground(paths);
     final stats = <String, List<int>>{};
     for (final path in paths) {

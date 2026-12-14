@@ -189,9 +189,13 @@ class _PositionSliderState extends State<PositionSlider> {
 }
 
 class ArtworkThumb extends StatefulWidget {
-  const ArtworkThumb({super.key, required this.path, this.size = 56});
+  const ArtworkThumb({super.key, required this.path, this.size = 56, this.radius = 4, this.placeholder});
   final String path;
   final double size;
+  final double radius;
+
+  /// Shown while loading and when the file has no art.
+  final Widget? placeholder;
 
   @override
   State<ArtworkThumb> createState() => _ArtworkThumbState();
@@ -216,22 +220,32 @@ class _ArtworkThumbState extends State<ArtworkThumb> {
   Future<void> _load() async {
     final path = widget.path;
     _loadedFor = path;
-    final b = await loadArtwork(path);
+    if (ArtworkCache.has(path)) {
+      _bytes = ArtworkCache.peek(path);
+      return;
+    }
+    _bytes = null;
+    final b = await ArtworkCache.load(path);
     if (mounted && _loadedFor == path) setState(() => _bytes = b);
   }
 
   @override
   Widget build(BuildContext context) {
     final s = widget.size;
+    final placeholder = widget.placeholder ??
+        Container(color: Colors.white10, child: Icon(Icons.music_note, color: Colors.white24, size: s * 0.5));
+    // Decode at the size it's drawn, not the full-size cover in the file.
+    // Rounded up to steps of 64 so dragging the size slider doesn't re-decode every frame.
+    final px = ((s * MediaQuery.devicePixelRatioOf(context)) / 64).ceil() * 64;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: BorderRadius.circular(widget.radius),
       child: SizedBox(
         width: s,
         height: s,
         child: _bytes == null
-            ? Container(color: Colors.white10, child: Icon(Icons.music_note, color: Colors.white24, size: s * 0.5))
-            : Image.memory(_bytes!, fit: BoxFit.cover, gaplessPlayback: true,
-                errorBuilder: (_, __, ___) => Container(color: Colors.white10)),
+            ? placeholder
+            : Image.memory(_bytes!, fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: px,
+                errorBuilder: (_, __, ___) => placeholder),
       ),
     );
   }
@@ -302,7 +316,16 @@ class _Col {
   final bool right;
 }
 
-const _cols = [
+/// Which columns a [TrackTable] shows.
+enum TrackColumns {
+  /// The song list: #, Title, Artist, Album, Genre, Time, Rating, Plays.
+  standard,
+
+  /// Under the album grid: #, Title, Artist, Album, Time, Plays, Rating, Date Added.
+  albums,
+}
+
+const _standardCols = [
   _Col(SortKey.track, '#', width: 34, right: true),
   _Col(SortKey.title, 'Title', flex: 4),
   _Col(SortKey.artist, 'Artist', flex: 3),
@@ -313,6 +336,26 @@ const _cols = [
   _Col(SortKey.plays, 'Plays', width: 48, right: true),
 ];
 
+const _albumCols = [
+  _Col(SortKey.track, '#', width: 34, right: true),
+  _Col(SortKey.title, 'Title', flex: 4),
+  _Col(SortKey.artist, 'Artist', flex: 3),
+  _Col(SortKey.album, 'Album', flex: 3),
+  _Col(SortKey.time, 'Time', width: 52, right: true),
+  _Col(SortKey.plays, 'Plays', width: 48, right: true),
+  _Col(SortKey.rating, 'Rating', width: 56, right: true),
+  _Col(SortKey.added, 'Date Added', width: 130),
+];
+
+/// "7/5/2026, 5:43 pm".
+String formatDateAdded(int ms) {
+  if (ms <= 0) return '';
+  final d = DateTime.fromMillisecondsSinceEpoch(ms);
+  final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+  final m = d.minute.toString().padLeft(2, '0');
+  return '${d.month}/${d.day}/${d.year}, $h:$m ${d.hour < 12 ? 'am' : 'pm'}';
+}
+
 String _cell(Track t, SortKey k) => switch (k) {
       SortKey.track => t.trackNo?.toString() ?? '',
       SortKey.title => t.title,
@@ -322,6 +365,7 @@ String _cell(Track t, SortKey k) => switch (k) {
       SortKey.time => t.durationMs > 0 ? formatDuration(t.durationMs) : '',
       SortKey.rating => formatRating(t.rating),
       SortKey.plays => t.playCount > 0 ? '${t.playCount}' : '',
+      SortKey.added => formatDateAdded(t.dateAdded),
     };
 
 class TrackTable extends StatelessWidget {
@@ -337,9 +381,11 @@ class TrackTable extends StatelessWidget {
     required this.onRowDown,
     required this.scroll,
     required this.onRate,
+    this.columns = TrackColumns.standard,
   });
 
   final void Function(Track track, double? rating) onRate;
+  final TrackColumns columns;
 
   final List<Track> tracks;
   final Track? current;
@@ -354,7 +400,7 @@ class TrackTable extends StatelessWidget {
   Widget _cells({required Widget Function(_Col) build, Widget? lead}) {
     return Row(children: [
       SizedBox(width: 22, child: lead),
-      for (final c in _cols)
+      for (final c in columns == TrackColumns.albums ? _albumCols : _standardCols)
         if (c.width != null)
           SizedBox(width: c.width, child: build(c))
         else
