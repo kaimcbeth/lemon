@@ -35,8 +35,8 @@ enum Quality {
   k320('MP3 320 kbps', 320),
   k256('MP3 256 kbps', 256),
   k192('MP3 192 kbps', 192),
-  k128('MP3 128 kbps (smallest files)', 128),
-  k96('MP3 96 kbps', 96);
+  k128('MP3 128 kbps (default)', 128),
+  k96('MP3 96 kbps (smallest files)', 96);
 
   const Quality(this.label, this.kbps);
   final String label;
