@@ -6,29 +6,48 @@ import 'package:flutter/services.dart';
 import '../library.dart';
 import 'widgets.dart';
 
-/// One album in the grid: every song that shares an album artist and album name.
+/// One tile in the grid: an album (every song sharing an album artist and album
+/// name), or, when grouping by artist, every song by one artist.
 class Album {
-  Album(this.key, this.title, this.artist);
+  Album(this.key, this.title, this.artist, {this.isArtist = false});
 
-  /// Identifies the album across rebuilds (artist + album).
+  /// Identifies the tile across rebuilds.
   final String key;
   final String title, artist;
+  final bool isArtist;
   final List<Track> tracks = [];
 
   String get coverPath => tracks.first.path;
   String get year => tracks.map((t) => t.year).firstWhere((y) => y.isNotEmpty, orElse: () => '');
   int get dateAdded => tracks.fold(0, (a, t) => t.dateAdded > a ? t.dateAdded : a);
   int get plays => tracks.fold(0, (a, t) => a + t.playCount);
+  int get albumCount => tracks.map((t) => t.browseAlbum).toSet().length;
+
+  late final List<double> _ratings = [for (final t in tracks) if (t.rating != null) t.rating!];
+
+  /// How many songs have a rating.
+  int get ratedCount => _ratings.length;
+
+  /// Sum of the song ratings (unrated songs count as nothing).
+  double get totalRating => _ratings.fold(0.0, (a, r) => a + r);
 
   /// Average of the rated songs, or -1 when none are rated.
-  double get rating {
-    final rated = tracks.where((t) => t.rating != null).toList();
-    if (rated.isEmpty) return -1;
-    return rated.fold<double>(0, (a, t) => a + t.rating!) / rated.length;
-  }
+  double get averageRating => _ratings.isEmpty ? -1 : totalRating / _ratings.length;
 }
 
 String albumKey(Track t) => '${t.browseArtist}\u0000${t.browseAlbum}';
+String artistKey(Track t) => 'artist\u0000${t.browseArtist}';
+
+/// What the grid's tiles are.
+enum GridGroup {
+  albums('Albums'),
+  artists('Artists');
+
+  const GridGroup(this.label);
+  final String label;
+
+  static GridGroup parse(String? s) => values.where((v) => v.name == s).firstOrNull ?? albums;
+}
 
 enum AlbumSort {
   artist('Artist'),
@@ -36,21 +55,38 @@ enum AlbumSort {
   year('Year'),
   added('Date Added'),
   plays('Plays'),
-  rating('Rating');
+  averageRating('Average Rating'),
+  totalRating('Total Rating');
 
   const AlbumSort(this.label);
   final String label;
 
-  static AlbumSort parse(String? s) => values.where((v) => v.name == s).firstOrNull ?? artist;
+  bool get isRating => this == averageRating || this == totalRating;
+
+  /// Sorts that make sense for the grouping (artists have no album title or year).
+  static List<AlbumSort> forGroup(GridGroup g) =>
+      g == GridGroup.albums ? values : const [artist, added, plays, averageRating, totalRating];
+
+  static AlbumSort parse(String? s) =>
+      values.where((v) => v.name == s).firstOrNull ?? (s == 'rating' ? averageRating : artist);
 }
 
 int _cmpStr(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
 
-/// Groups [tracks] into albums and sorts them. Ties fall back to artist, then album title.
-List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending) {
+/// Groups [tracks] into albums (or artists) and sorts them.
+/// Ties fall back to artist, then album title. When sorting by rating,
+/// anything with no rated songs goes last either way.
+List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending, {GridGroup group = GridGroup.albums}) {
+  final byArtist = group == GridGroup.artists;
   final byKey = <String, Album>{};
   for (final t in tracks) {
-    byKey.putIfAbsent(albumKey(t), () => Album(albumKey(t), t.browseAlbum, t.browseArtist)).tracks.add(t);
+    final key = byArtist ? artistKey(t) : albumKey(t);
+    byKey
+        .putIfAbsent(key, () => byArtist
+            ? Album(key, t.browseArtist, t.browseArtist, isArtist: true)
+            : Album(key, t.browseAlbum, t.browseArtist))
+        .tracks
+        .add(t);
   }
   int base(Album a, Album b) {
     final c = _cmpStr(a.artist, b.artist);
@@ -58,13 +94,15 @@ List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending) {
   }
 
   int cmp(Album a, Album b) {
+    if (sort.isRating && (a.ratedCount == 0) != (b.ratedCount == 0)) return a.ratedCount == 0 ? 1 : -1;
     var c = switch (sort) {
       AlbumSort.artist => _cmpStr(a.artist, b.artist),
       AlbumSort.title => _cmpStr(a.title, b.title),
       AlbumSort.year => a.year.compareTo(b.year),
       AlbumSort.added => a.dateAdded.compareTo(b.dateAdded),
       AlbumSort.plays => a.plays.compareTo(b.plays),
-      AlbumSort.rating => a.rating.compareTo(b.rating),
+      AlbumSort.averageRating => a.averageRating.compareTo(b.averageRating),
+      AlbumSort.totalRating => a.totalRating.compareTo(b.totalRating),
     };
     if (!ascending) c = -c;
     return c != 0 ? c : base(a, b);
@@ -73,13 +111,28 @@ List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending) {
   final albums = byKey.values.toList()..sort(cmp);
   for (final a in albums) {
     a.tracks.sort((x, y) {
-      var c = (x.discNo ?? 0).compareTo(y.discNo ?? 0);
+      // An artist's songs go album by album.
+      var c = byArtist ? _cmpStr(x.browseAlbum, y.browseAlbum) : 0;
+      if (c != 0) return c;
+      c = (x.discNo ?? 0).compareTo(y.discNo ?? 0);
       if (c != 0) return c;
       c = (x.trackNo ?? 0).compareTo(y.trackNo ?? 0);
       return c != 0 ? c : _cmpStr(x.title, y.title);
     });
   }
   return albums;
+}
+
+String _num(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+
+/// The line under a tile's name when sorting by rating, e.g. "Avg 8.4 · 12 rated".
+String ratingSummary(Album a, AlbumSort sort) {
+  if (a.ratedCount == 0) return 'Not rated';
+  final n = a.tracks.length;
+  final rated = a.ratedCount == n ? '$n rated' : '${a.ratedCount} of $n rated';
+  return sort == AlbumSort.totalRating
+      ? 'Total ${_num(a.totalRating)} · $rated'
+      : 'Avg ${a.averageRating.toStringAsFixed(1)} · $rated';
 }
 
 const kMinCoverSize = 90.0;
@@ -98,6 +151,8 @@ class AlbumGrid extends StatefulWidget {
     required this.sort,
     required this.ascending,
     required this.onSort,
+    required this.group,
+    required this.onGroup,
     required this.coverSize,
     required this.onCoverSize,
   });
@@ -110,6 +165,8 @@ class AlbumGrid extends StatefulWidget {
   final AlbumSort sort;
   final bool ascending;
   final void Function(AlbumSort sort, bool ascending) onSort;
+  final GridGroup group;
+  final ValueChanged<GridGroup> onGroup;
   final double coverSize;
   final ValueChanged<double> onCoverSize;
 
@@ -176,7 +233,7 @@ class _AlbumGridState extends State<AlbumGrid> {
                     padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: columns,
-                      mainAxisExtent: widget.coverSize + 46,
+                      mainAxisExtent: widget.coverSize + (widget.sort.isRating ? 62 : 46),
                       mainAxisSpacing: 6,
                     ),
                     itemCount: widget.albums.length,
@@ -189,6 +246,7 @@ class _AlbumGridState extends State<AlbumGrid> {
                           album: a,
                           size: widget.coverSize,
                           selected: a.key == widget.selected,
+                          detail: widget.sort.isRating ? ratingSummary(a, widget.sort) : null,
                         ),
                       );
                     },
@@ -206,12 +264,21 @@ class _AlbumGridState extends State<AlbumGrid> {
       color: const Color(0xFF262628),
       padding: const EdgeInsets.symmetric(horizontal: 10),
       child: Row(children: [
+        const Text('Show:', style: label),
+        const SizedBox(width: 6),
+        _Dropdown<GridGroup>(
+          value: widget.group,
+          items: {for (final g in GridGroup.values) g: g.label},
+          onChanged: widget.onGroup,
+        ),
+        const SizedBox(width: 14),
         const Text('Sort by:', style: label),
         const SizedBox(width: 6),
         _Dropdown<AlbumSort>(
           value: widget.sort,
-          items: {for (final s in AlbumSort.values) s: s.label},
-          onChanged: (s) => widget.onSort(s, widget.ascending),
+          items: {for (final s in AlbumSort.forGroup(widget.group)) s: s.label},
+          // Ratings read best highest first.
+          onChanged: (s) => widget.onSort(s, s.isRating && !widget.sort.isRating ? false : widget.ascending),
         ),
         const SizedBox(width: 6),
         _Dropdown<bool>(
@@ -220,7 +287,9 @@ class _AlbumGridState extends State<AlbumGrid> {
           onChanged: (asc) => widget.onSort(widget.sort, asc),
         ),
         const Spacer(),
-        Text('${widget.albums.length} album${widget.albums.length == 1 ? '' : 's'}',
+        Text(
+            '${widget.albums.length} ${widget.group == GridGroup.artists ? 'artist' : 'album'}'
+            '${widget.albums.length == 1 ? '' : 's'}',
             style: const TextStyle(fontSize: 11, color: Colors.white38)),
         const SizedBox(width: 16),
         const Text('Size:', style: label),
@@ -277,10 +346,13 @@ class _Dropdown<T> extends StatelessWidget {
 
 /// A cover with the album name underneath. Hovering shows the artist and song count.
 class AlbumTile extends StatefulWidget {
-  const AlbumTile({super.key, required this.album, required this.size, required this.selected});
+  const AlbumTile({super.key, required this.album, required this.size, required this.selected, this.detail});
   final Album album;
   final double size;
   final bool selected;
+
+  /// An extra line under the name (the rating when sorting by rating).
+  final String? detail;
 
   @override
   State<AlbumTile> createState() => _AlbumTileState();
@@ -321,7 +393,7 @@ class _AlbumTileState extends State<AlbumTile> {
                       color: Colors.black.withValues(alpha: 0.6),
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                       child: Column(children: [
-                        Text(a.artist,
+                        Text(a.isArtist ? '${a.albumCount} album${a.albumCount == 1 ? '' : 's'}' : a.artist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: s < 120 ? 11 : 13, fontWeight: FontWeight.w500)),
@@ -350,6 +422,14 @@ class _AlbumTileState extends State<AlbumTile> {
             ),
           ),
         ),
+        if (widget.detail != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(widget.detail!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11, color: kLemonColor)),
+          ),
       ]),
     );
   }

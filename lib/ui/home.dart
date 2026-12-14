@@ -65,6 +65,7 @@ class _HomeScreenState extends State<HomeScreen> {
   // Album view (cover grid on top, the selected album's songs underneath).
   bool _albumView = false;
   AlbumSort _albumSort = AlbumSort.artist;
+  GridGroup _gridGroup = GridGroup.albums;
   bool _albumAscending = true;
   double _coverSize = kDefaultCoverSize;
   double _gridShare = 0.62; // how much of the height the grid gets
@@ -90,6 +91,8 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _albumView = lib.getSetting('library_view') == 'albums';
     _albumSort = AlbumSort.parse(lib.getSetting('album_sort'));
+    _gridGroup = GridGroup.parse(lib.getSetting('album_group'));
+    if (!AlbumSort.forGroup(_gridGroup).contains(_albumSort)) _albumSort = AlbumSort.artist;
     _albumAscending = lib.getSetting('album_ascending') != 'false';
     _coverSize = (double.tryParse(lib.getSetting('album_cover_size') ?? '') ?? kDefaultCoverSize)
         .clamp(kMinCoverSize, kMaxCoverSize);
@@ -491,6 +494,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _saveViewTimer = Timer(const Duration(milliseconds: 400), () {
       lib.setSetting('library_view', _albumView ? 'albums' : 'songs');
       lib.setSetting('album_sort', _albumSort.name);
+      lib.setSetting('album_group', _gridGroup.name);
       lib.setSetting('album_ascending', '$_albumAscending');
       lib.setSetting('album_cover_size', _coverSize.toStringAsFixed(0));
       lib.setSetting('album_grid_share', _gridShare.toStringAsFixed(3));
@@ -550,6 +554,16 @@ class _HomeScreenState extends State<HomeScreen> {
               setState(() {
                 _albumSort = sort;
                 _albumAscending = asc;
+              });
+              _saveViewSettings();
+            },
+            group: _gridGroup,
+            onGroup: (g) {
+              setState(() {
+                _gridGroup = g;
+                _gridAlbum = null;
+                _selected.clear();
+                if (!AlbumSort.forGroup(g).contains(_albumSort)) _albumSort = AlbumSort.artist;
               });
               _saveViewSettings();
             },
@@ -636,7 +650,7 @@ class _HomeScreenState extends State<HomeScreen> {
             final all = _searchFilter(pl == null ? lib.tracks : lib.tracksFor(pl));
             var albums = const <Album>[];
             if (_albumView) {
-              albums = groupAlbums(all, _albumSort, _albumAscending);
+              albums = groupAlbums(all, _albumSort, _albumAscending, group: _gridGroup);
               final sel = _gridAlbum == null ? null : albums.where((a) => a.key == _gridAlbum).firstOrNull;
               if (sel == null) _gridAlbum = null;
               _view = sortTracks(sel?.tracks ?? all, _sortKey, _ascending);
