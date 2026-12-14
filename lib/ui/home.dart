@@ -212,6 +212,13 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Dragging a rating in the list. Holding Shift rates every selected song
+  /// (Shift-pressing the rating also extends the selection down to that row).
+  Future<void> _rateFromList(Track t, double? rating) {
+    final bulk = HardwareKeyboard.instance.isShiftPressed && _selected.contains(t.id) && _selected.length > 1;
+    return _rate(bulk ? _selectedTracks : [t], rating);
+  }
+
   Future<void> _rateWithDialog(List<Track> targets) async {
     if (targets.isEmpty) return;
     final subtitle = targets.length == 1 ? '${targets.first.title} — ${targets.first.artist}' : '${targets.length} songs';
@@ -493,14 +500,18 @@ class _HomeScreenState extends State<HomeScreen> {
       return KeyEventResult.handled;
     }
     final ch = e.character;
-    if (ch != null && ch.length == 1 && '0123456789'.contains(ch)) {
-      final d = int.parse(ch);
+    // Shift+number works too (its character would be "!", "@" and so on).
+    final keyIndex = _digitKeys.indexOf(k);
+    final digit = keyIndex < 0 ? -1 : keyIndex % 10;
+    if (digit >= 0 || (ch != null && ch.length == 1 && '0123456789'.contains(ch))) {
+      final d = digit >= 0 ? digit : int.parse(ch!);
       _pendingDigit = d == 0 ? null : d;
       _pendingAt = DateTime.now();
       _rate(_ratingTargets, d == 0 ? 10 : d.toDouble());
       return KeyEventResult.handled;
     }
-    if ((ch == '.' || ch == ',' || k == LogicalKeyboardKey.numpadDecimal) && _pendingDigit != null) {
+    if ((ch == '.' || ch == ',' || k == LogicalKeyboardKey.period || k == LogicalKeyboardKey.numpadDecimal) &&
+        _pendingDigit != null) {
       if (DateTime.now().difference(_pendingAt) < const Duration(seconds: 2)) {
         _rate(_ratingTargets, _pendingDigit! + 0.5);
       }
@@ -643,8 +654,17 @@ class _HomeScreenState extends State<HomeScreen> {
           }
         }),
         onRowDown: _onRowDown,
-        onRate: (t, v) => _rate([t], v),
+        onRate: _rateFromList,
       );
+
+  static final _digitKeys = [
+    LogicalKeyboardKey.digit0, LogicalKeyboardKey.digit1, LogicalKeyboardKey.digit2, LogicalKeyboardKey.digit3,
+    LogicalKeyboardKey.digit4, LogicalKeyboardKey.digit5, LogicalKeyboardKey.digit6, LogicalKeyboardKey.digit7,
+    LogicalKeyboardKey.digit8, LogicalKeyboardKey.digit9,
+    LogicalKeyboardKey.numpad0, LogicalKeyboardKey.numpad1, LogicalKeyboardKey.numpad2, LogicalKeyboardKey.numpad3,
+    LogicalKeyboardKey.numpad4, LogicalKeyboardKey.numpad5, LogicalKeyboardKey.numpad6, LogicalKeyboardKey.numpad7,
+    LogicalKeyboardKey.numpad8, LogicalKeyboardKey.numpad9,
+  ];
 
   // ------------------------------------------------------------ build
 

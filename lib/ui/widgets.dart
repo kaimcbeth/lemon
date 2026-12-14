@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../id3.dart';
 import '../library.dart';
@@ -628,7 +629,9 @@ class _DragRatingState extends State<DragRating> {
     setState(() => _live = null);
     if (v == null) return;
     final value = v <= 0 ? null : v;
-    if (value != widget.rating) widget.onCommit(value);
+    // With Shift held the rating goes to every selected song, so commit even
+    // when this one already has that value.
+    if (value != widget.rating || HardwareKeyboard.instance.isShiftPressed) widget.onCommit(value);
   }
 
   @override
