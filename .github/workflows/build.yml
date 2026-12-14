@@ -79,7 +79,14 @@ jobs:
       - run: flutter create --platforms=macos,android --org com.kaimcbeth --project-name lemon .
       - run: bash tool/patch_platforms.sh
       - run: flutter pub get && dart run flutter_launcher_icons
-      - run: bash tool/ci_step.sh "Android build" flutter build apk --release
+      - name: Android build (retries if a download server is busy)
+        run: |
+          for attempt in 1 2 3; do
+            bash tool/ci_step.sh "Android build" flutter build apk --release && exit 0
+            echo "Attempt $attempt failed, waiting before retrying..."
+            sleep 60
+          done
+          exit 1
       - run: cp build/app/outputs/flutter-apk/app-release.apk Lemon-android.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -116,7 +123,7 @@ jobs:
 
   release:
     needs: [macos, android, android-screens]
-    if: always() && needs.macos.result == 'success'
+    if: always() && needs.macos.result == 'success' && needs.android.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
