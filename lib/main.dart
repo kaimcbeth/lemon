@@ -9,6 +9,7 @@ import 'player.dart';
 import 'soulseek/client.dart';
 import 'soulseek/shares.dart';
 import 'ui/home.dart';
+import 'ui/mobile.dart';
 import 'visualizer.dart';
 
 const kLemon = Color(0xFFF5D90A);
@@ -26,7 +27,15 @@ Future<void> main() async {
     client.announceShares();
   }
 
-  final demo = Platform.environment['LEMON_DEMO'];
+  var demo = Platform.environment['LEMON_DEMO'];
+  if (Platform.isAndroid) {
+    // Screenshot mode on Android is switched on with: adb shell setprop debug.lemon.demo <screen>
+    try {
+      final r = await Process.run('getprop', ['debug.lemon.demo']);
+      final v = (r.stdout as String).trim();
+      if (v.isNotEmpty) demo = v;
+    } catch (_) {}
+  }
   runApp(LemonApp(
     library: library,
     player: player,
@@ -90,14 +99,26 @@ class LemonApp extends StatelessWidget {
         scaffoldBackgroundColor: const Color(0xFF1C1C1E),
         dividerColor: Colors.white12,
       ),
-      home: HomeScreen(
-        library: library,
-        player: player,
-        client: client,
-        downloads: downloads,
-        onSharesChanged: onSharesChanged,
-        analyzer: analyzer,
-        demo: demo,
+      home: LayoutBuilder(
+        builder: (context, box) => box.maxWidth < 700
+            ? MobileHome(
+                library: library,
+                player: player,
+                client: client,
+                downloads: downloads,
+                onSharesChanged: onSharesChanged,
+                analyzer: analyzer,
+                demo: demo,
+              )
+            : HomeScreen(
+                library: library,
+                player: player,
+                client: client,
+                downloads: downloads,
+                onSharesChanged: onSharesChanged,
+                analyzer: analyzer,
+                demo: demo,
+              ),
       ),
     );
   }

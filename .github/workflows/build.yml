@@ -86,8 +86,36 @@ jobs:
           name: Lemon-android
           path: Lemon-android.apk
 
+  android-screens:
+    needs: android
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Lemon-android
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: bash tool/android_shots.sh Lemon-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lemon-android-screenshots
+          path: Lemon-android-*.png
+          if-no-files-found: ignore
+
   release:
-    needs: [macos, android]
+    needs: [macos, android, android-screens]
     if: always() && needs.macos.result == 'success'
     runs-on: ubuntu-latest
     permissions:

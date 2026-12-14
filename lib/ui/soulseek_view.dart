@@ -269,6 +269,7 @@ class _AlbumTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = album;
     const dim = TextStyle(fontSize: 12, color: Colors.white54);
+    final compact = MediaQuery.sizeOf(context).width < 700;
     return Column(children: [
       InkWell(
         onTap: onToggle,
@@ -277,7 +278,7 @@ class _AlbumTile extends StatelessWidget {
           child: Row(children: [
             Icon(expanded ? Icons.expand_more : Icons.chevron_right, size: 18, color: Colors.white38),
             const SizedBox(width: 6),
-            Container(
+            if (!compact) Container(
               width: 40,
               height: 40,
               decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(4)),
@@ -295,28 +296,36 @@ class _AlbumTile extends StatelessWidget {
                     a.quality,
                     formatSize(a.totalSize),
                     if (a.speed > 0) formatSpeed(a.speed),
+                    if (compact) a.freeSlot ? 'free slot' : 'queue ${a.queue}',
                   ].join('  ·  '),
+                  maxLines: compact ? 2 : 1,
                   style: dim,
-                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ]),
             ),
             const SizedBox(width: 8),
-            _SlotBadge(free: a.freeSlot, queue: a.queue),
-            const SizedBox(width: 10),
-            FilledButton.tonalIcon(
-              onPressed: () => onDownload(a),
-              icon: const Icon(Icons.library_add, size: 18),
-              label: const Text('Add to Library'),
-            ),
+            if (!compact) ...[
+              _SlotBadge(free: a.freeSlot, queue: a.queue),
+              const SizedBox(width: 10),
+              FilledButton.tonalIcon(
+                onPressed: () => onDownload(a),
+                icon: const Icon(Icons.library_add, size: 18),
+                label: const Text('Add to Library'),
+              ),
+            ] else
+              IconButton.filledTonal(
+                tooltip: 'Add to Library',
+                onPressed: () => onDownload(a),
+                icon: const Icon(Icons.library_add),
+              ),
           ]),
         ),
       ),
       if (expanded)
         for (final f in a.files)
           Padding(
-            padding: const EdgeInsets.only(left: 76, right: 12),
+            padding: EdgeInsets.only(left: compact ? 16 : 76, right: 4),
             child: SizedBox(
               height: 28,
               child: Row(children: [
@@ -325,7 +334,11 @@ class _AlbumTile extends StatelessWidget {
                     width: 70,
                     child: Text(f.bitrate == null ? f.extension.toUpperCase() : '${f.bitrate} kbps',
                         style: dim, textAlign: TextAlign.right)),
-                SizedBox(width: 60, child: Text(f.duration == null ? '' : formatDuration(f.duration! * 1000), style: dim, textAlign: TextAlign.right)),
+                if (!compact)
+                  SizedBox(
+                      width: 60,
+                      child: Text(f.duration == null ? '' : formatDuration(f.duration! * 1000),
+                          style: dim, textAlign: TextAlign.right)),
                 SizedBox(width: 64, child: Text(formatSize(f.size), style: dim, textAlign: TextAlign.right)),
                 IconButton(
                   tooltip: 'Add just this song to your library',
@@ -375,17 +388,19 @@ class DownloadsView extends StatelessWidget {
       listenable: Listenable.merge([downloads, client]),
       builder: (context, _) {
         final items = downloads.items.reversed.toList();
+        final compact = MediaQuery.sizeOf(context).width < 700;
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
             child: Row(children: [
-              const Text('Downloads', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-              const SizedBox(width: 12),
+              if (!compact) const Text('Downloads', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+              if (!compact) const SizedBox(width: 12),
               Text('${downloads.activeCount} in progress',
                   style: const TextStyle(color: Colors.white54, fontSize: 12)),
               const Spacer(),
-              Text('Sharing: ${client.activeUploads} uploading, ${client.queuedUploads} waiting, ${client.uploadsCompleted} sent',
-                  style: const TextStyle(color: Colors.white38, fontSize: 12)),
+              if (!compact)
+                Text('Sharing: ${client.activeUploads} uploading, ${client.queuedUploads} waiting, ${client.uploadsCompleted} sent',
+                    style: const TextStyle(color: Colors.white38, fontSize: 12)),
               const SizedBox(width: 12),
               TextButton(onPressed: downloads.clearFinished, child: const Text('Clear finished')),
             ]),
@@ -417,6 +432,9 @@ class DownloadsView extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis),
                               const SizedBox(height: 4),
+                              if (compact)
+                                Text(it.statusText,
+                                    style: TextStyle(fontSize: 11, color: color), maxLines: 1, overflow: TextOverflow.ellipsis),
                               LinearProgressIndicator(
                                 value: switch (it.state) {
                                   DlState.transferring => it.progress,
@@ -431,7 +449,7 @@ class DownloadsView extends StatelessWidget {
                             ]),
                           ),
                           const SizedBox(width: 16),
-                          SizedBox(
+                          if (!compact) SizedBox(
                             width: 200,
                             child: Text(it.statusText,
                                 style: TextStyle(fontSize: 12, color: color), maxLines: 2, overflow: TextOverflow.ellipsis),

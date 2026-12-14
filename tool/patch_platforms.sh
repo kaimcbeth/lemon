@@ -15,7 +15,9 @@ if [[ "$OSTYPE" == darwin* ]] && [ -d macos ]; then
 fi
 if [[ "$OSTYPE" != darwin* ]] && [ -f android/app/src/main/AndroidManifest.xml ]; then
   grep -q 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml || \
-    sed -i.bak 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+    sed -i.bak 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>\n    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+  # Older-style storage access on Android 10.
+  sed -i.bak 's#<application#<application android:requestLegacyExternalStorage="true"#' android/app/src/main/AndroidManifest.xml
   sed -i.bak 's/android:label="lemon"/android:label="Lemon"/' android/app/src/main/AndroidManifest.xml
   # FFmpeg (for 128 kbps conversion) needs Android 7.0+.
   for g in android/app/build.gradle.kts android/app/build.gradle; do
