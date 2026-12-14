@@ -5,15 +5,29 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../downloads.dart';
 import '../id3.dart';
 import '../library.dart';
 import '../player.dart';
+import '../soulseek/client.dart';
+import 'soulseek_view.dart';
 import 'widgets.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.library, required this.player, this.demo});
+  const HomeScreen({
+    super.key,
+    required this.library,
+    required this.player,
+    required this.client,
+    required this.downloads,
+    required this.onSharesChanged,
+    this.demo,
+  });
   final LibraryStore library;
   final PlayerController player;
+  final SoulseekClient client;
+  final DownloadManager downloads;
+  final Future<void> Function() onSharesChanged;
 
   /// Screenshot mode: which state to show (see main.dart).
   final String? demo;
@@ -33,6 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final Set<int> _selected = {};
   int? _anchor;
   List<Track> _view = const [];
+  Section _section = Section.music;
 
   // Double-click detection.
   DateTime _lastClick = DateTime(0);
@@ -64,6 +79,12 @@ class _HomeScreenState extends State<HomeScreen> {
       case 'search':
         _search.text = 'sat';
         setState(() => _query = 'sat');
+      case 'soulseek':
+        setState(() => _section = Section.soulseek);
+      case 'downloads':
+        setState(() => _section = Section.downloads);
+      case 'settings':
+        await _openSettings();
       case 'rating':
         await showRatingDialog(context, 7.5, subtitle: 'Glasshouse — Velvet Harbor');
       case 'menu':
@@ -121,6 +142,9 @@ class _HomeScreenState extends State<HomeScreen> {
     await _rate(targets, v < 0 ? null : v);
     _focus.requestFocus();
   }
+
+  Future<void> _openSettings() =>
+      showSettingsDialog(context, lib, widget.client, onSharesChanged: widget.onSharesChanged);
 
   Future<void> _chooseFolder() async {
     final path = await FilePicker.platform.getDirectoryPath(dialogTitle: 'Choose your music folder');
@@ -250,6 +274,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return KeyEventResult.handled;
     }
     if (e is KeyRepeatEvent) return KeyEventResult.ignored;
+    if (_section != Section.music && k != LogicalKeyboardKey.space) return KeyEventResult.ignored;
     if (k == LogicalKeyboardKey.space) {
       player.toggle();
       return KeyEventResult.handled;
@@ -291,7 +316,7 @@ class _HomeScreenState extends State<HomeScreen> {
         autofocus: true,
         onKeyEvent: _onKey,
         child: ListenableBuilder(
-          listenable: Listenable.merge([lib, player]),
+          listenable: Listenable.merge([lib, player, widget.client, widget.downloads]),
           builder: (context, _) {
             final all = _searchFilter(lib.tracks);
             final genres = _distinct(all.map((t) => t.browseGenre));
@@ -307,18 +332,33 @@ class _HomeScreenState extends State<HomeScreen> {
                 player: player,
                 search: _search,
                 onSearch: (q) => setState(() => _query = q),
-                onRateCurrent: () {
+                onRateCurrent: (v) {
                   final c = player.current;
-                  if (c != null) _rateWithDialog([c]);
+                  if (c != null) _rate([c], v);
                 },
               ),
               const Divider(height: 1),
               Expanded(
                 child: Row(children: [
-                  SizedBox(width: 200, child: Sidebar(library: lib, onChooseFolder: _chooseFolder)),
+                  SizedBox(
+                    width: 200,
+                    child: Sidebar(
+                      library: lib,
+                      onChooseFolder: _chooseFolder,
+                      section: _section,
+                      onSection: (s) => setState(() => _section = s),
+                      onSettings: _openSettings,
+                      downloadsActive: widget.downloads.activeCount,
+                      soulseekConnected: widget.client.isConnected,
+                    ),
+                  ),
                   const VerticalDivider(width: 1),
                   Expanded(
-                    child: lib.tracks.isEmpty
+                    child: _section == Section.soulseek
+                        ? SoulseekView(client: widget.client, downloads: widget.downloads, onOpenSettings: _openSettings)
+                        : _section == Section.downloads
+                        ? DownloadsView(downloads: widget.downloads, client: widget.client)
+                        : lib.tracks.isEmpty
                         ? _emptyState()
                         : Column(children: [
                             SizedBox(
@@ -386,6 +426,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   }
                                 }),
                                 onRowDown: _onRowDown,
+                                onRate: (t, v) => _rate([t], v),
                               ),
                             ),
                             _statusBar(),

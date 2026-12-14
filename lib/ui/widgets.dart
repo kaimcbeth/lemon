@@ -63,7 +63,7 @@ class PlayerBar extends StatelessWidget {
   final PlayerController player;
   final TextEditingController search;
   final ValueChanged<String> onSearch;
-  final VoidCallback onRateCurrent;
+  final ValueChanged<double?> onRateCurrent;
 
   @override
   Widget build(BuildContext context) {
@@ -98,12 +98,17 @@ class PlayerBar extends StatelessWidget {
                 ]),
         ),
         const SizedBox(width: 12),
-        if (t != null)
-          TextButton(
-            onPressed: onRateCurrent,
-            child: Text(t.rating == null ? 'Rate' : '★ ${formatRating(t.rating)}',
-                style: const TextStyle(fontSize: 18, color: kLemonColor, fontWeight: FontWeight.bold)),
+        if (t != null) ...[
+          const Icon(Icons.star_rounded, color: kLemonColor, size: 22),
+          SizedBox(
+            width: 48,
+            height: 40,
+            child: Tooltip(
+              message: 'Drag up or down to rate',
+              child: DragRating(rating: t.rating, onCommit: onRateCurrent, fontSize: 20, align: Alignment.centerLeft),
+            ),
           ),
+        ],
         const SizedBox(width: 8),
         SizedBox(
           width: 220,
@@ -323,7 +328,10 @@ class TrackTable extends StatelessWidget {
     required this.onSort,
     required this.onRowDown,
     required this.scroll,
+    required this.onRate,
   });
+
+  final void Function(Track track, double? rating) onRate;
 
   final List<Track> tracks;
   final Track? current;
@@ -397,7 +405,9 @@ class TrackTable extends StatelessWidget {
                   lead: isCurrent
                       ? Icon(playing ? Icons.volume_up : Icons.volume_mute, size: 14, color: kLemonColor)
                       : null,
-                  build: (c) => Padding(
+                  build: (c) => c.key == SortKey.rating
+                      ? DragRating(rating: t.rating, onCommit: (v) => onRate(t, v))
+                      : Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: Text(
                       _cell(t, c.key),
@@ -423,10 +433,48 @@ bool isSecondaryClick(PointerDownEvent e) => (e.buttons & kSecondaryMouseButton)
 
 // ---------------------------------------------------------------- sidebar
 
+enum Section { music, soulseek, downloads }
+
 class Sidebar extends StatelessWidget {
-  const Sidebar({super.key, required this.library, required this.onChooseFolder});
+  const Sidebar({
+    super.key,
+    required this.library,
+    required this.onChooseFolder,
+    required this.section,
+    required this.onSection,
+    required this.onSettings,
+    this.downloadsActive = 0,
+    this.soulseekConnected = false,
+    this.playlists,
+  });
   final LibraryStore library;
   final VoidCallback onChooseFolder;
+  final Section section;
+  final ValueChanged<Section> onSection;
+  final VoidCallback onSettings;
+  final int downloadsActive;
+  final bool soulseekConnected;
+  final Widget? playlists;
+
+  Widget _item(IconData icon, String label, Section s, {String? trailing, Color? dot}) {
+    final sel = s == section;
+    return GestureDetector(
+      onTap: () => onSection(s),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: BoxDecoration(
+            color: sel ? kLemonColor.withValues(alpha: 0.18) : null, borderRadius: BorderRadius.circular(6)),
+        child: Row(children: [
+          Icon(icon, size: 16, color: sel ? kLemonColor : Colors.white60),
+          const SizedBox(width: 8),
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 13))),
+          if (dot != null) Icon(Icons.circle, size: 7, color: dot),
+          if (trailing != null) Text(trailing, style: const TextStyle(fontSize: 11, color: Colors.white54)),
+        ]),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -437,22 +485,16 @@ class Sidebar extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const Text('LIBRARY', style: header),
         const SizedBox(height: 6),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          decoration: BoxDecoration(
-              color: kLemonColor.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(6)),
-          child: Row(children: [
-            const Icon(Icons.library_music, size: 16, color: kLemonColor),
-            const SizedBox(width: 8),
-            Expanded(child: Text('Music', style: const TextStyle(fontSize: 13))),
-            Text('${library.tracks.length}', style: const TextStyle(fontSize: 11, color: Colors.white54)),
-          ]),
-        ),
-        const SizedBox(height: 18),
-        const Text('PLAYLISTS', style: header),
+        _item(Icons.library_music, 'Music', Section.music, trailing: '${library.tracks.length}'),
+        const SizedBox(height: 14),
+        const Text('SOULSEEK', style: header),
         const SizedBox(height: 6),
-        const Text('Coming in step 3', style: TextStyle(fontSize: 12, color: Colors.white30)),
-        const Spacer(),
+        _item(Icons.travel_explore, 'Search', Section.soulseek,
+            dot: soulseekConnected ? Colors.greenAccent : Colors.white24),
+        _item(Icons.download, 'Downloads', Section.downloads,
+            trailing: downloadsActive > 0 ? '$downloadsActive' : null),
+        const SizedBox(height: 14),
+        Expanded(child: playlists ?? const SizedBox()),
         if (library.scanning) ...[
           Text(
               library.scanTotal == 0
@@ -467,17 +509,98 @@ class Sidebar extends StatelessWidget {
         if (library.lastError != null)
           Text(library.lastError!, style: const TextStyle(fontSize: 11, color: Colors.redAccent)),
         Text(library.musicFolder ?? 'No music folder chosen',
-            maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.white38)),
-        const SizedBox(height: 4),
+            maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.white38)),
         Row(children: [
-          Expanded(child: TextButton(onPressed: onChooseFolder, child: const Text('Choose Folder…'))),
+          Expanded(child: TextButton(onPressed: onChooseFolder, child: const Text('Music Folder…'))),
           IconButton(
             tooltip: 'Rescan',
             icon: const Icon(Icons.refresh, size: 18),
             onPressed: library.musicFolder == null || library.scanning ? null : library.scan,
           ),
+          IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings, size: 18), onPressed: onSettings),
         ]),
       ]),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- drag-to-rate
+
+/// Shows a rating number. Press on it and drag up/down to change it in
+/// half-point steps; it's saved when you let go. Drag to the bottom to clear.
+class DragRating extends StatefulWidget {
+  const DragRating({
+    super.key,
+    required this.rating,
+    required this.onCommit,
+    this.fontSize = 12,
+    this.align = Alignment.centerRight,
+    this.pixelsPerStep = 7,
+  });
+
+  final double? rating;
+  final ValueChanged<double?> onCommit;
+  final double fontSize;
+  final Alignment align;
+  final double pixelsPerStep;
+
+  @override
+  State<DragRating> createState() => _DragRatingState();
+}
+
+class _DragRatingState extends State<DragRating> {
+  double? _live; // 0 = cleared, while dragging
+  double _startY = 0, _startValue = 0;
+
+  void _start(Offset global) {
+    _startY = global.dy;
+    _startValue = widget.rating ?? 5;
+    setState(() => _live = _startValue);
+  }
+
+  void _update(Offset global) {
+    final steps = ((_startY - global.dy) / widget.pixelsPerStep).round();
+    final v = (_startValue + steps * 0.5).clamp(0.0, 10.0);
+    if (v != _live) setState(() => _live = v);
+  }
+
+  void _end() {
+    final v = _live;
+    setState(() => _live = null);
+    if (v == null) return;
+    final value = v <= 0 ? null : v;
+    if (value != widget.rating) widget.onCommit(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dragging = _live != null;
+    final shown = dragging ? (_live! <= 0 ? null : _live) : widget.rating;
+    final text = shown == null ? (dragging ? '–' : '·') : formatRating(shown);
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeUpDown,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragStart: (d) => _start(d.globalPosition),
+        onVerticalDragUpdate: (d) => _update(d.globalPosition),
+        onVerticalDragEnd: (_) => _end(),
+        onVerticalDragCancel: () => setState(() => _live = null),
+        child: Container(
+          alignment: widget.align,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          decoration: dragging
+              ? BoxDecoration(color: kLemonColor.withValues(alpha: 0.25), borderRadius: BorderRadius.circular(4))
+              : null,
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: widget.fontSize,
+              fontWeight: FontWeight.w700,
+              color: shown == null && !dragging ? Colors.white24 : kLemonColor,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

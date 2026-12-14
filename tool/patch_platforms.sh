@@ -17,4 +17,9 @@ if [[ "$OSTYPE" != darwin* ]] && [ -f android/app/src/main/AndroidManifest.xml ]
   grep -q 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml || \
     sed -i.bak 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
   sed -i.bak 's/android:label="lemon"/android:label="Lemon"/' android/app/src/main/AndroidManifest.xml
+  # FFmpeg (for 128 kbps conversion) needs Android 7.0+.
+  for g in android/app/build.gradle.kts android/app/build.gradle; do
+    [ -f "$g" ] && sed -i.bak -E 's/minSdk( =|Version) flutter\.minSdkVersion/minSdk\1 24/' "$g" || true
+  done
+  grep -rq "minSdk.* 24" android/app/build.gradle* || echo "::warning::minSdk patch did not apply"
 fi

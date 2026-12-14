@@ -15,8 +15,23 @@ Future<void> main() async {
   final library = LibraryStore();
   await library.open();
   final player = PlayerController(library);
+  final shares = ShareIndex();
+  final client = SoulseekClient(shares)..preferredPort = int.tryParse(library.getSetting('slsk_port') ?? '') ?? 2234;
+  final downloads = DownloadManager(client, library);
+  Future<void> rebuildShares() async {
+    await shares.rebuild(library.sharedFolders);
+    client.announceShares();
+  }
+
   final demo = Platform.environment['LEMON_DEMO'];
-  runApp(LemonApp(library: library, player: player, demo: demo));
+  runApp(LemonApp(
+    library: library,
+    player: player,
+    client: client,
+    downloads: downloads,
+    onSharesChanged: rebuildShares,
+    demo: demo,
+  ));
   if (demo != null && demo.isNotEmpty && demo != '0') {
     if (demo == 'scanning') {
       library.scanning = true;
@@ -27,17 +42,33 @@ Future<void> main() async {
       library.loadDemo(demoTracks());
       player.showDemo(library.tracks, 2);
     }
+    if (demo == 'soulseek' || demo == 'downloads') showDemoSoulseek(client, downloads);
     return;
   }
+  rebuildShares();
+  final user = library.getSetting('slsk_user');
+  final pass = library.getSetting('slsk_pass');
+  if (user != null && user.isNotEmpty && pass != null && pass.isNotEmpty) client.connect(user, pass);
   // Pick up anything that changed in the music folder since last time.
   library.scan();
 }
 
 class LemonApp extends StatelessWidget {
-  const LemonApp({super.key, required this.library, required this.player, this.demo});
+  const LemonApp({
+    super.key,
+    required this.library,
+    required this.player,
+    required this.client,
+    required this.downloads,
+    required this.onSharesChanged,
+    this.demo,
+  });
 
   final LibraryStore library;
   final PlayerController player;
+  final SoulseekClient client;
+  final DownloadManager downloads;
+  final Future<void> Function() onSharesChanged;
   final String? demo;
 
   @override
@@ -53,7 +84,14 @@ class LemonApp extends StatelessWidget {
         scaffoldBackgroundColor: const Color(0xFF1C1C1E),
         dividerColor: Colors.white12,
       ),
-      home: HomeScreen(library: library, player: player, demo: demo),
+      home: HomeScreen(
+        library: library,
+        player: player,
+        client: client,
+        downloads: downloads,
+        onSharesChanged: onSharesChanged,
+        demo: demo,
+      ),
     );
   }
 }

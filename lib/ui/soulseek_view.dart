@@ -1,0 +1,590 @@
+import 'dart:math' as math;
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+
+import '../downloads.dart';
+import '../library.dart';
+import '../soulseek/client.dart';
+import '../soulseek/protocol.dart';
+import 'widgets.dart';
+
+const _audioExt = {'mp3', 'flac', 'm4a', 'ogg', 'opus', 'wav', 'aiff', 'aif', 'wma', 'ape', 'wv', 'alac', 'aac'};
+const _lossless = {'flac', 'wav', 'aiff', 'aif', 'ape', 'wv', 'alac'};
+
+String formatSize(int bytes) {
+  if (bytes >= 1 << 30) return '${(bytes / (1 << 30)).toStringAsFixed(1)} GB';
+  if (bytes >= 1 << 20) return '${(bytes / (1 << 20)).toStringAsFixed(0)} MB';
+  return '${(bytes / 1024).toStringAsFixed(0)} KB';
+}
+
+String formatSpeed(int bytesPerSec) =>
+    bytesPerSec <= 0 ? '' : (bytesPerSec >= 1 << 20 ? '${(bytesPerSec / (1 << 20)).toStringAsFixed(1)} MB/s' : '${bytesPerSec ~/ 1024} KB/s');
+
+/// One user's folder from the search results: usually an album.
+class AlbumResult {
+  AlbumResult(this.user, this.folder, this.files, this.freeSlot, this.speed, this.queue);
+  final String user, folder;
+  final List<SlskFile> files;
+  final bool freeSlot;
+  final int speed, queue;
+
+  String get name {
+    final parts = folder.split('\\').where((s) => s.isNotEmpty).toList();
+    if (parts.isEmpty) return '(top folder)';
+    final last = parts.last;
+    // "CD1"/"Disc 2" folders read better with their parent's name.
+    if (parts.length > 1 && RegExp(r'^(cd|disc|disk)\s*\d+$', caseSensitive: false).hasMatch(last)) {
+      return '${parts[parts.length - 2]} – $last';
+    }
+    return last;
+  }
+
+  int get totalSize => files.fold(0, (a, f) => a + f.size);
+
+  String get quality {
+    final exts = files.map((f) => f.extension).toSet();
+    if (exts.length == 1 && _lossless.contains(exts.first)) return exts.first.toUpperCase();
+    final rates = files.map((f) => f.bitrate).whereType<int>().toList();
+    final ext = exts.length == 1 ? exts.first.toUpperCase() : 'Mixed';
+    if (rates.isEmpty) return ext;
+    final lo = rates.reduce(math.min), hi = rates.reduce(math.max);
+    return lo == hi ? '$ext $lo' : '$ext $lo–$hi';
+  }
+
+  /// Higher is better: free slot, fast, lots of tracks, decent quality.
+  double get score {
+    var s = 0.0;
+    if (freeSlot) s += 1e6;
+    s += math.min(speed, 5 << 20) / 50.0;
+    s += files.length * 2000.0;
+    s -= queue * 3000.0;
+    final rates = files.map((f) => f.bitrate ?? (_lossless.contains(f.extension) ? 1000 : 0));
+    if (rates.isNotEmpty && rates.every((r) => r >= 128)) s += 20000;
+    return s;
+  }
+}
+
+List<AlbumResult> groupResults(SearchSession s) {
+  final out = <AlbumResult>[];
+  for (final r in s.responses) {
+    final byFolder = <String, List<SlskFile>>{};
+    for (final f in r.files) {
+      if (!_audioExt.contains(f.extension)) continue;
+      (byFolder[f.folder] ??= []).add(f);
+    }
+    byFolder.forEach((folder, files) {
+      files.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      out.add(AlbumResult(r.user, folder, files, r.freeSlot, r.speed, r.queue));
+    });
+  }
+  out.sort((a, b) => b.score.compareTo(a.score));
+  return out;
+}
+
+// ------------------------------------------------------------------ search screen
+
+class SoulseekView extends StatefulWidget {
+  const SoulseekView({super.key, required this.client, required this.downloads, required this.onOpenSettings});
+  final SoulseekClient client;
+  final DownloadManager downloads;
+  final VoidCallback onOpenSettings;
+
+  @override
+  State<SoulseekView> createState() => _SoulseekViewState();
+}
+
+class _SoulseekViewState extends State<SoulseekView> {
+  final _query = TextEditingController();
+  SearchSession? _session;
+  final Set<String> _expanded = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _session = widget.client.lastSearch;
+    if (_session != null) {
+      _query.text = _session!.query;
+      final first = groupResults(_session!).firstOrNull;
+      if (first != null) _expanded.add('${first.user}|${first.folder}');
+    }
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  void _search() {
+    final q = _query.text.trim();
+    if (q.isEmpty || !widget.client.isConnected) return;
+    if (_session != null) widget.client.forgetSearch(_session!);
+    setState(() {
+      _session = widget.client.search(q);
+      _expanded.clear();
+    });
+  }
+
+  void _download(AlbumResult a, [List<SlskFile>? only]) {
+    widget.downloads.add(a.user, only ?? a.files, a.name);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(only == null
+          ? 'Adding “${a.name}” to your library (${a.files.length} songs) — see Downloads for progress'
+          : 'Adding ${only.first.name} to your library'),
+      duration: const Duration(seconds: 2),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final client = widget.client;
+    return ListenableBuilder(
+      listenable: Listenable.merge([client, if (_session != null) _session!]),
+      builder: (context, _) {
+        final results = _session == null ? const <AlbumResult>[] : groupResults(_session!);
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+            child: Row(children: [
+              Expanded(
+                child: TextField(
+                  controller: _query,
+                  onSubmitted: (_) => _search(),
+                  enabled: client.isConnected,
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.travel_explore),
+                    hintText: client.isConnected ? 'Search Soulseek: artist, album or song' : 'Connect to Soulseek to search',
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              FilledButton(onPressed: client.isConnected ? _search : null, child: const Text('Search')),
+            ]),
+          ),
+          _StatusLine(client: client, onOpenSettings: widget.onOpenSettings, session: _session, albums: results.length),
+          const Divider(height: 1),
+          Expanded(
+            child: !client.isConnected && _session == null
+                ? _NotConnected(client: client, onOpenSettings: widget.onOpenSettings)
+                : results.isEmpty
+                    ? Center(
+                        child: Text(
+                            _session == null ? 'Search for an artist or album.' : 'Waiting for results…',
+                            style: const TextStyle(color: Colors.white38)))
+                    : ListView.builder(
+                        itemCount: results.length,
+                        itemBuilder: (context, i) => _AlbumTile(
+                          album: results[i],
+                          expanded: _expanded.contains('${results[i].user}|${results[i].folder}'),
+                          onToggle: () => setState(() {
+                            final k = '${results[i].user}|${results[i].folder}';
+                            if (!_expanded.remove(k)) _expanded.add(k);
+                          }),
+                          onDownload: _download,
+                        ),
+                      ),
+          ),
+        ]);
+      },
+    );
+  }
+}
+
+class _StatusLine extends StatelessWidget {
+  const _StatusLine({required this.client, required this.onOpenSettings, required this.session, required this.albums});
+  final SoulseekClient client;
+  final VoidCallback onOpenSettings;
+  final SearchSession? session;
+  final int albums;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (client.state) {
+      SlskState.connected => Colors.greenAccent,
+      SlskState.connecting => Colors.amber,
+      SlskState.failed => Colors.redAccent,
+      SlskState.disconnected => Colors.white38,
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 8, 6),
+      child: Row(children: [
+        Icon(Icons.circle, size: 9, color: color),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            session == null ? client.status : '${client.status} · $albums folders from ${session!.responses.length} people',
+            style: const TextStyle(fontSize: 12, color: Colors.white60),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        TextButton.icon(onPressed: onOpenSettings, icon: const Icon(Icons.settings, size: 16), label: const Text('Settings')),
+      ]),
+    );
+  }
+}
+
+class _NotConnected extends StatelessWidget {
+  const _NotConnected({required this.client, required this.onOpenSettings});
+  final SoulseekClient client;
+  final VoidCallback onOpenSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.cloud_off, size: 48, color: Colors.white24),
+        const SizedBox(height: 12),
+        Text(client.state == SlskState.connecting ? 'Connecting…' : 'Not connected to Soulseek',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 6),
+        SizedBox(
+          width: 420,
+          child: Text(
+            client.state == SlskState.failed
+                ? client.status
+                : 'Enter your Soulseek username and password in Settings. (The one you use in SoulseekQt works — but only one app can be signed in at a time.)',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white54),
+          ),
+        ),
+        const SizedBox(height: 16),
+        FilledButton.icon(onPressed: onOpenSettings, icon: const Icon(Icons.settings), label: const Text('Open Settings')),
+      ]),
+    );
+  }
+}
+
+class _AlbumTile extends StatelessWidget {
+  const _AlbumTile({required this.album, required this.expanded, required this.onToggle, required this.onDownload});
+  final AlbumResult album;
+  final bool expanded;
+  final VoidCallback onToggle;
+  final void Function(AlbumResult, [List<SlskFile>?]) onDownload;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = album;
+    const dim = TextStyle(fontSize: 12, color: Colors.white54);
+    return Column(children: [
+      InkWell(
+        onTap: onToggle,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(children: [
+            Icon(expanded ? Icons.expand_more : Icons.chevron_right, size: 18, color: Colors.white38),
+            const SizedBox(width: 6),
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(4)),
+              child: const Icon(Icons.album, color: Colors.white30),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(
+                  [
+                    a.user,
+                    '${a.files.length} ${a.files.length == 1 ? 'file' : 'files'}',
+                    a.quality,
+                    formatSize(a.totalSize),
+                    if (a.speed > 0) formatSpeed(a.speed),
+                  ].join('  ·  '),
+                  style: dim,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ]),
+            ),
+            const SizedBox(width: 8),
+            _SlotBadge(free: a.freeSlot, queue: a.queue),
+            const SizedBox(width: 10),
+            FilledButton.tonalIcon(
+              onPressed: () => onDownload(a),
+              icon: const Icon(Icons.library_add, size: 18),
+              label: const Text('Add to Library'),
+            ),
+          ]),
+        ),
+      ),
+      if (expanded)
+        for (final f in a.files)
+          Padding(
+            padding: const EdgeInsets.only(left: 76, right: 12),
+            child: SizedBox(
+              height: 28,
+              child: Row(children: [
+                Expanded(child: Text(f.name, style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis)),
+                SizedBox(
+                    width: 70,
+                    child: Text(f.bitrate == null ? f.extension.toUpperCase() : '${f.bitrate} kbps',
+                        style: dim, textAlign: TextAlign.right)),
+                SizedBox(width: 60, child: Text(f.duration == null ? '' : formatDuration(f.duration! * 1000), style: dim, textAlign: TextAlign.right)),
+                SizedBox(width: 64, child: Text(formatSize(f.size), style: dim, textAlign: TextAlign.right)),
+                IconButton(
+                  tooltip: 'Add just this song to your library',
+                  icon: const Icon(Icons.library_add, size: 16),
+                  onPressed: () => onDownload(a, [f]),
+                ),
+              ]),
+            ),
+          ),
+      const Divider(height: 1),
+    ]);
+  }
+}
+
+class _SlotBadge extends StatelessWidget {
+  const _SlotBadge({required this.free, required this.queue});
+  final bool free;
+  final int queue;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = free ? Colors.greenAccent : Colors.orangeAccent;
+    return Tooltip(
+      message: free ? 'Can start sending right away' : '$queue people waiting in line',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          border: Border.all(color: color.withValues(alpha: 0.6)),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(free ? 'Free slot' : 'Queue $queue', style: TextStyle(fontSize: 11, color: color)),
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ downloads screen
+
+class DownloadsView extends StatelessWidget {
+  const DownloadsView({super.key, required this.downloads, required this.client});
+  final DownloadManager downloads;
+  final SoulseekClient client;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([downloads, client]),
+      builder: (context, _) {
+        final items = downloads.items.reversed.toList();
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
+            child: Row(children: [
+              const Text('Downloads', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+              const SizedBox(width: 12),
+              Text('${downloads.activeCount} in progress',
+                  style: const TextStyle(color: Colors.white54, fontSize: 12)),
+              const Spacer(),
+              Text('Sharing: ${client.activeUploads} uploading, ${client.queuedUploads} waiting, ${client.uploadsCompleted} sent',
+                  style: const TextStyle(color: Colors.white38, fontSize: 12)),
+              const SizedBox(width: 12),
+              TextButton(onPressed: downloads.clearFinished, child: const Text('Clear finished')),
+            ]),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: items.isEmpty
+                ? const Center(
+                    child: Text('Nothing downloading. Find music in Soulseek.', style: TextStyle(color: Colors.white38)))
+                : ListView.separated(
+                    itemCount: items.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (context, i) {
+                      final it = items[i];
+                      final color = switch (it.state) {
+                        DlState.done => Colors.greenAccent,
+                        DlState.failed => Colors.redAccent,
+                        DlState.transferring || DlState.converting => kLemonColor,
+                        _ => Colors.white54,
+                      };
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        child: Row(children: [
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(it.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              Text('${it.albumFolder}  ·  ${it.user}  ·  ${formatSize(it.size)}',
+                                  style: const TextStyle(fontSize: 11, color: Colors.white38),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
+                              const SizedBox(height: 4),
+                              LinearProgressIndicator(
+                                value: switch (it.state) {
+                                  DlState.transferring => it.progress,
+                                  DlState.done => 1,
+                                  DlState.converting => null,
+                                  _ => 0,
+                                },
+                                minHeight: 3,
+                                color: color,
+                                backgroundColor: Colors.white10,
+                              ),
+                            ]),
+                          ),
+                          const SizedBox(width: 16),
+                          SizedBox(
+                            width: 200,
+                            child: Text(it.statusText,
+                                style: TextStyle(fontSize: 12, color: color), maxLines: 2, overflow: TextOverflow.ellipsis),
+                          ),
+                          if (it.state == DlState.failed)
+                            IconButton(tooltip: 'Try again', icon: const Icon(Icons.refresh, size: 18), onPressed: () => downloads.retry(it)),
+                          IconButton(tooltip: 'Remove from list', icon: const Icon(Icons.close, size: 18), onPressed: () => downloads.remove(it)),
+                        ]),
+                      );
+                    },
+                  ),
+          ),
+        ]);
+      },
+    );
+  }
+}
+
+// ------------------------------------------------------------------ settings
+
+Future<void> showSettingsDialog(BuildContext context, LibraryStore library, SoulseekClient client,
+    {required Future<void> Function() onSharesChanged}) {
+  return showDialog(
+    context: context,
+    builder: (ctx) => _SettingsDialog(library: library, client: client, onSharesChanged: onSharesChanged),
+  );
+}
+
+class _SettingsDialog extends StatefulWidget {
+  const _SettingsDialog({required this.library, required this.client, required this.onSharesChanged});
+  final LibraryStore library;
+  final SoulseekClient client;
+  final Future<void> Function() onSharesChanged;
+
+  @override
+  State<_SettingsDialog> createState() => _SettingsDialogState();
+}
+
+class _SettingsDialogState extends State<_SettingsDialog> {
+  late final _user = TextEditingController(text: widget.library.getSetting('slsk_user') ?? '');
+  late final _pass = TextEditingController(text: widget.library.getSetting('slsk_pass') ?? '');
+  late final _port = TextEditingController(text: widget.library.getSetting('slsk_port') ?? '2234');
+  late List<String> _shared = widget.library.sharedFolders;
+  bool _showPass = false;
+
+  @override
+  void dispose() {
+    _user.dispose();
+    _pass.dispose();
+    _port.dispose();
+    super.dispose();
+  }
+
+  Future<void> _connect() async {
+    final lib = widget.library;
+    lib.setSetting('slsk_user', _user.text.trim());
+    lib.setSetting('slsk_pass', _pass.text);
+    lib.setSetting('slsk_port', _port.text.trim());
+    widget.client.preferredPort = int.tryParse(_port.text.trim()) ?? 2234;
+    await widget.client.connect(_user.text.trim(), _pass.text);
+  }
+
+  Future<void> _addShare() async {
+    final path = await FilePicker.platform.getDirectoryPath(dialogTitle: 'Choose a folder to share');
+    if (path == null || _shared.contains(path)) return;
+    setState(() => _shared = [..._shared, path]);
+    widget.library.sharedFolders = _shared;
+    await widget.onSharesChanged();
+  }
+
+  Future<void> _removeShare(String path) async {
+    setState(() => _shared = _shared.where((s) => s != path).toList());
+    widget.library.sharedFolders = _shared;
+    await widget.onSharesChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const h = TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kLemonColor);
+    const note = TextStyle(fontSize: 12, color: Colors.white54);
+    return AlertDialog(
+      title: const Text('Settings'),
+      content: SizedBox(
+        width: 520,
+        child: ListenableBuilder(
+          listenable: widget.client,
+          builder: (context, _) => SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+              const Text('SOULSEEK ACCOUNT', style: h),
+              const SizedBox(height: 8),
+              TextField(controller: _user, decoration: const InputDecoration(labelText: 'Username', isDense: true)),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _pass,
+                obscureText: !_showPass,
+                decoration: InputDecoration(
+                  labelText: 'Password',
+                  isDense: true,
+                  suffixIcon: IconButton(
+                    icon: Icon(_showPass ? Icons.visibility_off : Icons.visibility, size: 18),
+                    onPressed: () => setState(() => _showPass = !_showPass),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(children: [
+                SizedBox(
+                  width: 140,
+                  child: TextField(
+                      controller: _port,
+                      decoration: const InputDecoration(labelText: 'Listening port', isDense: true),
+                      keyboardType: TextInputType.number),
+                ),
+                const Spacer(),
+                if (widget.client.isConnected)
+                  TextButton(onPressed: () => widget.client.disconnect(), child: const Text('Disconnect')),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: widget.client.state == SlskState.connecting ? null : _connect,
+                  child: Text(widget.client.isConnected ? 'Reconnect' : 'Connect'),
+                ),
+              ]),
+              const SizedBox(height: 6),
+              Text(widget.client.status, style: note),
+              const SizedBox(height: 4),
+              const Text(
+                  'Only one app can be signed in to a Soulseek account at a time, so quit SoulseekQt while Lemon is connected. '
+                  'Your password is stored only on this computer.',
+                  style: note),
+              const SizedBox(height: 20),
+              const Text('SHARED FOLDERS', style: h),
+              const SizedBox(height: 4),
+              const Text(
+                  'Other Soulseek users can browse and download from these. Your ratings are removed from every file you send.',
+                  style: note),
+              const SizedBox(height: 8),
+              if (_shared.isEmpty) const Text('Nothing shared yet.', style: TextStyle(color: Colors.white38)),
+              for (final s in _shared)
+                Row(children: [
+                  const Icon(Icons.folder_shared, size: 18, color: Colors.white54),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(s, style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                  IconButton(icon: const Icon(Icons.close, size: 16), tooltip: 'Stop sharing', onPressed: () => _removeShare(s)),
+                ]),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(onPressed: _addShare, icon: const Icon(Icons.add), label: const Text('Share a folder…')),
+              ),
+              Text('${widget.client.shares.fileCount} files shared', style: note),
+            ]),
+          ),
+        ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Done'))],
+    );
+  }
+}

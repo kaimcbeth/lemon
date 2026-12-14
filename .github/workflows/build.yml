@@ -33,6 +33,7 @@ jobs:
           cache: true
       - run: flutter create --platforms=macos,android --org com.kaimcbeth --project-name lemon .
       - run: bash tool/patch_platforms.sh
+      - run: flutter pub get && dart run flutter_launcher_icons
       - run: bash tool/ci_step.sh "macOS build" flutter build macos --release
       - run: |
           APP=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
@@ -47,7 +48,7 @@ jobs:
           APP=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
           BIN=$(ls "$APP/Contents/MacOS/" | head -1)
           n=1
-          for s in main browse search rating menu welcome scanning; do
+          for s in main browse search rating menu welcome scanning soulseek downloads settings; do
             LEMON_DEMO=$s "$APP/Contents/MacOS/$BIN" &
             pid=$!
             sleep 14
@@ -77,6 +78,7 @@ jobs:
           cache: true
       - run: flutter create --platforms=macos,android --org com.kaimcbeth --project-name lemon .
       - run: bash tool/patch_platforms.sh
+      - run: flutter pub get && dart run flutter_launcher_icons
       - run: bash tool/ci_step.sh "Android build" flutter build apk --release
       - run: cp build/app/outputs/flutter-apk/app-release.apk Lemon-android.apk
       - uses: actions/upload-artifact@v4

@@ -280,6 +280,30 @@ class LibraryStore extends ChangeNotifier {
     _db.execute('COMMIT');
   }
 
+  /// Adds (or refreshes) specific files, e.g. new downloads.
+  Future<void> addFiles(List<String> paths) async {
+    if (paths.isEmpty) return;
+    final infos = await _readInBackground(paths);
+    final stats = <String, List<int>>{};
+    for (final path in paths) {
+      try {
+        final st = File(path).statSync();
+        stats[path] = [st.modified.millisecondsSinceEpoch, st.size];
+      } catch (_) {}
+    }
+    _upsert(infos, stats);
+    _load();
+    notifyListeners();
+  }
+
+  List<String> get sharedFolders {
+    final raw = getSetting('shared_folders');
+    if (raw == null || raw.isEmpty) return [];
+    return raw.split('\n').where((s) => s.isNotEmpty).toList();
+  }
+
+  set sharedFolders(List<String> folders) => setSetting('shared_folders', folders.join('\n'));
+
   /// Writes the rating into each file, then updates the index.
   /// Returns how many files could not be written.
   Future<int> setRating(List<Track> list, double? rating) async {
