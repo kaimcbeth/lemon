@@ -40,12 +40,34 @@ def sign(path: Path, key_b64: str) -> str:
     return base64.b64encode(key.sign(path.read_bytes())).decode()
 
 
+def public_key() -> str:
+    """The SUPublicEDKey that patch_platforms.sh builds into the app."""
+    import re
+    text = (ROOT / "tool" / "patch_platforms.sh").read_text()
+    return re.search(r"SUPublicEDKey string ([A-Za-z0-9+/=]+)", text).group(1)
+
+
+def check_signature(path: Path, signature: str):
+    """Fails the build if the secret doesn't match the key inside the app, which
+    would otherwise make every update be rejected on people's Macs."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    from cryptography.exceptions import InvalidSignature
+
+    pub = Ed25519PublicKey.from_public_bytes(base64.b64decode(public_key()))
+    try:
+        pub.verify(base64.b64decode(signature), path.read_bytes())
+    except InvalidSignature:
+        sys.exit("SPARKLE_PRIVATE_KEY does not match SUPublicEDKey in tool/patch_platforms.sh")
+
+
 def mac(archive: Path, build: int, out: Path):
     key = os.environ.get("SPARKLE_PRIVATE_KEY", "")
     if not key:
         sys.exit("SPARKLE_PRIVATE_KEY is not set")
     c = latest_changes()
     notes = "".join(f"<li>{html.escape(x)}</li>" for x in c.get("changes", []))
+    signature = sign(archive, key)
+    check_signature(archive, signature)
     desc = f"<h2>{html.escape(c.get('title', ''))}</h2><ul>{notes}</ul>"
     xml = f"""<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
@@ -59,7 +81,7 @@ def mac(archive: Path, build: int, out: Path):
       <sparkle:shortVersionString>{html.escape(version_name())}</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>12.0</sparkle:minimumSystemVersion>
       <description><![CDATA[{desc}]]></description>
-      <enclosure url="{RELEASE}/{archive.name}" length="{archive.stat().st_size}" type="application/octet-stream" sparkle:edSignature="{sign(archive, key)}"/>
+      <enclosure url="{RELEASE}/{archive.name}" length="{archive.stat().st_size}" type="application/octet-stream" sparkle:edSignature="{signature}"/>
     </item>
   </channel>
 </rss>
