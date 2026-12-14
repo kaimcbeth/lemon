@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.9",
+    "date": "2026-12-14",
+    "title": "Sign in to Soulseek, or make an account, right in Lemon",
+    "changes": [
+      "The Soulseek tab now shows a sign-in box when you're not connected, instead of sending you to Settings.",
+      "New to Soulseek? Choose Create an account, pick a username nobody has and a password. Soulseek makes the account the moment you sign in, no email needed.",
+      "If the username is already taken, Lemon says so plainly instead of calling it a wrong password. Usernames Soulseek won't accept (too long, accents, emoji) are caught before signing in.",
+      "Lemon remembers your username and password (unless Soulseek refused them) and signs you in automatically next time."
+    ]
+  },
+  {
     "version": "0.8",
     "date": "2026-12-14",
     "title": "Updates inside the app",
