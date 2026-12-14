@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -57,6 +58,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Track> _view = const [];
   Section _section = Section.music;
   int? _playlistId;
+  bool _dragging = false;
 
   Playlist? get _playlist =>
       _section == Section.playlist ? lib.playlists.where((p) => p.id == _playlistId).firstOrNull : null;
@@ -187,9 +189,53 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _openSettings() =>
       showSettingsDialog(context, lib, widget.client, onSharesChanged: widget.onSharesChanged);
 
+  void _say(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
   Future<void> _chooseFolder() async {
-    final path = await FilePicker.platform.getDirectoryPath(dialogTitle: 'Choose your music folder');
+    String? path;
+    try {
+      path = await FilePicker.platform.getDirectoryPath(dialogTitle: 'Choose your music folder');
+    } catch (e) {
+      _say("Couldn't open the folder picker: $e");
+      return;
+    }
     if (path != null) await lib.setMusicFolder(path);
+  }
+
+  /// Files and folders dragged onto the window from Finder.
+  Future<void> _onDrop(List<String> paths) async {
+    if (paths.isEmpty) return;
+    if (lib.musicFolder == null) {
+      // No library yet: a single dropped folder becomes the music folder.
+      if (paths.length == 1 && FileSystemEntity.isDirectorySync(paths.first)) {
+        await lib.setMusicFolder(paths.first);
+      } else {
+        _say('Choose a music folder first (or drop the folder itself here).');
+      }
+      return;
+    }
+    if (lib.importing) {
+      _say('Still adding the last batch. Try again in a moment.');
+      return;
+    }
+    _say('Adding music…');
+    try {
+      final r = await lib.importPaths(paths);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      final n = r.paths.length;
+      final parts = <String>[
+        n == 0 ? 'No music found to add' : 'Added $n song${n == 1 ? '' : 's'}',
+        if (r.copied > 0) '${r.copied} copied into your music folder',
+        if (r.skipped > 0) '${r.skipped} other file${r.skipped == 1 ? '' : 's'} skipped',
+      ];
+      _say('${parts.join(', ')}.');
+    } catch (e) {
+      _say("Couldn't add that music: $e");
+    }
   }
 
   void _playFrom(int index) {
@@ -418,7 +464,24 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Focus(
+      body: DropTarget(
+        enable: widget.demo == null,
+        onDragEntered: (_) => setState(() => _dragging = true),
+        onDragExited: (_) => setState(() => _dragging = false),
+        onDragDone: (d) {
+          setState(() => _dragging = false);
+          _onDrop(d.files.map((f) => f.path).where((p) => p.isNotEmpty).toList());
+        },
+        child: Stack(children: [
+          Positioned.fill(child: _body()),
+          if (_dragging) const Positioned.fill(child: IgnorePointer(child: _DropOverlay())),
+        ]),
+      ),
+    );
+  }
+
+  Widget _body() {
+    return Focus(
         focusNode: _focus,
         autofocus: true,
         onKeyEvent: _onKey,
@@ -567,7 +630,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ]);
           },
         ),
-      ),
     );
   }
 
@@ -610,7 +672,8 @@ class _HomeScreenState extends State<HomeScreen> {
         Text(lib.musicFolder == null ? 'Welcome to Lemon' : 'No MP3s found in that folder',
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
         const SizedBox(height: 6),
-        const Text('Choose the folder where your music lives.', style: TextStyle(color: Colors.white54)),
+        const Text('Choose the folder where your music lives, or drag it onto this window.',
+            style: TextStyle(color: Colors.white54)),
         const SizedBox(height: 16),
         FilledButton(onPressed: _chooseFolder, child: const Text('Choose Music Folder…')),
         const SizedBox(height: 24),
@@ -619,6 +682,36 @@ class _HomeScreenState extends State<HomeScreen> {
         Text('Lemon saves ratings inside the MP3 (${kRatingField} field), so they travel with the file.',
             style: const TextStyle(fontSize: 12, color: Colors.white38)),
       ]),
+    );
+  }
+}
+
+/// Shown while files are dragged over the window.
+class _DropOverlay extends StatelessWidget {
+  const _DropOverlay();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: Colors.black.withValues(alpha: 0.55),
+      padding: const EdgeInsets.all(16),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border.all(color: kLemonColor, width: 3),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: const Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('🍋', style: TextStyle(fontSize: 48)),
+            SizedBox(height: 10),
+            Text('Drop music to add it to your library',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+            SizedBox(height: 4),
+            Text('Songs from elsewhere are copied into your music folder.',
+                style: TextStyle(color: Colors.white70)),
+          ]),
+        ),
+      ),
     );
   }
 }
