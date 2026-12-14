@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../library.dart';
 import '../soulseek/client.dart';
+import 'soulseek_sign_in.dart';
 import 'widgets.dart';
 
 /// First-launch setup, one step at a time. Can be replayed from Settings.
@@ -31,18 +32,9 @@ class _Walkthrough extends StatefulWidget {
 class _WalkthroughState extends State<_Walkthrough> {
   late int _step = widget.initialStep;
   double? _tryRating = 7.5;
-  late final _user = TextEditingController(text: widget.library.getSetting('slsk_user') ?? '');
-  late final _pass = TextEditingController(text: widget.library.getSetting('slsk_pass') ?? '');
   late List<String> _shared = widget.library.sharedFolders;
 
   static const _count = 6;
-
-  @override
-  void dispose() {
-    _user.dispose();
-    _pass.dispose();
-    super.dispose();
-  }
 
   Future<void> _chooseMusic() async {
     final path = await FilePicker.platform.getDirectoryPath(dialogTitle: 'Choose your music folder');
@@ -57,13 +49,6 @@ class _WalkthroughState extends State<_Walkthrough> {
     setState(() => _shared = [..._shared, path]);
     widget.library.sharedFolders = _shared;
     await widget.onSharesChanged();
-  }
-
-  void _connect() {
-    if (_user.text.trim().isEmpty || _pass.text.isEmpty) return;
-    widget.library.setSetting('slsk_user', _user.text.trim());
-    widget.library.setSetting('slsk_pass', _pass.text);
-    widget.client.connect(_user.text.trim(), _pass.text);
   }
 
   Widget _page() {
@@ -125,34 +110,10 @@ class _WalkthroughState extends State<_Walkthrough> {
         return _Step(
           icon: Icons.travel_explore,
           title: 'Sign in to Soulseek',
-          text: 'Use your existing Soulseek username and password (the one from SoulseekQt). '
-              'Only one app can be signed in at a time, so quit SoulseekQt while using Lemon. You can skip this and do it later in Settings.',
-          child: ListenableBuilder(
-            listenable: widget.client,
-            builder: (context, _) => Column(children: [
-              TextField(controller: _user, decoration: const InputDecoration(labelText: 'Username', isDense: true)),
-              const SizedBox(height: 8),
-              TextField(
-                  controller: _pass, obscureText: true, decoration: const InputDecoration(labelText: 'Password', isDense: true)),
-              const SizedBox(height: 10),
-              Row(children: [
-                Icon(Icons.circle,
-                    size: 9,
-                    color: switch (widget.client.state) {
-                      SlskState.connected => Colors.greenAccent,
-                      SlskState.connecting => Colors.amber,
-                      SlskState.failed => Colors.redAccent,
-                      _ => Colors.white24,
-                    }),
-                const SizedBox(width: 6),
-                Expanded(child: Text(widget.client.status, style: small)),
-                FilledButton.tonal(
-                  onPressed: widget.client.state == SlskState.connecting ? null : _connect,
-                  child: const Text('Sign in'),
-                ),
-              ]),
-            ]),
-          ),
+          text: 'Already on Soulseek? Use the same username and password as in SoulseekQt (and quit it while Lemon is open). '
+              'New to it? Choose "Create an account", pick a username nobody has and a password: the account is made the moment you sign in. '
+              'You can skip this and do it later on the Soulseek tab.',
+          child: SoulseekSignIn(client: widget.client, library: widget.library, compact: true),
         );
       case 4:
         return _Step(

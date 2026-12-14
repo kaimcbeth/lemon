@@ -10,6 +10,7 @@ import 'soulseek/client.dart';
 import 'soulseek/shares.dart';
 import 'ui/home.dart';
 import 'ui/mobile.dart';
+import 'updater.dart';
 import 'visualizer.dart';
 
 const kLemon = Color(0xFFF5D90A);
@@ -64,6 +65,8 @@ Future<void> main() async {
   if (user != null && user.isNotEmpty && pass != null && pass.isNotEmpty) client.connect(user, pass);
   // Pick up anything that changed in the music folder since last time.
   library.scan();
+  // Look for a newer Lemon (quietly; only speaks up if there is one).
+  WidgetsBinding.instance.addPostFrameCallback((_) => Updater.start());
 }
 
 class LemonApp extends StatelessWidget {
@@ -91,6 +94,8 @@ class LemonApp extends StatelessWidget {
     final scheme = ColorScheme.fromSeed(seedColor: kLemon, brightness: Brightness.dark);
     return MaterialApp(
       title: 'Lemon',
+      scaffoldMessengerKey: Updater.messengerKey,
+      navigatorKey: Updater.navigatorKey,
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: scheme,

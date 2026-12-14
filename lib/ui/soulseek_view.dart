@@ -8,6 +8,8 @@ import '../library.dart';
 import '../soulseek/client.dart';
 import '../soulseek/protocol.dart';
 import '../tags.dart';
+import '../updater.dart';
+import 'soulseek_sign_in.dart';
 import 'walkthrough.dart';
 import 'widgets.dart';
 
@@ -87,8 +89,10 @@ List<AlbumResult> groupResults(SearchSession s) {
 // ------------------------------------------------------------------ search screen
 
 class SoulseekView extends StatefulWidget {
-  const SoulseekView({super.key, required this.client, required this.downloads, required this.onOpenSettings});
+  const SoulseekView(
+      {super.key, required this.client, required this.library, required this.downloads, required this.onOpenSettings});
   final SoulseekClient client;
+  final LibraryStore library;
   final DownloadManager downloads;
   final VoidCallback onOpenSettings;
 
@@ -170,7 +174,7 @@ class _SoulseekViewState extends State<SoulseekView> {
           const Divider(height: 1),
           Expanded(
             child: !client.isConnected && _session == null
-                ? _NotConnected(client: client, onOpenSettings: widget.onOpenSettings)
+                ? _NotConnected(client: client, library: widget.library)
                 : results.isEmpty
                     ? Center(
                         child: Text(
@@ -229,32 +233,30 @@ class _StatusLine extends StatelessWidget {
 }
 
 class _NotConnected extends StatelessWidget {
-  const _NotConnected({required this.client, required this.onOpenSettings});
+  const _NotConnected({required this.client, required this.library});
   final SoulseekClient client;
-  final VoidCallback onOpenSettings;
+  final LibraryStore library;
 
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.cloud_off, size: 48, color: Colors.white24),
-        const SizedBox(height: 12),
-        Text(client.state == SlskState.connecting ? 'Connecting…' : 'Not connected to Soulseek',
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 6),
-        SizedBox(
-          width: 420,
-          child: Text(
-            client.state == SlskState.failed
-                ? client.status
-                : 'Enter your Soulseek username and password in Settings. (The one you use in SoulseekQt works — but only one app can be signed in at a time.)',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white54),
-          ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Icon(Icons.travel_explore, size: 44, color: Colors.white24),
+            const SizedBox(height: 10),
+            const Text('Sign in to Soulseek',
+                textAlign: TextAlign.center, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            const Text('Then search for any artist or album and add it straight to your library.',
+                textAlign: TextAlign.center, style: TextStyle(color: Colors.white54)),
+            const SizedBox(height: 16),
+            SoulseekSignIn(client: client, library: library),
+          ]),
         ),
-        const SizedBox(height: 16),
-        FilledButton.icon(onPressed: onOpenSettings, icon: const Icon(Icons.settings), label: const Text('Open Settings')),
-      ]),
+      ),
     );
   }
 }
@@ -490,27 +492,21 @@ class _SettingsDialog extends StatefulWidget {
 }
 
 class _SettingsDialogState extends State<_SettingsDialog> {
-  late final _user = TextEditingController(text: widget.library.getSetting('slsk_user') ?? '');
-  late final _pass = TextEditingController(text: widget.library.getSetting('slsk_pass') ?? '');
   late final _port = TextEditingController(text: widget.library.getSetting('slsk_port') ?? '2234');
   late List<String> _shared = widget.library.sharedFolders;
-  bool _showPass = false;
+  final Future<String> _version = Updater.currentVersion();
 
   @override
   void dispose() {
-    _user.dispose();
-    _pass.dispose();
     _port.dispose();
     super.dispose();
   }
 
-  Future<void> _connect() async {
-    final lib = widget.library;
-    lib.setSetting('slsk_user', _user.text.trim());
-    lib.setSetting('slsk_pass', _pass.text);
-    lib.setSetting('slsk_port', _port.text.trim());
-    widget.client.preferredPort = int.tryParse(_port.text.trim()) ?? 2234;
-    await widget.client.connect(_user.text.trim(), _pass.text);
+  void _savePort(String text) {
+    final port = int.tryParse(text.trim());
+    if (port == null || port < 1024 || port > 65535) return;
+    widget.library.setSetting('slsk_port', '$port');
+    widget.client.preferredPort = port;
   }
 
   Future<void> _addShare() async {
@@ -541,45 +537,22 @@ class _SettingsDialogState extends State<_SettingsDialog> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
               const Text('SOULSEEK ACCOUNT', style: h),
               const SizedBox(height: 8),
-              TextField(controller: _user, decoration: const InputDecoration(labelText: 'Username', isDense: true)),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _pass,
-                obscureText: !_showPass,
-                decoration: InputDecoration(
-                  labelText: 'Password',
-                  isDense: true,
-                  suffixIcon: IconButton(
-                    icon: Icon(_showPass ? Icons.visibility_off : Icons.visibility, size: 18),
-                    onPressed: () => setState(() => _showPass = !_showPass),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
+              SoulseekSignIn(client: widget.client, library: widget.library),
+              const SizedBox(height: 12),
               Row(children: [
                 SizedBox(
                   width: 140,
                   child: TextField(
                       controller: _port,
                       decoration: const InputDecoration(labelText: 'Listening port', isDense: true),
-                      keyboardType: TextInputType.number),
+                      keyboardType: TextInputType.number,
+                      onChanged: _savePort),
                 ),
-                const Spacer(),
-                if (widget.client.isConnected)
-                  TextButton(onPressed: () => widget.client.disconnect(), child: const Text('Disconnect')),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: widget.client.state == SlskState.connecting ? null : _connect,
-                  child: Text(widget.client.isConnected ? 'Reconnect' : 'Connect'),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text('Used the next time you sign in. Your password is stored only on this device.', style: note),
                 ),
               ]),
-              const SizedBox(height: 6),
-              Text(widget.client.status, style: note),
-              const SizedBox(height: 4),
-              const Text(
-                  'Only one app can be signed in to a Soulseek account at a time, so quit SoulseekQt while Lemon is connected. '
-                  'Your password is stored only on this computer.',
-                  style: note),
               const SizedBox(height: 20),
               const Text('QUALITY', style: h),
               const SizedBox(height: 4),
@@ -619,6 +592,22 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                 child: TextButton.icon(onPressed: _addShare, icon: const Icon(Icons.add), label: const Text('Share a folder…')),
               ),
               Text('${widget.client.shares.fileCount} files shared', style: note),
+              if (Updater.supported) ...[
+                const SizedBox(height: 20),
+                const Text('UPDATES', style: h),
+                const SizedBox(height: 4),
+                const Text('Lemon checks for a new version when it opens and every hour, and asks before installing it.', style: note),
+                const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(
+                    child: FutureBuilder<String>(
+                      future: _version,
+                      builder: (context, v) => Text(v.data == null || v.data!.isEmpty ? '' : 'You have Lemon ${v.data}', style: note),
+                    ),
+                  ),
+                  OutlinedButton(onPressed: Updater.checkNow, child: const Text('Check for Updates')),
+                ]),
+              ],
             ]),
           ),
         ),

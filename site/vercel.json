@@ -2,10 +2,36 @@
   "cleanUrls": true,
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- .",
   "redirects": [
-    { "source": "/download/mac", "destination": "https://github.com/kaimcbeth/lemon/releases/download/latest/Lemon-mac.zip", "permanent": false },
-    { "source": "/download/android", "destination": "https://github.com/kaimcbeth/lemon/releases/download/latest/Lemon-android.apk", "permanent": false }
+    {
+      "source": "/download/mac",
+      "destination": "https://github.com/kaimcbeth/lemon/releases/download/latest/Lemon-mac.zip",
+      "permanent": false
+    },
+    {
+      "source": "/download/android",
+      "destination": "https://github.com/kaimcbeth/lemon/releases/download/latest/Lemon-android.apk",
+      "permanent": false
+    },
+    {
+      "source": "/appcast.xml",
+      "destination": "https://github.com/kaimcbeth/lemon/releases/download/latest/appcast.xml",
+      "permanent": false
+    },
+    {
+      "source": "/update/android.json",
+      "destination": "https://github.com/kaimcbeth/lemon/releases/download/latest/android.json",
+      "permanent": false
+    }
   ],
   "headers": [
-    { "source": "/changelog.json", "headers": [{ "key": "Cache-Control", "value": "public, max-age=300" }] }
+    {
+      "source": "/changelog.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=300"
+        }
+      ]
+    }
   ]
 }

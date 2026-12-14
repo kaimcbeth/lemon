@@ -3,11 +3,17 @@ name: build
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 concurrency:
-  group: build
+  group: build-${{ github.ref }}
   cancel-in-progress: true
+
+# Every build gets a higher build number; in-app updates use it to tell old from new.
+# The version name (e.g. 0.8) is the top entry of site/changelog.json.
+env:
+  BUILD_NUMBER: ${{ github.run_number }}
 
 jobs:
   check:
@@ -34,14 +40,27 @@ jobs:
       - run: flutter create --platforms=macos,android --org com.kaimcbeth --project-name lemon .
       - run: bash tool/patch_platforms.sh
       - run: flutter pub get && dart run flutter_launcher_icons
-      - run: bash tool/ci_step.sh "macOS build" flutter build macos --release
+      - run: bash tool/ci_step.sh "macOS build" flutter build macos --release --build-name "$(python3 tool/update_feeds.py version)" --build-number "$BUILD_NUMBER"
       - run: |
           APP=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
           ditto -c -k --sequesterRsrc --keepParent "$APP" Lemon-mac.zip
+      - name: Update feed (appcast.xml, signed for Sparkle)
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          if [ -z "$SPARKLE_PRIVATE_KEY" ]; then
+            echo "::warning::SPARKLE_PRIVATE_KEY secret not set: no Mac update feed for this build"
+            exit 0
+          fi
+          python3 -m pip install --quiet --break-system-packages cryptography || python3 -m pip install --quiet --user cryptography
+          python3 tool/update_feeds.py mac Lemon-mac.zip "$BUILD_NUMBER" appcast.xml
       - uses: actions/upload-artifact@v4
         with:
           name: Lemon-mac
-          path: Lemon-mac.zip
+          path: |
+            Lemon-mac.zip
+            appcast.xml
+          if-no-files-found: warn
       - name: Screenshots with sample songs
         continue-on-error: true
         run: |
@@ -78,20 +97,33 @@ jobs:
           cache: true
       - run: flutter create --platforms=macos,android --org com.kaimcbeth --project-name lemon .
       - run: bash tool/patch_platforms.sh
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       - run: flutter pub get && dart run flutter_launcher_icons
       - name: Android build (retries if a download server is busy)
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           for attempt in 1 2 3; do
-            bash tool/ci_step.sh "Android build" flutter build apk --release && exit 0
+            bash tool/ci_step.sh "Android build" flutter build apk --release --build-name "$(python3 tool/update_feeds.py version)" --build-number "$BUILD_NUMBER" && exit 0
             echo "Attempt $attempt failed, waiting before retrying..."
             sleep 60
           done
           exit 1
       - run: cp build/app/outputs/flutter-apk/app-release.apk Lemon-android.apk
+      - name: Update feed (android.json, only when signed with Lemon's own key)
+        run: |
+          if [ -f android/app/lemon.jks ]; then
+            python3 tool/update_feeds.py android Lemon-android.apk "$BUILD_NUMBER" android.json
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: Lemon-android
-          path: Lemon-android.apk
+          path: |
+            Lemon-android.apk
+            android.json
+          if-no-files-found: warn
 
   android-screens:
     needs: android
@@ -123,7 +155,8 @@ jobs:
 
   release:
     needs: [macos, android, android-screens]
-    if: always() && needs.macos.result == 'success' && needs.android.result == 'success'
+    # Pull requests are built and checked but never published.
+    if: always() && github.event_name != 'pull_request' && needs.macos.result == 'success' && needs.android.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -138,4 +171,4 @@ jobs:
           gh release delete latest -y --cleanup-tag -R "$GITHUB_REPOSITORY" || true
           gh release create latest dist/* -R "$GITHUB_REPOSITORY" --prerelease \
             --target "$GITHUB_SHA" --title "Lemon (latest build)" \
-            --notes "Automatic build of ${GITHUB_SHA::7}. Mac: download Lemon-mac.zip. Android: Lemon-android.apk."
+            --notes "Automatic build ${BUILD_NUMBER} of ${GITHUB_SHA::7}. Mac: download Lemon-mac.zip. Android: Lemon-android.apk. appcast.xml and android.json are the in-app update feeds."

@@ -411,7 +411,7 @@ class _MobileHomeState extends State<MobileHome> {
         body: switch (_tab) {
           0 => _libraryTab(),
           1 => _playlistsTab(),
-          2 => SoulseekView(client: widget.client, downloads: widget.downloads, onOpenSettings: _openSettings),
+          2 => SoulseekView(client: widget.client, library: widget.library, downloads: widget.downloads, onOpenSettings: _openSettings),
           _ => DownloadsView(downloads: widget.downloads, client: widget.client),
         },
         bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
