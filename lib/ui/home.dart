@@ -50,6 +50,14 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _focus = FocusNode(debugLabel: 'home');
   final _search = TextEditingController();
+  late final _searchFocus = FocusNode(debugLabel: 'search', onKeyEvent: (node, e) {
+    // Escape leaves the search box and goes back to the songs (the search stays).
+    if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
+      _focus.requestFocus();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  });
   final _scroll = ScrollController();
   String _query = '';
   String? _genre, _artist, _album;
@@ -166,6 +174,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _saveViewTimer?.cancel();
     _focus.dispose();
+    _searchFocus.dispose();
     _search.dispose();
     _scroll.dispose();
     super.dispose();
@@ -429,8 +438,28 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Cmd+F (Ctrl+F elsewhere): jump to the search box with its text selected.
+  void _focusSearch() {
+    if (_section != Section.music && _section != Section.playlist) {
+      setState(() {
+        _section = Section.music;
+        _playlistId = null;
+        _selected.clear();
+        _sortKey ??= SortKey.artist;
+      });
+    }
+    _searchFocus.requestFocus();
+    _search.selection = TextSelection(baseOffset: 0, extentOffset: _search.text.length);
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    if (e is KeyDownEvent &&
+        e.logicalKey == LogicalKeyboardKey.keyF &&
+        (HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isControlPressed)) {
+      _focusSearch();
+      return KeyEventResult.handled;
+    }
     // Typing in the search box must not rate songs.
     final ctx = FocusManager.instance.primaryFocus?.context;
     if (ctx != null && (ctx.widget is EditableText || ctx.findAncestorWidgetOfExactType<EditableText>() != null)) {
@@ -667,6 +696,7 @@ class _HomeScreenState extends State<HomeScreen> {
               PlayerBar(
                 player: player,
                 search: _search,
+                searchFocus: _searchFocus,
                 onSearch: (q) => setState(() => _query = q),
                 onVisualizer: () => openVisualizer(context, player, widget.analyzer),
                 onRateCurrent: (v) {

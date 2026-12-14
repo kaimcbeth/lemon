@@ -59,11 +59,13 @@ class PlayerBar extends StatelessWidget {
     required this.onSearch,
     required this.onRateCurrent,
     required this.onVisualizer,
+    this.searchFocus,
   });
 
   final VoidCallback onVisualizer;
   final PlayerController player;
   final TextEditingController search;
+  final FocusNode? searchFocus;
   final ValueChanged<String> onSearch;
   final ValueChanged<double?> onRateCurrent;
 
@@ -122,6 +124,7 @@ class PlayerBar extends StatelessWidget {
           width: 220,
           child: TextField(
             controller: search,
+            focusNode: searchFocus,
             onChanged: onSearch,
             style: const TextStyle(fontSize: 13),
             decoration: const InputDecoration(
