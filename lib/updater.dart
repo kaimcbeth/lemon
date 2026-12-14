@@ -1,0 +1,164 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:auto_updater/auto_updater.dart';
+import 'package:flutter/material.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+/// In-app updates.
+///
+/// Mac: Sparkle (through the auto_updater package) reads
+/// https://lemonmusic.app/appcast.xml, checks each update's EdDSA signature,
+/// downloads it, removes the macOS download flag ("quarantine") and swaps the
+/// app in place, so an update never hits the Gatekeeper launch hang that a
+/// browser download can. Sparkle also checks by itself every hour.
+///
+/// Android: Lemon reads https://lemonmusic.app/update/android.json, downloads the
+/// newer APK and hands it to Android's installer.
+class Updater {
+  Updater._();
+
+  static const appcastUrl = 'https://lemonmusic.app/appcast.xml';
+  static const androidFeedUrl = 'https://lemonmusic.app/update/android.json';
+
+  static final messengerKey = GlobalKey<ScaffoldMessengerState>();
+  static final navigatorKey = GlobalKey<NavigatorState>();
+
+  static bool get supported => Platform.isMacOS || Platform.isAndroid;
+
+  static bool _started = false;
+
+  /// Called once after the first frame. Quiet unless an update is found.
+  static Future<void> start() async {
+    if (_started || !supported) return;
+    _started = true;
+    try {
+      if (Platform.isMacOS) {
+        await autoUpdater.setFeedURL(appcastUrl);
+        await autoUpdater.setScheduledCheckInterval(3600);
+        await autoUpdater.checkForUpdates(inBackground: true);
+      } else if (Platform.isAndroid) {
+        await Future<void>.delayed(const Duration(seconds: 5));
+        await _checkAndroid(quiet: true);
+      }
+    } catch (e) {
+      debugPrint('Update check failed: $e');
+    }
+  }
+
+  /// "Check for Updates" in Settings: always says what it found.
+  static Future<void> checkNow() async {
+    try {
+      if (Platform.isMacOS) {
+        await autoUpdater.setFeedURL(appcastUrl);
+        await autoUpdater.checkForUpdates(inBackground: false); // Sparkle shows its own window.
+      } else if (Platform.isAndroid) {
+        await _checkAndroid(quiet: false);
+      }
+    } catch (e) {
+      _toast('Couldn’t check for updates: $e');
+    }
+  }
+
+  /// "0.8 (build 123)"
+  static Future<String> currentVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      return '${info.version} (build ${info.buildNumber})';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  static Future<void> _checkAndroid({required bool quiet}) async {
+    final info = await PackageInfo.fromPlatform();
+    final current = int.tryParse(info.buildNumber) ?? 0;
+    final feed = await _getJson(androidFeedUrl);
+    final update = AndroidUpdate.fromJson(feed);
+    if (update == null || !update.isNewerThan(current)) {
+      if (!quiet) _toast('Lemon is up to date (${info.version}, build $current).');
+      return;
+    }
+    final ctx = navigatorKey.currentContext;
+    if (ctx == null || !ctx.mounted) return;
+    final go = await showDialog<bool>(
+      context: ctx,
+      builder: (c) => AlertDialog(
+        title: Text('Lemon ${update.version} is available'),
+        content: SingleChildScrollView(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text('You have ${info.version} (build $current).', style: const TextStyle(color: Colors.white54)),
+            if (update.notes.isNotEmpty) const SizedBox(height: 12),
+            for (final n in update.notes)
+              Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('•  $n')),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Later')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Update')),
+        ],
+      ),
+    );
+    if (go != true) return;
+    _toast('Downloading Lemon ${update.version}…');
+    final dir = await getTemporaryDirectory();
+    final file = File(p.join(dir.path, 'Lemon-${update.build}.apk'));
+    await _download(update.url, file);
+    final r = await OpenFilex.open(file.path, type: 'application/vnd.android.package-archive');
+    if (r.type != ResultType.done) _toast('Couldn’t open the installer: ${r.message}');
+  }
+
+  static Future<Map<String, dynamic>> _getJson(String url) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final req = await client.getUrl(Uri.parse(url));
+      final res = await req.close();
+      if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
+      return jsonDecode(await res.transform(utf8.decoder).join()) as Map<String, dynamic>;
+    } finally {
+      client.close();
+    }
+  }
+
+  static Future<void> _download(String url, File to) async {
+    final client = HttpClient();
+    try {
+      final res = await (await client.getUrl(Uri.parse(url))).close();
+      if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
+      final tmp = File('${to.path}.part');
+      await res.pipe(tmp.openWrite());
+      await tmp.rename(to.path);
+    } finally {
+      client.close();
+    }
+  }
+
+  static void _toast(String msg) =>
+      messengerKey.currentState?.showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 5)));
+}
+
+/// The Android feed: {"version": "0.8", "build": 123, "url": "...apk", "notes": ["..."]}
+class AndroidUpdate {
+  AndroidUpdate({required this.version, required this.build, required this.url, required this.notes});
+  final String version;
+  final int build;
+  final String url;
+  final List<String> notes;
+
+  static AndroidUpdate? fromJson(Map<String, dynamic> j) {
+    final build = j['build'];
+    final url = j['url'];
+    if (build is! int || url is! String || url.isEmpty) return null;
+    return AndroidUpdate(
+      version: '${j['version'] ?? ''}',
+      build: build,
+      url: url,
+      notes: [for (final n in (j['notes'] as List? ?? const [])) '$n'],
+    );
+  }
+
+  bool isNewerThan(int currentBuild) => build > currentBuild;
+}
