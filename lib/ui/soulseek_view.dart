@@ -7,6 +7,7 @@ import '../downloads.dart';
 import '../library.dart';
 import '../soulseek/client.dart';
 import '../soulseek/protocol.dart';
+import 'walkthrough.dart';
 import 'widgets.dart';
 
 const _audioExt = {'mp3', 'flac', 'm4a', 'ogg', 'opus', 'wav', 'aiff', 'aif', 'wma', 'ape', 'wv', 'alac', 'aac'};
@@ -584,7 +585,17 @@ class _SettingsDialogState extends State<_SettingsDialog> {
           ),
         ),
       ),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Done'))],
+      actions: [
+        TextButton(
+          onPressed: () {
+            final rootContext = Navigator.of(context).context;
+            Navigator.pop(context);
+            showWalkthrough(rootContext, widget.library, widget.client, onSharesChanged: widget.onSharesChanged);
+          },
+          child: const Text('Replay walkthrough'),
+        ),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
+      ],
     );
   }
 }

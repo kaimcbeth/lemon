@@ -9,6 +9,7 @@ import 'player.dart';
 import 'soulseek/client.dart';
 import 'soulseek/shares.dart';
 import 'ui/home.dart';
+import 'visualizer.dart';
 
 const kLemon = Color(0xFFF5D90A);
 
@@ -32,6 +33,7 @@ Future<void> main() async {
     client: client,
     downloads: downloads,
     onSharesChanged: rebuildShares,
+    analyzer: AudioAnalyzer(),
     demo: demo,
   ));
   if (demo != null && demo.isNotEmpty && demo != '0') {
@@ -63,8 +65,10 @@ class LemonApp extends StatelessWidget {
     required this.client,
     required this.downloads,
     required this.onSharesChanged,
+    required this.analyzer,
     this.demo,
   });
+  final AudioAnalyzer analyzer;
 
   final LibraryStore library;
   final PlayerController player;
@@ -92,6 +96,7 @@ class LemonApp extends StatelessWidget {
         client: client,
         downloads: downloads,
         onSharesChanged: onSharesChanged,
+        analyzer: analyzer,
         demo: demo,
       ),
     );

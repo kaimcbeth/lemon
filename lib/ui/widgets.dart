@@ -58,8 +58,10 @@ class PlayerBar extends StatelessWidget {
     required this.search,
     required this.onSearch,
     required this.onRateCurrent,
+    required this.onVisualizer,
   });
 
+  final VoidCallback onVisualizer;
   final PlayerController player;
   final TextEditingController search;
   final ValueChanged<String> onSearch;
@@ -109,7 +111,13 @@ class PlayerBar extends StatelessWidget {
             ),
           ),
         ],
-        const SizedBox(width: 8),
+        IconButton(
+          tooltip: 'Visualiser',
+          icon: const Icon(Icons.blur_on),
+          color: Colors.white70,
+          onPressed: onVisualizer,
+        ),
+        const SizedBox(width: 4),
         SizedBox(
           width: 220,
           child: TextField(
@@ -512,7 +520,8 @@ class Sidebar extends StatelessWidget {
         Text(library.musicFolder ?? 'No music folder chosen',
             maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.white38)),
         Row(children: [
-          Expanded(child: TextButton(onPressed: onChooseFolder, child: const Text('Music Folder…'))),
+          IconButton(tooltip: 'Choose music folder', icon: const Icon(Icons.folder_open, size: 18), onPressed: onChooseFolder),
+          const Spacer(),
           IconButton(
             tooltip: 'Rescan',
             icon: const Icon(Icons.refresh, size: 18),

@@ -11,9 +11,11 @@ import '../library.dart';
 import '../player.dart';
 import '../playlists.dart';
 import '../soulseek/client.dart';
+import '../visualizer.dart';
 import 'playlists_ui.dart';
 import 'soulseek_view.dart';
 import 'tag_editor.dart';
+import 'walkthrough.dart';
 import 'widgets.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -24,8 +26,10 @@ class HomeScreen extends StatefulWidget {
     required this.client,
     required this.downloads,
     required this.onSharesChanged,
+    required this.analyzer,
     this.demo,
   });
+  final AudioAnalyzer analyzer;
   final LibraryStore library;
   final PlayerController player;
   final SoulseekClient client;
@@ -70,7 +74,13 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.demo != null) WidgetsBinding.instance.addPostFrameCallback((_) => _runDemo());
+    if (widget.demo != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _runDemo());
+    } else if (lib.getSetting('onboarded') == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showWalkthrough(context, lib, widget.client, onSharesChanged: widget.onSharesChanged);
+      });
+    }
   }
 
   Future<void> _runDemo() async {
@@ -108,6 +118,11 @@ class _HomeScreenState extends State<HomeScreen> {
             rules: SmartRules(rules: [Rule(RuleField.rating, '>=', '8'), Rule(RuleField.added, 'within', '30')], limit: 50));
       case 'tags':
         await showTagEditor(context, lib, lib.tracks.where((t) => t.album == 'Lanterns').toList());
+      case 'walk1' || 'walk3' || 'walk4':
+        await showWalkthrough(context, lib, widget.client,
+            onSharesChanged: widget.onSharesChanged, initialStep: int.parse(widget.demo!.substring(4)) - 1);
+      case 'vis0' || 'vis1' || 'vis2' || 'vis3':
+        await openVisualizer(context, player, widget.analyzer, demo: true, preset: int.parse(widget.demo!.substring(3)));
       case 'duplicates':
         setState(() => _section = Section.duplicates);
       case 'rating':
@@ -421,6 +436,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 player: player,
                 search: _search,
                 onSearch: (q) => setState(() => _query = q),
+                onVisualizer: () => openVisualizer(context, player, widget.analyzer),
                 onRateCurrent: (v) {
                   final c = player.current;
                   if (c != null) _rate([c], v);
