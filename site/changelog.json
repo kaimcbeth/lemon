@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.7",
+    "date": "2026-12-14",
+    "title": "Drag and drop music",
+    "changes": [
+      "Drag songs or whole folders from Finder onto Lemon to add them to your library. Anything from outside your music folder is copied in: folders keep their name, loose songs go into an Imported folder.",
+      "On a fresh start you can drag your music folder onto the window instead of choosing it.",
+      "Fixed: the Choose Music Folder button on Mac did nothing."
+    ]
+  },
+  {
     "version": "0.6",
     "date": "2026-12-14",
     "title": "Fix with MusicBrainz",

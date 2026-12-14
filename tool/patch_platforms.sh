@@ -5,6 +5,10 @@ if [[ "$OSTYPE" == darwin* ]] && [ -d macos ]; then
   for f in macos/Runner/DebugProfile.entitlements macos/Runner/Release.entitlements; do
     # Lemon is not an App Store app: it needs to read your music folders freely.
     /usr/libexec/PlistBuddy -c "Set :com.apple.security.app-sandbox false" "$f"
+    # The folder picker (file_picker) refuses to open without this entitlement,
+    # even outside the sandbox.
+    /usr/libexec/PlistBuddy -c "Add :com.apple.security.files.user-selected.read-write bool true" "$f" 2>/dev/null \
+      || /usr/libexec/PlistBuddy -c "Set :com.apple.security.files.user-selected.read-write true" "$f"
     /usr/libexec/PlistBuddy -c "Add :com.apple.security.network.client bool true" "$f" 2>/dev/null \
       || /usr/libexec/PlistBuddy -c "Set :com.apple.security.network.client true" "$f"
   done

@@ -140,6 +140,93 @@ Map<String, List<int>> _listMp3Files(String folder) {
 
 Future<Map<String, List<int>>> _listInBackground(String folder) => Isolate.run(() => _listMp3Files(folder));
 
+/// What happened to a batch of dropped files and folders.
+class ImportResult {
+  ImportResult(this.paths, this.copied, this.skipped);
+
+  /// Where the songs now live (all inside the music folder).
+  final List<String> paths;
+
+  /// How many were copied in (the rest were already in the music folder).
+  final int copied;
+
+  /// Files that were not music Lemon can play.
+  final int skipped;
+}
+
+bool _isMusic(String path) => kLibraryExtensions.contains(p.extension(path).replaceFirst('.', '').toLowerCase());
+
+/// A free name next to [path]: "Song.mp3", then "Song 2.mp3", "Song 3.mp3"...
+String _freeName(String path) {
+  if (!File(path).existsSync()) return path;
+  final dir = p.dirname(path), base = p.basenameWithoutExtension(path), ext = p.extension(path);
+  for (var n = 2;; n++) {
+    final c = p.join(dir, '$base $n$ext');
+    if (!File(c).existsSync()) return c;
+  }
+}
+
+/// Copies dropped files and folders into [musicFolder]. A dropped folder keeps
+/// its name and layout; loose files go into "Imported". Anything already in the
+/// music folder stays where it is. Runs in a background isolate.
+@visibleForTesting
+List<Object> importPathsSync(List<String> dropped, String musicFolder) {
+  final out = <String>[];
+  var copied = 0, skipped = 0;
+
+  void take(File src, String dest) {
+    if (!_isMusic(src.path)) {
+      skipped++;
+      return;
+    }
+    if (p.isWithin(musicFolder, src.path) || p.equals(musicFolder, src.path)) {
+      out.add(src.path);
+      return;
+    }
+    try {
+      final existing = File(dest);
+      if (existing.existsSync() && existing.lengthSync() == src.lengthSync()) {
+        out.add(dest); // already copied earlier
+        return;
+      }
+      final target = _freeName(dest);
+      Directory(p.dirname(target)).createSync(recursive: true);
+      src.copySync(target);
+      out.add(target);
+      copied++;
+    } catch (_) {
+      skipped++;
+    }
+  }
+
+  void walk(Directory d, String destDir) {
+    List<FileSystemEntity> entries;
+    try {
+      entries = d.listSync(followLinks: false);
+    } catch (_) {
+      return;
+    }
+    for (final e in entries) {
+      final name = p.basename(e.path);
+      if (name.startsWith('.')) continue;
+      if (e is Directory) {
+        walk(e, p.join(destDir, name));
+      } else if (e is File) {
+        take(e, p.join(destDir, name));
+      }
+    }
+  }
+
+  for (final path in dropped) {
+    if (FileSystemEntity.isDirectorySync(path)) {
+      walk(Directory(path), p.join(musicFolder, p.basename(path)));
+    } else if (FileSystemEntity.isFileSync(path)) {
+      take(File(path), p.join(musicFolder, 'Imported', p.basename(path)));
+    }
+  }
+  return [out, copied, skipped];
+}
+
 Future<List<Map<String, Object?>>> _readInBackground(List<String> paths) =>
     Isolate.run(() => paths.map(readTrackInfo).whereType<Map<String, Object?>>().toList());
 
@@ -155,6 +242,7 @@ class LibraryStore extends ChangeNotifier {
   final List<Track> tracks = [];
   String? musicFolder;
   bool scanning = false;
+  bool importing = false;
   int scanDone = 0, scanTotal = 0;
   String? lastError;
 
@@ -402,6 +490,26 @@ class LibraryStore extends ChangeNotifier {
     _upsert(infos, stats);
     _load();
     notifyListeners();
+  }
+
+  /// Adds dropped files and folders to the library, copying anything from
+  /// outside the music folder into it (see [importPathsSync]).
+  Future<ImportResult> importPaths(List<String> dropped) async {
+    final folder = musicFolder;
+    if (folder == null) throw StateError('Choose a music folder first.');
+    importing = true;
+    notifyListeners();
+    try {
+      final r = await Isolate.run(() => importPathsSync(dropped, folder));
+      final paths = (r[0] as List).cast<String>();
+      for (var i = 0; i < paths.length; i += 200) {
+        await addFiles(paths.sublist(i, math.min(i + 200, paths.length)));
+      }
+      return ImportResult(paths, r[1] as int, r[2] as int);
+    } finally {
+      importing = false;
+      notifyListeners();
+    }
   }
 
   List<String> get sharedFolders {
