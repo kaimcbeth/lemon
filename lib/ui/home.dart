@@ -14,6 +14,7 @@ import '../soulseek/client.dart';
 import '../visualizer.dart';
 import 'playlists_ui.dart';
 import 'soulseek_view.dart';
+import 'musicbrainz_dialog.dart';
 import 'tag_editor.dart';
 import 'walkthrough.dart';
 import 'widgets.dart';
@@ -254,6 +255,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const PopupMenuItem(value: 'clear', child: Text('Clear Rating')),
         const PopupMenuDivider(),
         PopupMenuItem(value: 'edit', child: Text(targets.length > 1 ? 'Edit Info for ${targets.length} Songs…' : 'Edit Info…')),
+        const PopupMenuItem(value: 'mb', child: Text('Fix with MusicBrainz…')),
         const PopupMenuItem(value: 'addpl', child: Text('Add to Playlist…')),
         if (_playlist != null && !_playlist!.isSmart)
           const PopupMenuItem(value: 'rmpl', child: Text('Remove from Playlist')),
@@ -278,6 +280,8 @@ class _HomeScreenState extends State<HomeScreen> {
         await Process.run('open', ['-R', targets.first.path]);
       case 'edit':
         await showTagEditor(context, lib, targets);
+      case 'mb':
+        await showMusicBrainzDialog(context, lib, targets);
       case 'addpl':
         await _addToPlaylist(targets, position);
       case 'rmpl':

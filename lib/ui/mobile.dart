@@ -12,6 +12,7 @@ import '../player.dart';
 import '../playlists.dart';
 import '../soulseek/client.dart';
 import '../visualizer.dart';
+import 'musicbrainz_dialog.dart';
 import 'playlists_ui.dart';
 import 'soulseek_view.dart';
 import 'tag_editor.dart';
@@ -144,6 +145,8 @@ class _MobileHomeState extends State<MobileHome> {
             ('addpl', Icons.playlist_add, 'Add to playlist'),
             ('rate', Icons.star_rounded, 'Rate…'),
             ('edit', Icons.edit, 'Edit info'),
+            ('mb', Icons.auto_fix_high, 'Fix with MusicBrainz'),
+            if (t.album.isNotEmpty) ('mbalbum', Icons.album, 'Fix whole album with MusicBrainz'),
             if (inPlaylist != null && !inPlaylist.isSmart) ('rmpl', Icons.playlist_remove, 'Remove from playlist'),
             ('trash', Icons.delete_outline, 'Delete file'),
           ])
@@ -180,6 +183,11 @@ class _MobileHomeState extends State<MobileHome> {
         if (v != null) await _rate([t], v < 0 ? null : v);
       case 'edit':
         await showTagEditor(context, lib, [t]);
+      case 'mb':
+        await showMusicBrainzDialog(context, lib, [t]);
+      case 'mbalbum':
+        await showMusicBrainzDialog(
+            context, lib, lib.tracks.where((x) => x.album == t.album && x.browseArtist == t.browseArtist).toList());
       case 'rmpl':
         lib.removeFromPlaylist(inPlaylist!, [t]);
       case 'trash':

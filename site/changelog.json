@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.6",
+    "date": "2026-12-14",
+    "title": "Fix with MusicBrainz",
+    "changes": [
+      "Right-click songs (or long-press on Android) and choose Fix with MusicBrainz to correct names, track numbers, year and cover art.",
+      "You pick the right release and see every change before anything is saved. Untick anything you want to keep as it is.",
+      "Nothing happens automatically: MusicBrainz is only used when you ask."
+    ]
+  },
+  {
     "version": "0.5",
     "date": "2026-12-14",
     "title": "Choose your quality",
