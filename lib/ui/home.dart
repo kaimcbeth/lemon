@@ -7,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../artist_photos.dart';
 import '../downloads.dart';
 import '../id3.dart';
 import '../library.dart';
@@ -15,6 +16,7 @@ import '../playlists.dart';
 import '../soulseek/client.dart';
 import '../visualizer.dart';
 import 'album_grid.dart';
+import 'artist_photo.dart';
 import 'playlists_ui.dart';
 import 'soulseek_view.dart';
 import 'musicbrainz_dialog.dart';
@@ -156,6 +158,12 @@ class _HomeScreenState extends State<HomeScreen> {
         await openVisualizer(context, player, widget.analyzer, demo: true, preset: int.parse(widget.demo!.substring(3)));
       case 'duplicates':
         setState(() => _section = Section.duplicates);
+      case 'artists':
+        setState(() {
+          _albumView = true;
+          _gridGroup = GridGroup.artists;
+          _gridAlbum = artistKey(lib.tracks.firstWhere((t) => t.browseArtist == 'Velvet Harbor'));
+        });
       case 'albums':
         setState(() {
           _albumView = true;
@@ -327,7 +335,7 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  Future<void> _showContextMenu(Offset position) async {
+  Future<void> _showContextMenu(Offset position, {String? artist}) async {
     final targets = _selectedTracks;
     if (targets.isEmpty) return;
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
@@ -350,9 +358,15 @@ class _HomeScreenState extends State<HomeScreen> {
         const PopupMenuDivider(),
         if (Platform.isMacOS) const PopupMenuItem(value: 'reveal', child: Text('Show in Finder')),
         const PopupMenuItem(value: 'trash', child: Text('Move to Trash…')),
+        if (artist != null) ...[const PopupMenuDivider(), ..._artistPhotoItems(artist)],
       ],
     );
     if (!mounted) return;
+    if (artist != null && choice != null && choice.startsWith('photo-')) {
+      await _artistPhotoAction(ArtistPhotos.instance, artist, choice);
+      _focus.requestFocus();
+      return;
+    }
     switch (choice) {
       case 'play':
         _playFrom(_view.indexOf(targets.first));
@@ -573,7 +587,7 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     // Let the song list update to this album before the menu reads the selection.
     await WidgetsBinding.instance.endOfFrame;
-    if (mounted) await _showContextMenu(position);
+    if (mounted) await _showContextMenu(position, artist: a.isArtist ? a.title : null);
   }
 
   Widget _albumLayout(List<Track> all, List<Album> albums) {
@@ -630,10 +644,98 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
+        if (_gridGroup == GridGroup.artists ? albums.where((a) => a.key == _gridAlbum).firstOrNull : null
+            case final artist?)
+          _artistHeader(artist),
         Expanded(child: _trackTable(TrackColumns.albums)),
         _statusBar(),
       ]);
     });
+  }
+
+  /// Above the songs of the chosen artist: their photo, name and numbers.
+  Widget _artistHeader(Album a) {
+    final rated = a.ratedCount;
+    final facts = [
+      artistSummary(a),
+      if (rated > 0) 'average rating ${a.averageRating.toStringAsFixed(1)}',
+      if (a.plays > 0) '${a.plays} play${a.plays == 1 ? '' : 's'}',
+    ].join(' · ');
+    return Container(
+      color: const Color(0xFF242426),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      child: Row(children: [
+        GestureDetector(
+          onSecondaryTapDown: (d) => _artistPhotoMenu(a.title, d.globalPosition),
+          child: ArtistPhoto(artist: a.title, size: 64, coverPath: a.coverPath),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text(a.title,
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 3),
+            Text(facts, style: const TextStyle(fontSize: 12, color: Colors.white54)),
+          ]),
+        ),
+        const SizedBox(width: 10),
+        FilledButton.icon(
+          onPressed: () => player.playList(a.tracks, 0),
+          icon: const Icon(Icons.play_arrow, size: 18),
+          label: const Text('Play'),
+        ),
+        const SizedBox(width: 6),
+        OutlinedButton.icon(
+          onPressed: () => player.playList([...a.tracks]..shuffle(), 0),
+          icon: const Icon(Icons.shuffle, size: 16),
+          label: const Text('Shuffle'),
+        ),
+        const SizedBox(width: 2),
+        Builder(
+          builder: (button) => IconButton(
+            tooltip: 'Artist photo',
+            icon: const Icon(Icons.more_horiz, size: 18),
+            onPressed: () {
+              final box = button.findRenderObject() as RenderBox;
+              _artistPhotoMenu(a.title, box.localToGlobal(box.size.bottomLeft(Offset.zero)));
+            },
+          ),
+        ),
+      ]),
+    );
+  }
+
+  /// Choose your own photo for an artist, look again, or have none.
+  Future<void> _artistPhotoMenu(String artist, Offset position) async {
+    final photos = ArtistPhotos.instance;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(position & const Size(1, 1), Offset.zero & overlay.size),
+      items: _artistPhotoItems(artist),
+    );
+    if (choice == null || !mounted) return;
+    await _artistPhotoAction(photos, artist, choice);
+  }
+
+  List<PopupMenuEntry<String>> _artistPhotoItems(String artist) => [
+        const PopupMenuItem(value: 'photo-choose', child: Text('Choose Artist Photo…')),
+        if (ArtistPhotos.instance.enabled)
+          const PopupMenuItem(value: 'photo-again', child: Text('Find Artist Photo Again')),
+        const PopupMenuItem(value: 'photo-none', child: Text('Remove Artist Photo')),
+      ];
+
+  Future<void> _artistPhotoAction(ArtistPhotos photos, String artist, String choice) async {
+    switch (choice) {
+      case 'photo-choose':
+        final r = await FilePicker.platform.pickFiles(type: FileType.image, dialogTitle: 'Choose a photo of $artist');
+        final path = r?.files.single.path;
+        if (path != null) await photos.setCustom(artist, path);
+      case 'photo-again':
+        await photos.findAgain(artist);
+      case 'photo-none':
+        await photos.remove(artist);
+    }
   }
 
   Widget _trackTable(TrackColumns columns) => TrackTable(

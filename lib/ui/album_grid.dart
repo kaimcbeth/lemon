@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../library.dart';
+import 'artist_photo.dart';
 import 'widgets.dart';
 
 /// One tile in the grid: an album (every song sharing an album artist and album
@@ -23,7 +24,10 @@ class Album {
   int get plays => tracks.fold(0, (a, t) => a + t.playCount);
   int get albumCount => tracks.map((t) => t.browseAlbum).toSet().length;
 
-  late final List<double> _ratings = [for (final t in tracks) if (t.rating != null) t.rating!];
+  late final List<double> _ratings = [
+    for (final t in tracks)
+      if (t.rating != null) t.rating!
+  ];
 
   /// How many songs have a rating.
   int get ratedCount => _ratings.length;
@@ -82,9 +86,11 @@ List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending, {Gri
   for (final t in tracks) {
     final key = byArtist ? artistKey(t) : albumKey(t);
     byKey
-        .putIfAbsent(key, () => byArtist
-            ? Album(key, t.browseArtist, t.browseArtist, isArtist: true)
-            : Album(key, t.browseAlbum, t.browseArtist))
+        .putIfAbsent(
+            key,
+            () => byArtist
+                ? Album(key, t.browseArtist, t.browseArtist, isArtist: true)
+                : Album(key, t.browseAlbum, t.browseArtist))
         .tracks
         .add(t);
   }
@@ -121,6 +127,22 @@ List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending, {Gri
     });
   }
   return albums;
+}
+
+/// Keeps the tiles whose name (or, for albums, artist) contains every word of [query].
+List<Album> filterAlbums(List<Album> albums, String query) {
+  final words = query.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  if (words.isEmpty) return albums;
+  return albums.where((a) {
+    final text = a.isArtist ? a.title.toLowerCase() : '${a.title} ${a.artist}'.toLowerCase();
+    return words.every(text.contains);
+  }).toList();
+}
+
+/// The line under an artist's name, e.g. "3 albums · 42 songs".
+String artistSummary(Album a) {
+  final n = a.tracks.length;
+  return '${a.albumCount} album${a.albumCount == 1 ? '' : 's'} · $n song${n == 1 ? '' : 's'}';
 }
 
 String _num(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
@@ -179,11 +201,43 @@ class _AlbumGridState extends State<AlbumGrid> {
   DateTime _lastClick = DateTime(0);
   String? _lastClickKey;
   bool _tileHit = false;
+  final _find = TextEditingController();
+  late final _findFocus = FocusNode(
+      debugLabel: 'find in grid',
+      onKeyEvent: (node, e) {
+        if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
+          if (_find.text.isNotEmpty) {
+            _find.clear();
+            setState(() {});
+          } else {
+            node.unfocus();
+          }
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      });
+
+  @override
+  void didUpdateWidget(AlbumGrid old) {
+    super.didUpdateWidget(old);
+    // Switching between albums and artists starts a fresh search.
+    if (old.group != widget.group) _find.clear();
+  }
 
   @override
   void dispose() {
     _scroll.dispose();
+    _find.dispose();
+    _findFocus.dispose();
     super.dispose();
+  }
+
+  List<Album> get _shown => filterAlbums(widget.albums, _find.text);
+
+  /// Enter in the find box: pick the first match.
+  void _pickFirst() {
+    final shown = _shown;
+    if (shown.isNotEmpty) widget.onSelect(shown.first);
   }
 
   void _down(Album a, PointerDownEvent e) {
@@ -207,12 +261,17 @@ class _AlbumGridState extends State<AlbumGrid> {
 
   @override
   Widget build(BuildContext context) {
+    final shown = _shown;
+    final artists = widget.group == GridGroup.artists;
+    final noun = artists ? 'artists' : 'albums';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _toolbar(),
+      _toolbar(shown.length),
       const Divider(height: 1),
       Expanded(
-        child: widget.albums.isEmpty
-            ? const Center(child: Text('No albums', style: TextStyle(color: Colors.white38)))
+        child: shown.isEmpty
+            ? Center(
+                child: Text(_find.text.isEmpty ? 'No $noun' : 'No $noun match “${_find.text.trim()}”',
+                    style: const TextStyle(color: Colors.white38)))
             : LayoutBuilder(builder: (context, box) {
                 final tile = widget.coverSize + 28;
                 final columns = ((box.maxWidth - 16) / tile).floor().clamp(1, 1000);
@@ -233,12 +292,12 @@ class _AlbumGridState extends State<AlbumGrid> {
                     padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: columns,
-                      mainAxisExtent: widget.coverSize + (widget.sort.isRating ? 62 : 46),
+                      mainAxisExtent: widget.coverSize + (widget.sort.isRating || artists ? 62 : 46),
                       mainAxisSpacing: 6,
                     ),
-                    itemCount: widget.albums.length,
+                    itemCount: shown.length,
                     itemBuilder: (context, i) {
-                      final a = widget.albums[i];
+                      final a = shown[i];
                       return Listener(
                         onPointerDown: (e) => _down(a, e),
                         child: AlbumTile(
@@ -246,7 +305,12 @@ class _AlbumGridState extends State<AlbumGrid> {
                           album: a,
                           size: widget.coverSize,
                           selected: a.key == widget.selected,
-                          detail: widget.sort.isRating ? ratingSummary(a, widget.sort) : null,
+                          detail: widget.sort.isRating
+                              ? ratingSummary(a, widget.sort)
+                              : a.isArtist
+                                  ? artistSummary(a)
+                                  : null,
+                          detailMuted: !widget.sort.isRating,
                         ),
                       );
                     },
@@ -257,59 +321,109 @@ class _AlbumGridState extends State<AlbumGrid> {
     ]);
   }
 
-  Widget _toolbar() {
+  Widget _toolbar(int count) {
     const label = TextStyle(fontSize: 12, color: Colors.white70);
     return Container(
       height: 30,
       color: const Color(0xFF262628),
       padding: const EdgeInsets.symmetric(horizontal: 10),
-      child: Row(children: [
-        const Text('Show:', style: label),
-        const SizedBox(width: 6),
-        _Dropdown<GridGroup>(
-          value: widget.group,
-          items: {for (final g in GridGroup.values) g: g.label},
-          onChanged: widget.onGroup,
-        ),
-        const SizedBox(width: 14),
-        const Text('Sort by:', style: label),
-        const SizedBox(width: 6),
-        _Dropdown<AlbumSort>(
-          value: widget.sort,
-          items: {for (final s in AlbumSort.forGroup(widget.group)) s: s.label},
-          // Ratings read best highest first.
-          onChanged: (s) => widget.onSort(s, s.isRating && !widget.sort.isRating ? false : widget.ascending),
-        ),
-        const SizedBox(width: 6),
-        _Dropdown<bool>(
-          value: widget.ascending,
-          items: const {true: 'Ascending', false: 'Descending'},
-          onChanged: (asc) => widget.onSort(widget.sort, asc),
-        ),
-        const Spacer(),
-        Text(
-            '${widget.albums.length} ${widget.group == GridGroup.artists ? 'artist' : 'album'}'
-            '${widget.albums.length == 1 ? '' : 's'}',
-            style: const TextStyle(fontSize: 11, color: Colors.white38)),
-        const SizedBox(width: 16),
-        const Text('Size:', style: label),
-        SizedBox(
-          width: 140,
-          child: SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 3,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-            ),
-            child: Slider(
-              value: widget.coverSize.clamp(kMinCoverSize, kMaxCoverSize),
-              min: kMinCoverSize,
-              max: kMaxCoverSize,
-              onChanged: widget.onCoverSize,
+      // In a narrow window the labels and count step aside so the controls still fit.
+      child: LayoutBuilder(builder: (context, box) {
+        final roomy = box.maxWidth > 900;
+        return Row(children: [
+          if (roomy) ...[const Text('Show:', style: label), const SizedBox(width: 6)],
+          _Dropdown<GridGroup>(
+            value: widget.group,
+            items: {for (final g in GridGroup.values) g: g.label},
+            onChanged: widget.onGroup,
+          ),
+          const SizedBox(width: 14),
+          if (roomy) ...[const Text('Sort by:', style: label), const SizedBox(width: 6)],
+          _Dropdown<AlbumSort>(
+            value: widget.sort,
+            items: {for (final s in AlbumSort.forGroup(widget.group)) s: s.label},
+            // Ratings read best highest first.
+            onChanged: (s) => widget.onSort(s, s.isRating && !widget.sort.isRating ? false : widget.ascending),
+          ),
+          const SizedBox(width: 6),
+          Tooltip(
+            message: widget.ascending ? 'Ascending (click for descending)' : 'Descending (click for ascending)',
+            waitDuration: const Duration(milliseconds: 500),
+            child: InkWell(
+              key: const ValueKey('sort-direction'),
+              borderRadius: BorderRadius.circular(5),
+              onTap: () => widget.onSort(widget.sort, !widget.ascending),
+              child: Container(
+                width: 24,
+                height: 22,
+                decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(5)),
+                child:
+                    Icon(widget.ascending ? Icons.arrow_upward : Icons.arrow_downward, size: 14, color: Colors.white70),
+              ),
             ),
           ),
+          const SizedBox(width: 14),
+          Flexible(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 200), child: _findBox())),
+          const Spacer(),
+          if (roomy)
+            Text(
+                '${_find.text.trim().isEmpty ? '' : '$count of '}${widget.albums.length} '
+                '${widget.group == GridGroup.artists ? 'artist' : 'album'}${widget.albums.length == 1 ? '' : 's'}',
+                style: const TextStyle(fontSize: 11, color: Colors.white38)),
+          const SizedBox(width: 16),
+          if (roomy) const Text('Size:', style: label),
+          SizedBox(
+            width: 110,
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 3,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+              ),
+              child: Slider(
+                value: widget.coverSize.clamp(kMinCoverSize, kMaxCoverSize),
+                min: kMinCoverSize,
+                max: kMaxCoverSize,
+                onChanged: widget.onCoverSize,
+              ),
+            ),
+          ),
+        ]);
+      }),
+    );
+  }
+
+  Widget _findBox() {
+    final artists = widget.group == GridGroup.artists;
+    return Container(
+      height: 22,
+      decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(5)),
+      child: TextField(
+        key: const ValueKey('grid-find'),
+        controller: _find,
+        focusNode: _findFocus,
+        style: const TextStyle(fontSize: 12),
+        textAlignVertical: TextAlignVertical.center,
+        cursorHeight: 13,
+        decoration: InputDecoration(
+          isDense: true,
+          border: InputBorder.none,
+          hintText: artists ? 'Find artist' : 'Find album',
+          hintStyle: const TextStyle(fontSize: 12, color: Colors.white38),
+          prefixIcon: const Icon(Icons.search, size: 14, color: Colors.white38),
+          prefixIconConstraints: const BoxConstraints(minWidth: 24),
+          suffixIcon: _find.text.isEmpty
+              ? null
+              : GestureDetector(
+                  onTap: () => setState(_find.clear),
+                  child: const Icon(Icons.close, size: 13, color: Colors.white54),
+                ),
+          suffixIconConstraints: const BoxConstraints(minWidth: 22),
+          contentPadding: const EdgeInsets.symmetric(vertical: 4),
         ),
-      ]),
+        onChanged: (_) => setState(() {}),
+        onSubmitted: (_) => _pickFirst(),
+      ),
     );
   }
 }
@@ -346,13 +460,22 @@ class _Dropdown<T> extends StatelessWidget {
 
 /// A cover with the album name underneath. Hovering shows the artist and song count.
 class AlbumTile extends StatefulWidget {
-  const AlbumTile({super.key, required this.album, required this.size, required this.selected, this.detail});
+  const AlbumTile(
+      {super.key,
+      required this.album,
+      required this.size,
+      required this.selected,
+      this.detail,
+      this.detailMuted = false});
   final Album album;
   final double size;
   final bool selected;
 
   /// An extra line under the name (the rating when sorting by rating).
   final String? detail;
+
+  /// Grey instead of lemon (for counts rather than ratings).
+  final bool detailMuted;
 
   @override
   State<AlbumTile> createState() => _AlbumTileState();
@@ -370,43 +493,59 @@ class _AlbumTileState extends State<AlbumTile> {
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: Column(children: [
-        Container(
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(6),
-            color: widget.selected ? kLemonColor : Colors.transparent,
-          ),
-          child: Container(
-            decoration: const BoxDecoration(boxShadow: [
-              BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 2)),
-            ]),
-            child: Stack(children: [
-              ArtworkThumb(path: a.coverPath, size: s, radius: 3, placeholder: _Placeholder(album: a, size: s)),
-              if (_hover)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: ClipRRect(
-                    borderRadius: const BorderRadius.vertical(bottom: Radius.circular(3)),
-                    child: Container(
-                      color: Colors.black.withValues(alpha: 0.6),
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                      child: Column(children: [
-                        Text(a.isArtist ? '${a.albumCount} album${a.albumCount == 1 ? '' : 's'}' : a.artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: s < 120 ? 11 : 13, fontWeight: FontWeight.w500)),
-                        const SizedBox(height: 2),
-                        Text('$n track${n == 1 ? '' : 's'}',
-                            style: TextStyle(fontSize: s < 120 ? 10 : 12, color: Colors.white70)),
-                      ]),
+        if (a.isArtist)
+          // Artists are round, like a person's photo.
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: widget.selected ? kLemonColor : (_hover ? Colors.white24 : Colors.transparent),
+            ),
+            child: Container(
+              decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: [
+                BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 2)),
+              ]),
+              child: ArtistPhoto(artist: a.title, size: s, coverPath: a.coverPath),
+            ),
+          )
+        else
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(6),
+              color: widget.selected ? kLemonColor : Colors.transparent,
+            ),
+            child: Container(
+              decoration: const BoxDecoration(boxShadow: [
+                BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 2)),
+              ]),
+              child: Stack(children: [
+                ArtworkThumb(path: a.coverPath, size: s, radius: 3, placeholder: _Placeholder(album: a, size: s)),
+                if (_hover)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: ClipRRect(
+                      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(3)),
+                      child: Container(
+                        color: Colors.black.withValues(alpha: 0.6),
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                        child: Column(children: [
+                          Text(a.isArtist ? '${a.albumCount} album${a.albumCount == 1 ? '' : 's'}' : a.artist,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: s < 120 ? 11 : 13, fontWeight: FontWeight.w500)),
+                          const SizedBox(height: 2),
+                          Text('$n track${n == 1 ? '' : 's'}',
+                              style: TextStyle(fontSize: s < 120 ? 10 : 12, color: Colors.white70)),
+                        ]),
+                      ),
                     ),
                   ),
-                ),
-            ]),
+              ]),
+            ),
           ),
-        ),
         const SizedBox(height: 6),
         SizedBox(
           width: s + 20,
@@ -428,7 +567,7 @@ class _AlbumTileState extends State<AlbumTile> {
             child: Text(widget.detail!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11, color: kLemonColor)),
+                style: TextStyle(fontSize: 11, color: widget.detailMuted ? Colors.white54 : kLemonColor)),
           ),
       ]),
     );
@@ -453,7 +592,8 @@ class _Placeholder extends StatelessWidget {
       ),
       alignment: Alignment.center,
       child: Text(initial,
-          style: TextStyle(fontSize: size * 0.4, fontWeight: FontWeight.w700, color: Colors.white.withValues(alpha: 0.35))),
+          style: TextStyle(
+              fontSize: size * 0.4, fontWeight: FontWeight.w700, color: Colors.white.withValues(alpha: 0.35))),
     );
   }
 }

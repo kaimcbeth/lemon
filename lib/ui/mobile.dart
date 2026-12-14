@@ -12,6 +12,7 @@ import '../player.dart';
 import '../playlists.dart';
 import '../soulseek/client.dart';
 import '../visualizer.dart';
+import 'artist_photo.dart';
 import 'musicbrainz_dialog.dart';
 import 'playlists_ui.dart';
 import 'soulseek_view.dart';
@@ -275,14 +276,16 @@ class _MobileHomeState extends State<MobileHome> {
       body = _songList(sortTracks(all, SortKey.artist, true));
     } else if (_libraryView == 1) {
       final artists = <String, int>{};
+      final covers = <String, String>{};
       for (final t in all) {
         artists[t.browseArtist] = (artists[t.browseArtist] ?? 0) + 1;
+        covers.putIfAbsent(t.browseArtist, () => t.path);
       }
       final names = artists.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
       body = ListView.builder(
         itemCount: names.length,
         itemBuilder: (context, i) => ListTile(
-          leading: const CircleAvatar(child: Icon(Icons.person)),
+          leading: ArtistPhoto(artist: names[i], size: 44, coverPath: covers[names[i]]),
           title: Text(names[i]),
           subtitle: Text('${artists[names[i]]} songs', style: const TextStyle(fontSize: 12, color: Colors.white54)),
           onTap: () => _pushSongs(names[i],
