@@ -130,4 +130,27 @@ void main() {
       expect(requests, 1);
     });
   });
+
+  test('cover thumbnails: falls back to the album cover, and fetches each once', () async {
+    final hits = <String>[];
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((req) {
+      hits.add(req.uri.path);
+      if (req.uri.path == '/release-group/g1/front-250') {
+        req.response.add([1, 2, 3]);
+      } else {
+        req.response.statusCode = 404;
+      }
+      req.response.close();
+    });
+    final mb = MusicBrainz(coverBase: Uri.parse('http://127.0.0.1:${server.port}/'));
+    final r = MbRelease(id: 'r1', title: 'Singularity', artist: 'Northlane', releaseGroupId: 'g1');
+    expect(await mb.thumbnail(r), [1, 2, 3]);
+    expect(await mb.thumbnail(r), [1, 2, 3]);
+    expect(hits, ['/release/r1/front-250', '/release-group/g1/front-250']);
+
+    final none = MbRelease(id: 'r2', title: 'X', artist: 'Y');
+    expect(await mb.thumbnail(none), isNull);
+    await server.close(force: true);
+  });
 }

@@ -24,7 +24,12 @@ class MbRelease {
     this.type = '',
     this.score = 0,
     this.matchedTrack,
+    this.releaseGroupId = '',
   });
+
+  /// The album this release is a version of (for cover art when this exact
+  /// release has none).
+  final String releaseGroupId;
   final String id, title, artist, date, country, format, type;
   final int trackCount, score;
 
@@ -76,11 +81,14 @@ class MusicBrainz {
       this.minGap = const Duration(milliseconds: 1100),
       this.retryDelay = const Duration(seconds: 2),
       this.attemptTimeout = const Duration(seconds: 15),
-      this.giveUpAfter = const Duration(seconds: 60)})
+      this.giveUpAfter = const Duration(seconds: 60),
+      Uri? coverBase})
       : _http = client ?? HttpClient(),
-        _base = base ?? Uri.https('musicbrainz.org', '/ws/2/');
+        _base = base ?? Uri.https('musicbrainz.org', '/ws/2/'),
+        _coverBase = coverBase ?? Uri.https('coverartarchive.org', '/');
   final HttpClient _http;
   final Uri _base;
+  final Uri _coverBase;
 
   /// Time between requests (MusicBrainz asks for at most one a second).
   final Duration minGap;
@@ -181,6 +189,7 @@ class MusicBrainz {
       type: (r['release-group']?['primary-type'] as String?) ?? '',
       score: _int(r['score']),
       matchedTrack: track,
+      releaseGroupId: (r['release-group']?['id'] as String?) ?? '',
     );
   }
 
@@ -252,19 +261,44 @@ class MusicBrainz {
   }
 
   /// Front cover from the Cover Art Archive (500 px), or null.
-  Future<Uint8List?> coverArt(String releaseId) async {
+  /// With [group] true, [releaseId] is a release group (the album across all its versions).
+  Future<Uint8List?> coverArt(String releaseId, {bool group = false}) async {
     try {
-      return await _cover(releaseId).timeout(const Duration(seconds: 30));
+      return await _image('${group ? 'release-group' : 'release'}/$releaseId/front-500')
+          .timeout(const Duration(seconds: 30));
     } catch (_) {
       return null;
     }
   }
 
-  Future<Uint8List?> _cover(String releaseId) async {
-    final req = await _http.getUrl(Uri.parse('https://coverartarchive.org/release/$releaseId/front-500'));
+  final _thumbs = <String, Future<Uint8List?>>{};
+
+  /// A small front cover (250 px) for the results list, fetched once per
+  /// release. Falls back to the album's (release group's) cover when this
+  /// exact release has none. Null when there's no art or it won't load.
+  Future<Uint8List?> thumbnail(MbRelease r) => _thumbs[r.id] ??= _thumbnail(r);
+
+  Future<Uint8List?> _thumbnail(MbRelease r) async {
+    Future<Uint8List?> get(String url) async {
+      try {
+        return await _image(url).timeout(const Duration(seconds: 20));
+      } catch (_) {
+        return null;
+      }
+    }
+
+    return await get('release/${r.id}/front-250') ??
+        (r.releaseGroupId.isEmpty ? null : await get('release-group/${r.releaseGroupId}/front-250'));
+  }
+
+  Future<Uint8List?> _image(String path) async {
+    final req = await _http.getUrl(_coverBase.resolve(path));
     req.headers.set(HttpHeaders.userAgentHeader, _ua);
     final res = await req.close();
-    if (res.statusCode != 200) return null;
+    if (res.statusCode != 200) {
+      await res.drain<void>();
+      return null;
+    }
     final b = BytesBuilder(copy: false);
     await for (final chunk in res) {
       b.add(chunk);
