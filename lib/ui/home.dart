@@ -682,10 +682,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Above the songs of the chosen artist: their photo, name and numbers.
   Widget _artistHeader(Album a) {
-    final rated = a.ratedCount;
     final facts = [
       artistSummary(a),
-      if (rated > 0) 'average rating ${a.averageRating.toStringAsFixed(1)}',
+      if (a.hasAverage) 'average rating ${a.averageRating.toStringAsFixed(1)}',
       if (a.plays > 0) '${a.plays} play${a.plays == 1 ? '' : 's'}',
     ].join(' · ');
     return Container(

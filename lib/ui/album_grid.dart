@@ -36,7 +36,15 @@ class Album {
   double get totalRating => _ratings.fold(0.0, (a, r) => a + r);
 
   /// Average of the rated songs, or -1 when none are rated.
-  double get averageRating => _ratings.isEmpty ? -1 : totalRating / _ratings.length;
+  double get averageRating => hasAverage ? totalRating / _ratings.length : -1;
+
+  /// Singles and EPs this short don't get an album average.
+  static const minTracksForAverage = 4;
+
+  /// An average only means something once most of the songs are rated (more than half),
+  /// and, for albums, when it isn't a single (fewer than [minTracksForAverage] songs).
+  bool get hasAverage =>
+      _ratings.isNotEmpty && _ratings.length * 2 > tracks.length && (isArtist || tracks.length >= minTracksForAverage);
 }
 
 String albumKey(Track t) => '${t.browseArtist}\u0000${t.browseAlbum}';
@@ -100,7 +108,9 @@ List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending, {Gri
   }
 
   int cmp(Album a, Album b) {
-    if (sort.isRating && (a.ratedCount == 0) != (b.ratedCount == 0)) return a.ratedCount == 0 ? 1 : -1;
+    // Nothing to rank by (no ratings, or for averages too few): last either way.
+    bool ranked(Album x) => sort == AlbumSort.averageRating ? x.hasAverage : x.ratedCount > 0;
+    if (sort.isRating && ranked(a) != ranked(b)) return ranked(a) ? -1 : 1;
     var c = switch (sort) {
       AlbumSort.artist => _cmpStr(a.artist, b.artist),
       AlbumSort.title => _cmpStr(a.title, b.title),
@@ -150,6 +160,9 @@ String _num(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStr
 /// The line under a tile's name when sorting by rating, e.g. "Total 98" or "Avg 8.4".
 String ratingSummary(Album a, AlbumSort sort) {
   if (a.ratedCount == 0) return 'Not rated';
+  if (sort == AlbumSort.averageRating && !a.hasAverage) {
+    return !a.isArtist && a.tracks.length < Album.minTracksForAverage ? 'Single' : 'Too few rated';
+  }
   return sort == AlbumSort.totalRating ? 'Total ${_num(a.totalRating)}' : 'Avg ${a.averageRating.toStringAsFixed(1)}';
 }
 
