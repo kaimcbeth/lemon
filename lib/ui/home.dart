@@ -542,6 +542,42 @@ class _HomeScreenState extends State<HomeScreen> {
     return KeyEventResult.ignored;
   }
 
+  /// Shows a song in the library: switches to Music, clears anything that
+  /// would hide it, selects it and scrolls it into the middle of the list.
+  Future<void> _revealInLibrary(String path) async {
+    final t = lib.tracks.where((t) => t.path == path).firstOrNull;
+    if (t == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text("That song isn't in your library yet. Give it a moment and try again."),
+        duration: Duration(seconds: 2),
+      ));
+      return;
+    }
+    setState(() {
+      _section = Section.music;
+      _playlistId = null;
+      _query = '';
+      _search.clear();
+      _genre = _artist = _album = null;
+      if (_albumView) _gridAlbum = _gridGroup == GridGroup.artists ? artistKey(t) : albumKey(t);
+      _selected
+        ..clear()
+        ..add(t.id);
+    });
+    // Let the list rebuild with the song in it before scrolling to it.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    final i = _view.indexWhere((v) => v.id == t.id);
+    if (i < 0) return;
+    _anchor = i;
+    if (_scroll.hasClients) {
+      final pos = _scroll.position;
+      final top = i * kRowHeight - (pos.viewportDimension - kRowHeight) / 2;
+      _scroll.jumpTo(top.clamp(0.0, pos.maxScrollExtent).toDouble());
+    }
+    _focus.requestFocus();
+  }
+
   // ------------------------------------------------------------ album view
 
   /// Remembers the album view's settings (batched, so dragging a slider doesn't write every frame).
@@ -868,7 +904,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: _section == Section.soulseek
                         ? SoulseekView(client: widget.client, library: widget.library, downloads: widget.downloads, onOpenSettings: _openSettings)
                         : _section == Section.downloads
-                        ? DownloadsView(downloads: widget.downloads, client: widget.client)
+                        ? DownloadsView(downloads: widget.downloads, client: widget.client, onReveal: _revealInLibrary)
                         : _section == Section.duplicates
                         ? DuplicatesView(library: lib, onTrash: _trash)
                         : _section == Section.playlist && _playlist != null && all.isEmpty && _query.isEmpty
