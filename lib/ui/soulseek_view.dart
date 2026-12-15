@@ -57,6 +57,31 @@ class AlbumResult {
     return lo == hi ? '$ext $lo' : '$ext $lo–$hi';
   }
 
+  /// The format to filter by: FLAC, WAV…, "MP3 320", "MP3" (under 320),
+  /// another file type, or "Mixed" when a folder has several.
+  String get format {
+    final exts = files.map((f) => f.extension).toSet();
+    if (exts.length != 1) return 'Mixed';
+    final ext = exts.first;
+    if (ext == 'mp3') {
+      final rates = files.map((f) => f.bitrate).whereType<int>().toList();
+      return rates.isNotEmpty && rates.every((r) => r >= 320) ? 'MP3 320' : 'MP3';
+    }
+    return ext.toUpperCase();
+  }
+
+  /// For sorting by quality: lossless first (higher bit depth and sample rate
+  /// ahead), then by the lowest bitrate in the folder.
+  int get qualityRank {
+    if (files.isEmpty) return 0;
+    if (files.every((f) => _lossless.contains(f.extension))) {
+      final depth = files.map((f) => f.bitDepth ?? 16).reduce(math.min);
+      final rate = files.map((f) => f.sampleRate ?? 44100).reduce(math.min);
+      return 1000000 + depth * 1000 + rate ~/ 1000;
+    }
+    return files.map((f) => f.bitrate ?? 0).reduce(math.min);
+  }
+
   /// Higher is better: free slot, fast, lots of tracks, decent quality.
   double get score {
     var s = 0.0;
@@ -87,6 +112,50 @@ List<AlbumResult> groupResults(SearchSession s) {
   return out;
 }
 
+enum ResultSort {
+  best('Best match'),
+  quality('Best quality'),
+  speed('Fastest'),
+  smallest('Smallest'),
+  mostFiles('Most files');
+
+  const ResultSort(this.label);
+  final String label;
+
+  static ResultSort parse(String? name) => values.where((v) => v.name == name).firstOrNull ?? best;
+}
+
+/// Formats in [results], most common first: the choices for the format filter.
+List<String> resultFormats(List<AlbumResult> results) {
+  final counts = <String, int>{};
+  for (final r in results) {
+    counts[r.format] = (counts[r.format] ?? 0) + 1;
+  }
+  return counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+}
+
+/// Keeps only [formats] (all when empty) and orders by [sort]. Ties keep the
+/// best-match order, so free slots and fast people still come first.
+List<AlbumResult> arrangeResults(List<AlbumResult> results, Set<String> formats, ResultSort sort) {
+  final out = formats.isEmpty ? List.of(results) : results.where((r) => formats.contains(r.format)).toList();
+  final best = {for (var i = 0; i < results.length; i++) results[i]: i};
+  int tie(AlbumResult a, AlbumResult b) => best[a]!.compareTo(best[b]!);
+  int by(int c, AlbumResult a, AlbumResult b) => c != 0 ? c : tie(a, b);
+  switch (sort) {
+    case ResultSort.best:
+      break;
+    case ResultSort.quality:
+      out.sort((a, b) => by(b.qualityRank.compareTo(a.qualityRank), a, b));
+    case ResultSort.speed:
+      out.sort((a, b) => by(b.speed.compareTo(a.speed), a, b));
+    case ResultSort.smallest:
+      out.sort((a, b) => by(a.totalSize.compareTo(b.totalSize), a, b));
+    case ResultSort.mostFiles:
+      out.sort((a, b) => by(b.files.length.compareTo(a.files.length), a, b));
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ search screen
 
 class SoulseekView extends StatefulWidget {
@@ -105,6 +174,25 @@ class _SoulseekViewState extends State<SoulseekView> {
   final _query = TextEditingController();
   SearchSession? _session;
   final Set<String> _expanded = {};
+  late ResultSort _sort = ResultSort.parse(widget.library.getSetting('slsk_sort'));
+  late final Set<String> _formats =
+      (widget.library.getSetting('slsk_formats') ?? '').split(',').where((f) => f.isNotEmpty).toSet();
+
+  void _setSort(ResultSort s) {
+    setState(() => _sort = s);
+    widget.library.setSetting('slsk_sort', s.name);
+  }
+
+  void _toggleFormat(String? f) {
+    setState(() {
+      if (f == null) {
+        _formats.clear();
+      } else if (!_formats.remove(f)) {
+        _formats.add(f);
+      }
+    });
+    widget.library.setSetting('slsk_formats', _formats.join(','));
+  }
 
   @override
   void initState() {
@@ -149,7 +237,9 @@ class _SoulseekViewState extends State<SoulseekView> {
     return ListenableBuilder(
       listenable: Listenable.merge([client, if (_session != null) _session!]),
       builder: (context, _) {
-        final results = _session == null ? const <AlbumResult>[] : groupResults(_session!);
+        final all = _session == null ? const <AlbumResult>[] : groupResults(_session!);
+        final results = arrangeResults(all, _formats, _sort);
+        final hidden = all.length - results.length;
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
@@ -171,7 +261,16 @@ class _SoulseekViewState extends State<SoulseekView> {
               FilledButton(onPressed: client.isConnected ? _search : null, child: const Text('Search')),
             ]),
           ),
-          _StatusLine(client: client, onOpenSettings: widget.onOpenSettings, session: _session, albums: results.length),
+          _StatusLine(client: client, onOpenSettings: widget.onOpenSettings, session: _session, albums: all.length),
+          if (all.isNotEmpty || _formats.isNotEmpty)
+            _ResultControls(
+              formats: {...resultFormats(all), ..._formats}.toList(),
+              all: all,
+              selected: _formats,
+              onToggle: _toggleFormat,
+              sort: _sort,
+              onSort: _setSort,
+            ),
           const Divider(height: 1),
           Expanded(
             child: !client.isConnected && _session == null
@@ -179,7 +278,12 @@ class _SoulseekViewState extends State<SoulseekView> {
                 : results.isEmpty
                     ? Center(
                         child: Text(
-                            _session == null ? 'Search for an artist or album.' : 'Waiting for results…',
+                            _session == null
+                                ? 'Search for an artist or album.'
+                                : hidden > 0
+                                    ? 'Nothing in ${_formats.join(' or ')} yet. $hidden ${hidden == 1 ? 'folder is' : 'folders are'} in other formats.'
+                                    : 'Waiting for results…',
+                            textAlign: TextAlign.center,
                             style: const TextStyle(color: Colors.white38)))
                     : ListView.builder(
                         itemCount: results.length,
@@ -196,6 +300,69 @@ class _SoulseekViewState extends State<SoulseekView> {
           ),
         ]);
       },
+    );
+  }
+}
+
+/// Format filter chips and the sort menu above the search results.
+class _ResultControls extends StatelessWidget {
+  const _ResultControls({
+    required this.formats,
+    required this.all,
+    required this.selected,
+    required this.onToggle,
+    required this.sort,
+    required this.onSort,
+  });
+  final List<String> formats;
+  final List<AlbumResult> all;
+  final Set<String> selected;
+  final void Function(String? format) onToggle;
+  final ResultSort sort;
+  final void Function(ResultSort) onSort;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(String label, bool on, VoidCallback tap) => Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: FilterChip(
+            label: Text(label, style: const TextStyle(fontSize: 12)),
+            selected: on,
+            showCheckmark: false,
+            visualDensity: VisualDensity.compact,
+            selectedColor: kLemonColor.withValues(alpha: 0.25),
+            onSelected: (_) => tap(),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+      child: Row(children: [
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              chip('All formats', selected.isEmpty, () => onToggle(null)),
+              for (final f in formats)
+                chip('$f  ${all.where((a) => a.format == f).length}', selected.contains(f), () => onToggle(f)),
+            ]),
+          ),
+        ),
+        const SizedBox(width: 8),
+        PopupMenuButton<ResultSort>(
+          tooltip: 'Sort results',
+          initialValue: sort,
+          onSelected: onSort,
+          itemBuilder: (_) => [for (final s in ResultSort.values) PopupMenuItem(value: s, child: Text(s.label))],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.sort, size: 16, color: Colors.white60),
+              const SizedBox(width: 4),
+              Text(sort.label, style: const TextStyle(fontSize: 12, color: Colors.white70)),
+            ]),
+          ),
+        ),
+      ]),
     );
   }
 }

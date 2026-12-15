@@ -8,6 +8,7 @@ import 'package:lemon/soulseek/shares.dart';
 import 'package:lemon/ui/soulseek_view.dart';
 
 void main() {
+  group('format filter and sort', formatTests);
   test('login message matches the protocol documentation example', () {
     // From the Nicotine+ protocol docs: username/password, version 177/1.
     final m = (Msg()
@@ -69,12 +70,17 @@ void main() {
 
   test('results are grouped into albums, best source first', () {
     final s = SearchSession('q', 1);
-    s.add(SearchResponse('slow', [
-      for (var i = 0; i < 10; i++) SlskFile('a\\Album\\$i.mp3', 100, bitrate: 320),
-      SlskFile('a\\Album\\cover.jpg', 10),
-    ], false, 1000, 20));
-    s.add(SearchResponse('fast', [for (var i = 0; i < 10; i++) SlskFile('b\\Album\\$i.mp3', 100, bitrate: 320)], true,
-        3000000, 0));
+    s.add(SearchResponse(
+        'slow',
+        [
+          for (var i = 0; i < 10; i++) SlskFile('a\\Album\\$i.mp3', 100, bitrate: 320),
+          SlskFile('a\\Album\\cover.jpg', 10),
+        ],
+        false,
+        1000,
+        20));
+    s.add(SearchResponse(
+        'fast', [for (var i = 0; i < 10; i++) SlskFile('b\\Album\\$i.mp3', 100, bitrate: 320)], true, 3000000, 0));
     final g = groupResults(s);
     expect(g.length, 2);
     expect(g.first.user, 'fast');
@@ -91,5 +97,36 @@ void main() {
     expect(idx.search('velvet ocean').length, 2);
     expect(idx.search('velvet ocean -live').length, 1);
     expect(idx.search('nothing here'), isEmpty);
+  });
+}
+
+AlbumResult _album(String user, List<SlskFile> files, {int speed = 1000000, bool free = true}) =>
+    AlbumResult(user, files.first.folder, files, free, speed, 0);
+
+void formatTests() {
+  final flac = _album('a', [SlskFile('m\\A\\1.flac', 30 << 20, bitDepth: 24, sampleRate: 96000)], speed: 1000);
+  final flac16 = _album('b', [SlskFile('m\\B\\1.flac', 27 << 20)], speed: 5000000);
+  final mp3320 = _album('c', [SlskFile('m\\C\\1.mp3', 8 << 20, bitrate: 320)], speed: 3000000);
+  final mp3v0 = _album('d', [SlskFile('m\\D\\1.mp3', 6 << 20, bitrate: 245)], speed: 4000000);
+  final m4a = _album('e', [SlskFile('m\\E\\1.m4a', 7 << 20, bitrate: 256)], speed: 2000000);
+  final mixed = _album('f', [SlskFile('m\\F\\1.mp3', 1 << 20, bitrate: 320), SlskFile('m\\F\\2.flac', 1 << 20)]);
+  final all = [flac16, mp3320, mp3v0, flac, m4a, mixed];
+
+  test('each folder gets a format to filter by', () {
+    expect([for (final a in all) a.format], ['FLAC', 'MP3 320', 'MP3', 'FLAC', 'M4A', 'Mixed']);
+    expect(resultFormats(all).first, 'FLAC');
+  });
+
+  test('filtering keeps only the chosen formats, in best-match order', () {
+    expect(arrangeResults(all, {}, ResultSort.best), all);
+    expect(arrangeResults(all, {'FLAC'}, ResultSort.best), [flac16, flac]);
+    expect(arrangeResults(all, {'FLAC', 'MP3 320'}, ResultSort.best), [flac16, mp3320, flac]);
+  });
+
+  test('sorting by quality, speed and size', () {
+    expect(
+        arrangeResults(all, {'FLAC', 'MP3 320', 'MP3', 'M4A'}, ResultSort.quality), [flac, flac16, mp3320, m4a, mp3v0]);
+    expect(arrangeResults(all, {'FLAC', 'MP3'}, ResultSort.speed), [flac16, mp3v0, flac]);
+    expect(arrangeResults(all, {'FLAC', 'MP3 320'}, ResultSort.smallest), [mp3320, flac16, flac]);
   });
 }
