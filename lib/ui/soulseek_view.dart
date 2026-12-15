@@ -8,6 +8,7 @@ import '../downloads.dart';
 import '../library.dart';
 import '../soulseek/client.dart';
 import '../soulseek/protocol.dart';
+import '../soulseek/search_covers.dart';
 import '../tags.dart';
 import '../updater.dart';
 import 'soulseek_sign_in.dart';
@@ -215,6 +216,7 @@ class _SoulseekViewState extends State<SoulseekView> {
     final q = _query.text.trim();
     if (q.isEmpty || !widget.client.isConnected) return;
     if (_session != null) widget.client.forgetSearch(_session!);
+    SearchCovers.instance.clearQueue();
     setState(() {
       _session = widget.client.search(q);
       _expanded.clear();
@@ -288,6 +290,7 @@ class _SoulseekViewState extends State<SoulseekView> {
                     : ListView.builder(
                         itemCount: results.length,
                         itemBuilder: (context, i) => _AlbumTile(
+                          query: _session?.query ?? '',
                           album: results[i],
                           expanded: _expanded.contains('${results[i].user}|${results[i].folder}'),
                           onToggle: () => setState(() {
@@ -429,9 +432,51 @@ class _NotConnected extends StatelessWidget {
   }
 }
 
+/// The album cover for a search result, found online from the folder name,
+/// or a plain disc until (or unless) one turns up.
+class _ResultCover extends StatelessWidget {
+  const _ResultCover({required this.folder, required this.query});
+  final String folder, query;
+
+  @override
+  Widget build(BuildContext context) {
+    const placeholder = Icon(Icons.album, color: Colors.white30);
+    return ListenableBuilder(
+      listenable: SearchCovers.instance,
+      builder: (context, _) {
+        final url = SearchCovers.instance.coverFor(folder, query);
+        return Container(
+          width: 40,
+          height: 40,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(4)),
+          child: url == null
+              ? placeholder
+              : Image.network(
+                  url,
+                  fit: BoxFit.cover,
+                  cacheWidth: 120,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, __, ___) => placeholder,
+                  frameBuilder: (_, child, frame, sync) => sync || frame != null
+                      ? child
+                      : placeholder,
+                ),
+        );
+      },
+    );
+  }
+}
+
 class _AlbumTile extends StatelessWidget {
-  const _AlbumTile({required this.album, required this.expanded, required this.onToggle, required this.onDownload});
+  const _AlbumTile(
+      {required this.album,
+      required this.query,
+      required this.expanded,
+      required this.onToggle,
+      required this.onDownload});
   final AlbumResult album;
+  final String query;
   final bool expanded;
   final VoidCallback onToggle;
   final void Function(AlbumResult, [List<SlskFile>?]) onDownload;
@@ -449,12 +494,7 @@ class _AlbumTile extends StatelessWidget {
           child: Row(children: [
             Icon(expanded ? Icons.expand_more : Icons.chevron_right, size: 18, color: Colors.white38),
             const SizedBox(width: 6),
-            if (!compact) Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(4)),
-              child: const Icon(Icons.album, color: Colors.white30),
-            ),
+            if (!compact) _ResultCover(folder: a.folder, query: query),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -776,14 +816,14 @@ class _SettingsDialogState extends State<_SettingsDialog> {
               ),
               Text('${widget.client.shares.fileCount} files shared', style: note),
               const SizedBox(height: 20),
-              const Text('ARTIST PHOTOS', style: h),
+              const Text('PICTURES', style: h),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 value: ArtistPhotos.instance.enabled,
-                title: const Text('Find artist photos online'),
+                title: const Text('Find artist photos and album covers online'),
                 subtitle: const Text(
-                    'Looks up each artist on Deezer and saves the photo on this device. Only artist names are sent. '
+                    'Looks up artist photos, and covers for Soulseek search results, on Deezer. Only artist and album names are sent. '
                     'Right-click an artist to choose your own photo.',
                     style: note),
                 onChanged: (on) => setState(() {
