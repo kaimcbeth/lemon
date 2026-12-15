@@ -24,6 +24,9 @@ class Album {
   int get plays => tracks.fold(0, (a, t) => a + t.playCount);
   int get albumCount => tracks.map((t) => t.browseAlbum).toSet().length;
 
+  /// Added to the library after [since] (milliseconds) and not played yet.
+  bool isNewSince(int since) => dateAdded > since && tracks.every((t) => t.playCount == 0);
+
   late final List<double> _ratings = [
     for (final t in tracks)
       if (t.rating != null) t.rating!
@@ -186,6 +189,7 @@ class AlbumGrid extends StatefulWidget {
     this.leading,
     required this.coverSize,
     required this.onCoverSize,
+    this.newSince,
   });
 
   final List<Album> albums;
@@ -202,6 +206,9 @@ class AlbumGrid extends StatefulWidget {
   final Widget Function(bool roomy)? leading;
   final double coverSize;
   final ValueChanged<double> onCoverSize;
+
+  /// Albums added after this (milliseconds) that nobody has played yet get a small "new" dot. Null: no dots.
+  final int? newSince;
 
   @override
   State<AlbumGrid> createState() => _AlbumGridState();
@@ -317,6 +324,7 @@ class _AlbumGridState extends State<AlbumGrid> {
                           album: a,
                           size: widget.coverSize,
                           selected: a.key == widget.selected,
+                          isNew: !a.isArtist && widget.newSince != null && a.isNewSince(widget.newSince!),
                           detail: widget.sort.isRating
                               ? ratingSummary(a, widget.sort)
                               : a.isArtist
@@ -474,10 +482,14 @@ class AlbumTile extends StatefulWidget {
       required this.size,
       required this.selected,
       this.detail,
-      this.detailMuted = false});
+      this.detailMuted = false,
+      this.isNew = false});
   final Album album;
   final double size;
   final bool selected;
+
+  /// New to the library and not played yet: a small lemon dot in the cover's corner.
+  final bool isNew;
 
   /// An extra line under the name (the rating when sorting by rating).
   final String? detail;
@@ -529,6 +541,24 @@ class _AlbumTileState extends State<AlbumTile> {
               ]),
               child: Stack(children: [
                 ArtworkThumb(path: a.coverPath, size: s, radius: 3, placeholder: _Placeholder(album: a, size: s)),
+                if (widget.isNew)
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: Tooltip(
+                      message: 'New, not played yet',
+                      child: Container(
+                        key: const ValueKey('new-dot'),
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: kLemonColor,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.black54, width: 1.5),
+                        ),
+                      ),
+                    ),
+                  ),
                 if (_hover)
                   Positioned(
                     left: 0,

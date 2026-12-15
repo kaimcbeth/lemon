@@ -39,7 +39,7 @@ List<Track> demoTracks() {
         durationMs: 150000 + ((id * 37) % 140) * 1000,
         bitrate: 128,
         rating: ratings[(id * 3) % ratings.length],
-        playCount: (id * 7) % 23,
+        playCount: a == albums.length - 1 ? 0 : (id * 7) % 23, // the newest album hasn't been played yet
         dateAdded: DateTime(2026, 11, 2, 9, 15).add(Duration(days: a * 4, minutes: n * 5)).millisecondsSinceEpoch,
       ));
       id++;
