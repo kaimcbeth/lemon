@@ -70,7 +70,7 @@ class Track {
   late final String searchText = '$title $artist $album $albumArtist $genre'.toLowerCase();
 }
 
-enum SortKey { track, title, artist, album, genre, time, rating, plays, added }
+enum SortKey { track, title, artist, album, genre, time, rating, plays, added, path }
 
 int _cmpStr(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
 
@@ -102,6 +102,7 @@ List<Track> sortTracks(List<Track> list, SortKey? key, bool ascending) {
       SortKey.rating => (a.rating ?? -1).compareTo(b.rating ?? -1),
       SortKey.plays => a.playCount.compareTo(b.playCount),
       SortKey.added => a.dateAdded.compareTo(b.dateAdded),
+      SortKey.path => _cmpStr(a.path, b.path),
     };
     if (!ascending) c = -c;
     return c != 0 ? c : _baseOrder(a, b);

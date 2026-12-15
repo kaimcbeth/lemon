@@ -341,10 +341,10 @@ class _Col {
 
 /// Which columns a [TrackTable] shows.
 enum TrackColumns {
-  /// The song list: #, Title, Artist, Album, Genre, Time, Rating, Plays.
+  /// The song list: #, Title, Artist, Album, Genre, Time, Rating, Plays, File Path.
   standard,
 
-  /// Under the album grid: #, Title, Artist, Album, Time, Plays, Rating, Date Added.
+  /// Under the album grid: #, Title, Artist, Album, Genre, Time, Plays, Rating, Date Added, File Path.
   albums,
 }
 
@@ -357,6 +357,7 @@ const _standardCols = [
   _Col(SortKey.time, 'Time', width: 52, right: true),
   _Col(SortKey.rating, 'Rating', width: 56, right: true),
   _Col(SortKey.plays, 'Plays', width: 48, right: true),
+  _Col(SortKey.path, 'File Path', flex: 4),
 ];
 
 const _albumCols = [
@@ -364,10 +365,12 @@ const _albumCols = [
   _Col(SortKey.title, 'Title', flex: 4),
   _Col(SortKey.artist, 'Artist', flex: 3),
   _Col(SortKey.album, 'Album', flex: 3),
+  _Col(SortKey.genre, 'Genre', flex: 2),
   _Col(SortKey.time, 'Time', width: 52, right: true),
   _Col(SortKey.plays, 'Plays', width: 48, right: true),
   _Col(SortKey.rating, 'Rating', width: 56, right: true),
   _Col(SortKey.added, 'Date Added', width: 130),
+  _Col(SortKey.path, 'File Path', flex: 4),
 ];
 
 /// "7/5/2026, 5:43 pm".
@@ -384,37 +387,68 @@ const _defaultOrder = {
   TrackColumns.albums: _albumCols,
 };
 
-/// The settings key that remembers a table's column order.
+/// The settings key that remembers a table's columns.
 String columnOrderSettingKey(TrackColumns c) => 'column_order_${c.name}';
 
-/// The default column order of a table, as a comma-separated string.
-String defaultColumnOrder(TrackColumns c) => _defaultOrder[c]!.map((col) => col.key.name).join(',');
+/// The columns a table shows, in order, and which ones are hidden.
+class ColumnLayout {
+  const ColumnLayout(this.order, [this.hidden = const {}]);
 
-/// Reads a saved column order ("title,artist,#...") back into a full order for [c].
-/// Unknown names are dropped and any column missing from the saved list is added
-/// at the end, so a column added in a later version still shows up.
-List<SortKey> parseColumnOrder(TrackColumns c, String? saved) {
-  final defaults = [for (final col in _defaultOrder[c]!) col.key];
-  final out = <SortKey>[];
-  for (final name in (saved ?? '').split(',')) {
-    final k = SortKey.values.where((k) => k.name == name.trim()).firstOrNull;
-    if (k != null && defaults.contains(k) && !out.contains(k)) out.add(k);
-  }
-  for (final k in defaults) {
-    if (!out.contains(k)) out.add(k);
-  }
-  return out;
-}
+  /// Every column of the table, shown or not, left to right.
+  final List<SortKey> order;
+  final Set<SortKey> hidden;
 
-/// [order] with [moved] put where [target] is. Dragging right lands it after
-/// the target, dragging left lands it before.
-List<SortKey> moveColumn(List<SortKey> order, SortKey moved, SortKey target) {
-  final from = order.indexOf(moved);
-  final to = order.indexOf(target);
-  if (from < 0 || to < 0 || from == to) return order;
-  return [...order]
-    ..removeAt(from)
-    ..insert(to, moved);
+  List<SortKey> get visible => [for (final k in order) if (!hidden.contains(k)) k];
+
+  /// The default layout of a table: every column shown.
+  factory ColumnLayout.standard(TrackColumns c) => ColumnLayout([for (final col in _defaultOrder[c]!) col.key]);
+
+  /// Reads a saved layout ("title,-genre,artist,...", where - marks a hidden
+  /// column) back for [c]. Unknown names are dropped and any column missing
+  /// from the saved list is added, shown, at the end, so a column added in a
+  /// later version still appears.
+  factory ColumnLayout.parse(TrackColumns c, String? saved) {
+    final defaults = ColumnLayout.standard(c).order;
+    final order = <SortKey>[];
+    final hidden = <SortKey>{};
+    for (var name in (saved ?? '').split(',')) {
+      name = name.trim();
+      final off = name.startsWith('-');
+      if (off) name = name.substring(1);
+      final k = SortKey.values.where((k) => k.name == name).firstOrNull;
+      if (k == null || !defaults.contains(k) || order.contains(k)) continue;
+      order.add(k);
+      if (off) hidden.add(k);
+    }
+    for (final k in defaults) {
+      if (!order.contains(k)) order.add(k);
+    }
+    // Always keep at least one column showing.
+    if (hidden.length == order.length) hidden.remove(order.first);
+    return ColumnLayout(order, hidden);
+  }
+
+  String serialize() => order.map((k) => hidden.contains(k) ? '-${k.name}' : k.name).join(',');
+
+  /// [moved] put where [target] is. Dragging right lands it after the
+  /// target, dragging left lands it before.
+  ColumnLayout move(SortKey moved, SortKey target) {
+    final from = order.indexOf(moved);
+    final to = order.indexOf(target);
+    if (from < 0 || to < 0 || from == to) return this;
+    return ColumnLayout(
+        [...order]
+          ..removeAt(from)
+          ..insert(to, moved),
+        hidden);
+  }
+
+  /// Shows or hides [k]. The last visible column can't be hidden.
+  ColumnLayout toggle(SortKey k) {
+    if (hidden.contains(k)) return ColumnLayout(order, {...hidden}..remove(k));
+    if (visible.length <= 1) return this;
+    return ColumnLayout(order, {...hidden, k});
+  }
 }
 
 String _cell(Track t, SortKey k) => switch (k) {
@@ -427,6 +461,7 @@ String _cell(Track t, SortKey k) => switch (k) {
       SortKey.rating => formatRating(t.rating),
       SortKey.plays => t.playCount > 0 ? '${t.playCount}' : '',
       SortKey.added => formatDateAdded(t.dateAdded),
+      SortKey.path => t.path,
     };
 
 class TrackTable extends StatelessWidget {
@@ -443,23 +478,25 @@ class TrackTable extends StatelessWidget {
     required this.scroll,
     required this.onRate,
     this.columns = TrackColumns.standard,
-    this.order,
-    this.onReorder,
+    this.layout,
+    this.onLayout,
   });
 
   final void Function(Track track, double? rating) onRate;
   final TrackColumns columns;
 
-  /// Column order to show; null shows the default order.
-  final List<SortKey>? order;
+  /// Which columns to show, in what order; null shows the default.
+  final ColumnLayout? layout;
 
-  /// Called with the new order when a header is dragged onto another, or with
-  /// null when the person picks Reset Column Order.
-  final ValueChanged<List<SortKey>?>? onReorder;
+  /// Called with the new layout when a header is dragged onto another, a
+  /// column is shown or hidden, or the columns are reset.
+  final ValueChanged<ColumnLayout>? onLayout;
+
+  ColumnLayout get _layout => layout ?? ColumnLayout.standard(columns);
 
   List<_Col> get _cols {
     final all = _defaultOrder[columns]!;
-    final keys = order ?? [for (final c in all) c.key];
+    final keys = _layout.visible;
     return [
       for (final k in keys)
         for (final c in all)
@@ -502,7 +539,7 @@ class TrackTable extends StatelessWidget {
           final active = c.key == sortKey;
           final label = InkWell(
             onTap: () => onSort(c.key),
-            onSecondaryTapUp: onReorder == null ? null : (d) => _headerMenu(context, d.globalPosition),
+            onSecondaryTapUp: onLayout == null ? null : (d) => _headerMenu(context, d.globalPosition),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Row(
@@ -521,11 +558,11 @@ class TrackTable extends StatelessWidget {
               ),
             ),
           );
-          if (onReorder == null) return label;
+          if (onLayout == null) return label;
           return _ReorderableHeader(
             col: c,
             keys: _keys,
-            onMove: (moved) => onReorder!(moveColumn(_keys, moved, c.key)),
+            onMove: (moved) => onLayout!(_layout.move(moved, c.key)),
             child: label,
           );
         }),
@@ -574,14 +611,30 @@ class TrackTable extends StatelessWidget {
 }
 
 extension on TrackTable {
+  /// Right-click on a header: tick columns to show or hide them, or reset.
   Future<void> _headerMenu(BuildContext context, Offset at) async {
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final pick = await showMenu<String>(
+    final layout = _layout;
+    final pick = await showMenu<Object>(
       context: context,
       position: RelativeRect.fromRect(at & const Size(1, 1), Offset.zero & overlay.size),
-      items: const [PopupMenuItem(value: 'reset', child: Text('Reset Column Order'))],
+      items: [
+        for (final c in _defaultOrder[columns]!)
+          CheckedPopupMenuItem<Object>(
+            value: c.key,
+            checked: !layout.hidden.contains(c.key),
+            height: 32,
+            child: Text(c.key == SortKey.track ? 'Track Number' : c.label),
+          ),
+        const PopupMenuDivider(),
+        const PopupMenuItem<Object>(value: 'reset', height: 32, child: Text('Reset Columns')),
+      ],
     );
-    if (pick == 'reset') onReorder?.call(null);
+    if (pick == 'reset') {
+      onLayout?.call(ColumnLayout.standard(columns));
+    } else if (pick is SortKey) {
+      onLayout?.call(layout.toggle(pick));
+    }
   }
 }
 
