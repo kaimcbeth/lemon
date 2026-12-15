@@ -1,5 +1,7 @@
 // One place to read and write tags for every format Lemon keeps (MP3, FLAC).
 
+import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'flac.dart';
@@ -15,11 +17,15 @@ Map<String, Object?>? readTrackInfo(String path) => isFlac(path) ? readFlacFile(
 
 Uint8List? readArtwork(String path) => isFlac(path) ? readFlacPicture(path) : readPicture(path);
 
+// Never write to a file that isn't there: the MP3 writer opens files in a mode
+// that would otherwise create an empty one holding only a tag.
 bool writeRatingAny(String path, double? rating) =>
-    isFlac(path) ? FlacFile.writeRating(path, rating) : (isMp3(path) && Id3Tag.writeRating(path, rating));
+    File(path).existsSync() &&
+    (isFlac(path) ? FlacFile.writeRating(path, rating) : (isMp3(path) && Id3Tag.writeRating(path, rating)));
 
 bool writeFieldsAny(String path, Map<String, String> fields,
     {Uint8List? picture, String pictureMime = 'image/jpeg', bool removePicture = false}) {
+  if (!File(path).existsSync()) return false;
   if (isFlac(path)) {
     return FlacFile.writeFields(path, fields, picture: picture, pictureMime: pictureMime, removePicture: removePicture);
   }
@@ -28,6 +34,36 @@ bool writeFieldsAny(String path, Map<String, String> fields,
   }
   return false;
 }
+
+// Background helpers. Isolate.run copies everything its closure can reach.
+// A closure written inside a widget's or service's method can reach `this`
+// (the whole dialog, its network client and the widget tree), which can't be
+// copied, so the work fails before it starts. These live at the top level so
+// their closures only reach their own arguments. Call these from classes
+// instead of writing Isolate.run(() { ... }) inline.
+
+/// Writes [jobs] (path, fields) off the main thread. Returns how many files
+/// could not be written; one bad file doesn't stop the rest.
+Future<int> writeFieldsInBackground(List<(String, Map<String, String>)> jobs,
+    {Uint8List? picture, String pictureMime = 'image/jpeg', bool removePicture = false}) {
+  return Isolate.run(() {
+    var failed = 0;
+    for (final (path, fields) in jobs) {
+      try {
+        if (!writeFieldsAny(path, fields, picture: picture, pictureMime: pictureMime, removePicture: removePicture)) {
+          failed++;
+        }
+      } catch (_) {
+        failed++;
+      }
+    }
+    return failed;
+  });
+}
+
+Future<bool> hasRatingInBackground(String path) => Isolate.run(() => readTrackInfo(path)?['rating'] != null);
+
+Future<bool> clearRatingInBackground(String path) => Isolate.run(() => writeRatingAny(path, null));
 
 /// What "Add to Library" does with downloads.
 enum Quality {

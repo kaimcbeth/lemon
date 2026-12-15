@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -111,15 +110,8 @@ class _TagEditorState extends State<_TagEditor> {
     setState(() => _saving = true);
     final paths = tracks.map((t) => t.path).toList();
     final art = _newArt, mime = _newArtMime, remove = _removeArt;
-    final failed = await Isolate.run(() {
-      var n = 0;
-      for (final p in paths) {
-        if (!writeFieldsAny(p, changes, picture: art, pictureMime: mime, removePicture: remove)) {
-          n++;
-        }
-      }
-      return n;
-    });
+    final failed = await writeFieldsInBackground([for (final p in paths) (p, changes)],
+        picture: art, pictureMime: mime, removePicture: remove);
     await widget.library.addFiles(paths);
     if (!mounted) return;
     if (failed > 0) {
