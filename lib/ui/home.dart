@@ -956,18 +956,21 @@ class _HomeScreenState extends State<HomeScreen> {
     return Container(
       height: 22,
       color: const Color(0xFF232325),
-      child: Stack(alignment: Alignment.center, children: [
-        Text('${_view.length} songs, $time', style: const TextStyle(fontSize: 11, color: Colors.white54)),
-        Positioned(
-          left: 6,
-          top: 0,
-          bottom: 0,
-          child: Row(children: [
-            _viewButton(Icons.view_list, 'Song list', !_albumView, () => _setAlbumView(false)),
-            const SizedBox(width: 2),
-            _viewButton(Icons.grid_view, 'Album grid', _albumView, () => _setAlbumView(true)),
-          ]),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      // View buttons on the left; the count centred in the space that's left, with
+      // a matching gap on the right so it sits in the middle and never runs under them.
+      child: Row(children: [
+        _viewButton(Icons.view_list, 'Song list', !_albumView, () => _setAlbumView(false)),
+        const SizedBox(width: 2),
+        _viewButton(Icons.grid_view, 'Album grid', _albumView, () => _setAlbumView(true)),
+        Expanded(
+          child: Text('${_view.length} songs, $time',
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11, color: Colors.white54)),
         ),
+        const SizedBox(width: 54),
       ]),
     );
   }
