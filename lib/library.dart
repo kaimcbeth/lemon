@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
@@ -604,12 +605,18 @@ function run(argv) {
 
   set sharedFolders(List<String> folders) => setSetting('shared_folders', folders.join('\n'));
 
+  final _perfectTens = StreamController<int>.broadcast();
+
+  /// Fires (with how many songs) whenever songs that weren't 10 are rated 10.
+  Stream<int> get perfectTens => _perfectTens.stream;
+
   /// Writes the rating into each file, then updates the index.
   /// Returns how many files could not be written.
   Future<int> setRating(List<Track> list, double? rating) async {
     final value = rating == null ? null : normalizeRating(rating);
-    var failed = 0;
+    var failed = 0, newTens = 0;
     for (final t in list) {
+      final wasTen = t.rating == 10;
       final ok = await _writeRatingInBackground(t.path, value);
       if (!ok) {
         failed++;
@@ -622,8 +629,10 @@ function run(argv) {
       for (final same in tracks) {
         if (same.id == t.id && !identical(same, t)) same.rating = value;
       }
+      if (value == 10 && !wasTen) newTens++;
     }
     notifyListeners();
+    if (newTens > 0) _perfectTens.add(newTens);
     return failed;
   }
 
