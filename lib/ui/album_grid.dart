@@ -275,7 +275,7 @@ class _AlbumGridState extends State<AlbumGrid> {
                 child: Text(_find.text.isEmpty ? 'No $noun' : 'No $noun match “${_find.text.trim()}”',
                     style: const TextStyle(color: Colors.white38)))
             : LayoutBuilder(builder: (context, box) {
-                final tile = widget.coverSize + 28;
+                final tile = widget.coverSize + 12; // the cover, its selection ring and a small gap
                 final columns = ((box.maxWidth - 16) / tile).floor().clamp(1, 1000);
                 return Listener(
                   // A click on the empty space between covers clears the selection.
@@ -295,7 +295,7 @@ class _AlbumGridState extends State<AlbumGrid> {
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: columns,
                       mainAxisExtent: widget.coverSize + (widget.sort.isRating || artists ? 62 : 46),
-                      mainAxisSpacing: 6,
+                      mainAxisSpacing: 2,
                     ),
                     itemCount: shown.length,
                     itemBuilder: (context, i) {
@@ -544,7 +544,7 @@ class _AlbumTileState extends State<AlbumTile> {
           ),
         const SizedBox(height: 6),
         SizedBox(
-          width: s + 20,
+          width: s + 8,
           child: Text(
             a.title,
             maxLines: 1,
