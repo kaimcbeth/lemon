@@ -540,10 +540,22 @@ function run(argv) {
     lastError = null;
     notifyListeners();
     try {
+      // A music folder on a NAS vanishes when the NAS is off or the Mac is away
+      // from home. Scanning then would find nothing and forget every song, with
+      // its play count and playlist places, so wait until it is back instead.
+      if (!await Directory(folder).exists()) {
+        lastError = "Can't reach the music folder. If it's on your NAS, connect to it in Finder, then press Rescan.";
+        return;
+      }
       final found = await _listInBackground(folder);
       final existing = <String, Row>{
         for (final r in _db.select('SELECT path, mtime, size FROM tracks')) r['path'] as String: r,
       };
+      if (found.isEmpty && existing.isNotEmpty) {
+        lastError = 'No songs found in the music folder, so the library was left as it was. '
+            "If it's on your NAS, check it's connected, then press Rescan.";
+        return;
+      }
       final toRead = <String>[];
       found.forEach((path, st) {
         final e = existing[path];
