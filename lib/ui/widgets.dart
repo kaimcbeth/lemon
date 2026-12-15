@@ -607,7 +607,8 @@ class Sidebar extends StatelessWidget {
 // ---------------------------------------------------------------- drag-to-rate
 
 /// Shows a rating number. Press on it and drag up/down to change it in
-/// half-point steps; it's saved when you let go. Drag to the bottom to clear.
+/// half-point steps; it's saved when you let go. Drag to the bottom, or
+/// double-click it, to clear.
 class DragRating extends StatefulWidget {
   const DragRating({
     super.key,
@@ -623,6 +624,12 @@ class DragRating extends StatefulWidget {
   final double fontSize;
   final Alignment align;
   final double pixelsPerStep;
+
+  /// The last press that landed on a rating number, so the song row under it
+  /// can tell (and not treat a double-click to clear as a double-click to play).
+  static (int, Duration)? _lastDown;
+
+  static bool pressedOnRating(PointerDownEvent e) => _lastDown == (e.pointer, e.timeStamp);
 
   @override
   State<DragRating> createState() => _DragRatingState();
@@ -659,15 +666,22 @@ class _DragRatingState extends State<DragRating> {
     if (value != widget.rating || HardwareKeyboard.instance.isShiftPressed) widget.onCommit(value);
   }
 
+  void _clear() {
+    if (widget.rating != null || HardwareKeyboard.instance.isShiftPressed) widget.onCommit(null);
+  }
+
   @override
   Widget build(BuildContext context) {
     final dragging = _live != null;
     final shown = dragging ? (_live! <= 0 ? null : _live) : widget.rating;
     final text = shown == null ? (dragging ? '–' : '·') : formatRating(shown);
-    return MouseRegion(
+    return Listener(
+      onPointerDown: (e) => DragRating._lastDown = (e.pointer, e.timeStamp),
+      child: MouseRegion(
       cursor: SystemMouseCursors.resizeUpDown,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onDoubleTap: _clear,
         onVerticalDragStart: (d) => _start(d.globalPosition),
         onVerticalDragUpdate: (d) => _update(d.globalPosition),
         onVerticalDragEnd: (_) => _end(),
@@ -687,6 +701,7 @@ class _DragRatingState extends State<DragRating> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

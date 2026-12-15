@@ -309,13 +309,16 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     final now = DateTime.now();
-    if (i == _lastClickIndex && now.difference(_lastClick) < const Duration(milliseconds: 400)) {
+    // Double-clicking the rating number clears it (DragRating does that), so
+    // clicks on it never count toward double-click-to-play.
+    final onRating = DragRating.pressedOnRating(e);
+    if (!onRating && i == _lastClickIndex && now.difference(_lastClick) < const Duration(milliseconds: 400)) {
       _lastClickIndex = -1;
       _playFrom(i);
       return;
     }
     _lastClick = now;
-    _lastClickIndex = i;
+    _lastClickIndex = onRating ? -1 : i;
     final kb = HardwareKeyboard.instance;
     setState(() {
       if (kb.isShiftPressed && _anchor != null && _anchor! < _view.length) {
