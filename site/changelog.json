@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.15",
+    "date": "2026-12-15",
+    "title": "Match with MusicBrainz never gets stuck",
+    "changes": [
+      "If MusicBrainz stops answering partway through, Lemon gives up after a few tries (a minute at most) and tells you, instead of spinning forever.",
+      "Cover art that won't download no longer holds things up.",
+      "If saving the matched tags goes wrong, you're taken back to the review screen with a message, instead of being stuck on Saving."
+    ]
+  },
+  {
     "version": "0.14",
     "date": "2026-12-15",
     "title": "Cmd+Delete moves to the Trash without asking",

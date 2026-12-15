@@ -70,7 +70,13 @@ class MusicBrainzException implements Exception {
 }
 
 class MusicBrainz {
-  MusicBrainz({HttpClient? client, Uri? base, this.minGap = const Duration(milliseconds: 1100), this.retryDelay = const Duration(seconds: 2)})
+  MusicBrainz(
+      {HttpClient? client,
+      Uri? base,
+      this.minGap = const Duration(milliseconds: 1100),
+      this.retryDelay = const Duration(seconds: 2),
+      this.attemptTimeout = const Duration(seconds: 15),
+      this.giveUpAfter = const Duration(seconds: 60)})
       : _http = client ?? HttpClient(),
         _base = base ?? Uri.https('musicbrainz.org', '/ws/2/');
   final HttpClient _http;
@@ -81,6 +87,12 @@ class MusicBrainz {
 
   /// First wait after "busy"; doubles each time.
   final Duration retryDelay;
+
+  /// Longest one try may take, start to finish (including reading the answer).
+  final Duration attemptTimeout;
+
+  /// After this long, stop retrying and say so, so nothing waits forever.
+  final Duration giveUpAfter;
 
   static const maxAttempts = 4;
 
@@ -105,6 +117,7 @@ class MusicBrainz {
   }
 
   Future<dynamic> _getWithRetries(String path, Map<String, String> query) async {
+    final started = DateTime.now();
     var delay = retryDelay;
     for (var attempt = 1;; attempt++) {
       final wait = minGap - DateTime.now().difference(_last);
@@ -112,19 +125,13 @@ class MusicBrainz {
       _last = DateTime.now();
       Duration? retryAfter;
       try {
-        final uri = _base.resolve(path).replace(queryParameters: {...query, 'fmt': 'json'});
-        final req = await _http.getUrl(uri).timeout(const Duration(seconds: 15));
-        req.headers.set(HttpHeaders.userAgentHeader, _ua);
-        req.headers.set(HttpHeaders.acceptHeader, 'application/json');
-        final res = await req.close().timeout(const Duration(seconds: 20));
-        final body = await res.transform(utf8.decoder).join();
-        if (res.statusCode == 200) return jsonDecode(body);
-        if (res.statusCode != 503 && res.statusCode != 429 && res.statusCode < 500) {
-          throw MusicBrainzException(res.statusCode == 404
+        final (status, body, ra) = await _attempt(path, query).timeout(attemptTimeout);
+        if (status == 200) return jsonDecode(body);
+        if (status != 503 && status != 429 && status < 500) {
+          throw MusicBrainzException(status == 404
               ? "MusicBrainz doesn't have that any more. Search again and pick another one."
-              : 'MusicBrainz answered with an error (${res.statusCode}).');
+              : 'MusicBrainz answered with an error ($status).');
         }
-        final ra = int.tryParse(res.headers.value('retry-after') ?? '');
         if (ra != null) retryAfter = Duration(seconds: ra.clamp(1, 15));
         if (attempt >= maxAttempts) {
           throw MusicBrainzException('MusicBrainz is very busy right now. Wait a minute and try again.');
@@ -134,15 +141,30 @@ class MusicBrainz {
       } on FormatException {
         throw MusicBrainzException("MusicBrainz sent something Lemon couldn't read. Try again in a moment.");
       } catch (_) {
-        // No connection, timeout and the like.
+        // No connection, no answer in time, and the like.
         if (attempt >= maxAttempts) {
-          throw MusicBrainzException("Couldn't reach MusicBrainz. Check you're online and try again.");
+          throw MusicBrainzException("MusicBrainz isn't answering. Check you're online and try again in a minute.");
         }
       }
+      final pause = retryAfter != null && retryAfter > delay ? retryAfter : delay;
+      if (DateTime.now().add(pause).difference(started) > giveUpAfter) {
+        throw MusicBrainzException("MusicBrainz isn't answering. Try again in a minute.");
+      }
       onRetry?.call();
-      await Future<void>.delayed(retryAfter != null && retryAfter > delay ? retryAfter : delay);
+      await Future<void>.delayed(pause);
       delay *= 2;
     }
+  }
+
+  /// One request: status, body and any Retry-After seconds.
+  Future<(int, String, int?)> _attempt(String path, Map<String, String> query) async {
+    final uri = _base.resolve(path).replace(queryParameters: {...query, 'fmt': 'json'});
+    final req = await _http.getUrl(uri);
+    req.headers.set(HttpHeaders.userAgentHeader, _ua);
+    req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    final res = await req.close();
+    final body = await res.transform(utf8.decoder).join();
+    return (res.statusCode, body, int.tryParse(res.headers.value('retry-after') ?? ''));
   }
 
   static MbRelease _release(Map<String, dynamic> r, {MbTrack? track}) {
@@ -232,20 +254,22 @@ class MusicBrainz {
   /// Front cover from the Cover Art Archive (500 px), or null.
   Future<Uint8List?> coverArt(String releaseId) async {
     try {
-      final req = await _http
-          .getUrl(Uri.parse('https://coverartarchive.org/release/$releaseId/front-500'))
-          .timeout(const Duration(seconds: 15));
-      req.headers.set(HttpHeaders.userAgentHeader, _ua);
-      final res = await req.close().timeout(const Duration(seconds: 30));
-      if (res.statusCode != 200) return null;
-      final b = BytesBuilder(copy: false);
-      await for (final chunk in res) {
-        b.add(chunk);
-      }
-      return b.takeBytes();
+      return await _cover(releaseId).timeout(const Duration(seconds: 30));
     } catch (_) {
       return null;
     }
+  }
+
+  Future<Uint8List?> _cover(String releaseId) async {
+    final req = await _http.getUrl(Uri.parse('https://coverartarchive.org/release/$releaseId/front-500'));
+    req.headers.set(HttpHeaders.userAgentHeader, _ua);
+    final res = await req.close();
+    if (res.statusCode != 200) return null;
+    final b = BytesBuilder(copy: false);
+    await for (final chunk in res) {
+      b.add(chunk);
+    }
+    return b.takeBytes();
   }
 }
 

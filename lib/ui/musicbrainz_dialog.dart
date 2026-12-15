@@ -161,21 +161,40 @@ class _MbDialogState extends State<_MbDialog> {
   }
 
   Future<void> _apply() async {
-    setState(() => _step = _Step.applying);
+    setState(() {
+      _step = _Step.applying;
+      _error = null;
+    });
     final jobs = <(String, Map<String, String>)>[];
     for (var i = 0; i < widget.tracks.length; i++) {
       final c = _changesFor(i);
       if (c.isNotEmpty || (_doCover && _cover != null && _match[i] != null)) jobs.add((widget.tracks[i].path, c));
     }
     final art = _doCover ? _cover : null;
-    final failed = await Isolate.run(() {
-      var n = 0;
-      for (final (path, fields) in jobs) {
-        if (!writeFieldsAny(path, fields, picture: art)) n++;
+    final int failed;
+    try {
+      failed = await Isolate.run(() {
+        var n = 0;
+        for (final (path, fields) in jobs) {
+          try {
+            if (!writeFieldsAny(path, fields, picture: art)) n++;
+          } catch (_) {
+            n++; // A file that's gone or unreadable shouldn't stop the rest.
+          }
+        }
+        return n;
+      });
+      await widget.library.addFiles(widget.tracks.map((t) => t.path).toList());
+    } catch (e) {
+      // Never leave the dialog stuck on "Saving…".
+      if (mounted) {
+        setState(() {
+          _step = _Step.review;
+          _error = "Couldn't finish saving the changes. Try Apply again.";
+        });
       }
-      return n;
-    });
-    await widget.library.addFiles(widget.tracks.map((t) => t.path).toList());
+      return;
+    }
     if (!mounted) return;
     Navigator.pop(context);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -299,6 +318,7 @@ class _MbDialogState extends State<_MbDialog> {
         _check('Track numbers', _doNumbers, (v) => _doNumbers = v),
         if (_cover != null) _check('Cover art', _doCover, (v) => _doCover = v),
       ]),
+      if (_error != null) Text(_error!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
       const Divider(),
       SizedBox(
         height: 260,
@@ -367,7 +387,12 @@ class _MbDialogState extends State<_MbDialog> {
       ),
       actions: [
         if (_step == _Step.review)
-          TextButton(onPressed: () => setState(() => _step = _Step.search), child: const Text('Back')),
+          TextButton(
+              onPressed: () => setState(() {
+                    _step = _Step.search;
+                    _error = null;
+                  }),
+              child: const Text('Back')),
         TextButton(
             onPressed: _step == _Step.applying ? null : () => Navigator.pop(context), child: const Text('Cancel')),
         if (_step == _Step.review)
