@@ -174,7 +174,7 @@ class AlbumGrid extends StatefulWidget {
     required this.ascending,
     required this.onSort,
     required this.group,
-    required this.onGroup,
+    this.leading,
     required this.coverSize,
     required this.onCoverSize,
   });
@@ -188,7 +188,9 @@ class AlbumGrid extends StatefulWidget {
   final bool ascending;
   final void Function(AlbumSort sort, bool ascending) onSort;
   final GridGroup group;
-  final ValueChanged<GridGroup> onGroup;
+
+  /// Shown at the left of the toolbar (the Songs / Albums / Artists switch). Told whether there's room for labels.
+  final Widget Function(bool roomy)? leading;
   final double coverSize;
   final ValueChanged<double> onCoverSize;
 
@@ -324,20 +326,14 @@ class _AlbumGridState extends State<AlbumGrid> {
   Widget _toolbar(int count) {
     const label = TextStyle(fontSize: 12, color: Colors.white70);
     return Container(
-      height: 30,
+      height: 36,
       color: const Color(0xFF262628),
       padding: const EdgeInsets.symmetric(horizontal: 10),
       // In a narrow window the labels and count step aside so the controls still fit.
       child: LayoutBuilder(builder: (context, box) {
-        final roomy = box.maxWidth > 900;
+        final roomy = box.maxWidth > 1020;
         return Row(children: [
-          if (roomy) ...[const Text('Show:', style: label), const SizedBox(width: 6)],
-          _Dropdown<GridGroup>(
-            value: widget.group,
-            items: {for (final g in GridGroup.values) g: g.label},
-            onChanged: widget.onGroup,
-          ),
-          const SizedBox(width: 14),
+          if (widget.leading != null) ...[widget.leading!(roomy), const SizedBox(width: 16)],
           if (roomy) ...[const Text('Sort by:', style: label), const SizedBox(width: 6)],
           _Dropdown<AlbumSort>(
             value: widget.sort,

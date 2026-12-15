@@ -21,6 +21,7 @@ import 'playlists_ui.dart';
 import 'soulseek_view.dart';
 import 'musicbrainz_dialog.dart';
 import 'tag_editor.dart';
+import 'view_switch.dart';
 import 'walkthrough.dart';
 import 'widgets.dart';
 
@@ -481,6 +482,17 @@ class _HomeScreenState extends State<HomeScreen> {
       _focusSearch();
       return KeyEventResult.handled;
     }
+    // Cmd+1 / 2 / 3: Songs, Albums, Artists.
+    final library = _section == Section.music || _section == Section.playlist;
+    if (e is KeyDownEvent &&
+        library &&
+        (HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isControlPressed)) {
+      final i = [LogicalKeyboardKey.digit1, LogicalKeyboardKey.digit2, LogicalKeyboardKey.digit3].indexOf(e.logicalKey);
+      if (i >= 0) {
+        _setView(LibraryView.values[i]);
+        return KeyEventResult.handled;
+      }
+    }
     // Typing in the search box must not rate songs.
     final ctx = FocusManager.instance.primaryFocus?.context;
     if (ctx != null && (ctx.widget is EditableText || ctx.findAncestorWidgetOfExactType<EditableText>() != null)) {
@@ -555,17 +567,31 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  void _setAlbumView(bool on) {
-    if (on == _albumView) return;
+  LibraryView get _libraryView => !_albumView
+      ? LibraryView.songs
+      : _gridGroup == GridGroup.artists
+          ? LibraryView.artists
+          : LibraryView.albums;
+
+  /// Songs, Albums or Artists (the switch at the top left, or Cmd+1/2/3).
+  void _setView(LibraryView v) {
+    if (v == _libraryView) return;
     setState(() {
-      _albumView = on;
+      _albumView = v != LibraryView.songs;
+      if (_albumView) {
+        _gridGroup = v == LibraryView.artists ? GridGroup.artists : GridGroup.albums;
+        if (!AlbumSort.forGroup(_gridGroup).contains(_albumSort)) _albumSort = AlbumSort.artist;
+      }
       _gridAlbum = null;
       _genre = _artist = _album = null;
       _selected.clear();
       _anchor = null;
     });
     _saveViewSettings();
+    _focus.requestFocus();
   }
+
+  Widget _viewSwitch({bool compact = false}) => ViewSwitch(value: _libraryView, onChanged: _setView, compact: compact);
 
   void _selectGridAlbum(Album? a) {
     setState(() {
@@ -612,15 +638,7 @@ class _HomeScreenState extends State<HomeScreen> {
               _saveViewSettings();
             },
             group: _gridGroup,
-            onGroup: (g) {
-              setState(() {
-                _gridGroup = g;
-                _gridAlbum = null;
-                _selected.clear();
-                if (!AlbumSort.forGroup(g).contains(_albumSort)) _albumSort = AlbumSort.artist;
-              });
-              _saveViewSettings();
-            },
+            leading: (roomy) => _viewSwitch(compact: !roomy),
             coverSize: _coverSize,
             onCoverSize: (v) {
               setState(() => _coverSize = v);
@@ -875,6 +893,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         : _albumView
                         ? _albumLayout(all, albums)
                         : Column(children: [
+                            _songsToolbar(),
+                            const Divider(height: 1),
                             SizedBox(
                               height: 170,
                               child: Row(children: [
@@ -957,40 +977,19 @@ class _HomeScreenState extends State<HomeScreen> {
       height: 22,
       color: const Color(0xFF232325),
       padding: const EdgeInsets.symmetric(horizontal: 6),
-      // View buttons on the left; the count centred in the space that's left, with
-      // a matching gap on the right so it sits in the middle and never runs under them.
-      child: Row(children: [
-        _viewButton(Icons.view_list, 'Song list', !_albumView, () => _setAlbumView(false)),
-        const SizedBox(width: 2),
-        _viewButton(Icons.grid_view, 'Album grid', _albumView, () => _setAlbumView(true)),
-        Expanded(
-          child: Text('${_view.length} songs, $time',
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11, color: Colors.white54)),
-        ),
-        const SizedBox(width: 54),
-      ]),
+      alignment: Alignment.center,
+      child: Text('${_view.length} songs, $time',
+          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.white54)),
     );
   }
 
-  Widget _viewButton(IconData icon, String tip, bool active, VoidCallback onTap) => Tooltip(
-        message: tip,
-        waitDuration: const Duration(milliseconds: 500),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(4),
-          child: Container(
-            width: 26,
-            height: 18,
-            decoration: BoxDecoration(
-              color: active ? kLemonColor.withValues(alpha: 0.2) : null,
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Icon(icon, size: 14, color: active ? kLemonColor : Colors.white54),
-          ),
-        ),
+  /// Above the song list: the view switch (the album grid has it in its own toolbar).
+  Widget _songsToolbar() => Container(
+        height: 36,
+        color: const Color(0xFF262628),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.centerLeft,
+        child: _viewSwitch(),
       );
 
   Widget _emptyState() {

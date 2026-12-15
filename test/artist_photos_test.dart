@@ -88,7 +88,6 @@ void main() {
           ascending: true,
           onSort: (_, __) {},
           group: GridGroup.artists,
-          onGroup: (_) {},
           coverSize: 120,
           onCoverSize: (_) {},
         ),
