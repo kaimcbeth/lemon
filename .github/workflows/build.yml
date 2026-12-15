@@ -143,6 +143,10 @@ jobs:
       - run: flutter pub get && dart run flutter_launcher_icons
       - run: bash tool/ci_step.sh "Windows build" flutter build windows --release --build-name "$(python tool/update_feeds.py version)" --build-number "$BUILD_NUMBER"
       - name: Installer (Inno Setup)
+        env:
+          # Stop Git Bash turning Inno's /D and /O switches into file paths.
+          MSYS_NO_PATHCONV: '1'
+          MSYS2_ARG_CONV_EXCL: '*'
         run: |
           ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
           if [ ! -f "$ISCC" ]; then choco install innosetup -y --no-progress; fi
