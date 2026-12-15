@@ -147,14 +147,10 @@ String artistSummary(Album a) {
 
 String _num(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
 
-/// The line under a tile's name when sorting by rating, e.g. "Avg 8.4 · 12 rated".
+/// The line under a tile's name when sorting by rating, e.g. "Total 98" or "Avg 8.4".
 String ratingSummary(Album a, AlbumSort sort) {
   if (a.ratedCount == 0) return 'Not rated';
-  final n = a.tracks.length;
-  final rated = a.ratedCount == n ? '$n rated' : '${a.ratedCount} of $n rated';
-  return sort == AlbumSort.totalRating
-      ? 'Total ${_num(a.totalRating)} · $rated'
-      : 'Avg ${a.averageRating.toStringAsFixed(1)} · $rated';
+  return sort == AlbumSort.totalRating ? 'Total ${_num(a.totalRating)}' : 'Avg ${a.averageRating.toStringAsFixed(1)}';
 }
 
 const kMinCoverSize = 90.0;

@@ -56,8 +56,8 @@ void main() {
       expect(byAvg[1].tracks.map((t) => t.id), [1, 2, 3, 4, 5, 6]);
       final byTotal = groupAlbums(rated, AlbumSort.totalRating, false, group: GridGroup.artists);
       expect(byTotal.map((a) => a.title), ['A', 'B', 'C']);
-      expect(ratingSummary(byTotal.first, AlbumSort.totalRating), 'Total 37 · 5 of 6 rated');
-      expect(ratingSummary(byAvg.first, AlbumSort.averageRating), 'Avg 8.0 · 3 rated');
+      expect(ratingSummary(byTotal.first, AlbumSort.totalRating), 'Total 37');
+      expect(ratingSummary(byAvg.first, AlbumSort.averageRating), 'Avg 8.0');
       expect(ratingSummary(byAvg.last, AlbumSort.averageRating), 'Not rated');
     });
   });
