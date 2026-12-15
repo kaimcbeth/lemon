@@ -75,6 +75,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Album view (cover grid on top, the selected album's songs underneath).
   bool _albumView = false;
+  bool _tracksView = false; // the big list with covers
   AlbumSort _albumSort = AlbumSort.artist;
   GridGroup _gridGroup = GridGroup.albums;
   bool _albumAscending = true;
@@ -101,6 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _albumView = lib.getSetting('library_view') == 'albums';
+    _tracksView = lib.getSetting('library_view') == 'tracks';
     _albumSort = AlbumSort.parse(lib.getSetting('album_sort'));
     _gridGroup = GridGroup.parse(lib.getSetting('album_group'));
     if (!AlbumSort.forGroup(_gridGroup).contains(_albumSort)) _albumSort = AlbumSort.artist;
@@ -159,6 +161,8 @@ class _HomeScreenState extends State<HomeScreen> {
         await openVisualizer(context, player, widget.analyzer, demo: true, preset: int.parse(widget.demo!.substring(3)));
       case 'duplicates':
         setState(() => _section = Section.duplicates);
+      case 'tracks':
+        setState(() => _tracksView = true);
       case 'artists':
         setState(() {
           _albumView = true;
@@ -450,12 +454,13 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     // Keep the row on screen.
     if (_scroll.hasClients) {
-      final top = i * kRowHeight;
+      final row = _rowHeight;
+      final top = i * row;
       final pos = _scroll.position;
       if (top < pos.pixels) {
         _scroll.jumpTo(top);
-      } else if (top + kRowHeight > pos.pixels + pos.viewportDimension) {
-        _scroll.jumpTo(math.min(pos.maxScrollExtent, top + kRowHeight - pos.viewportDimension));
+      } else if (top + row > pos.pixels + pos.viewportDimension) {
+        _scroll.jumpTo(math.min(pos.maxScrollExtent, top + row - pos.viewportDimension));
       }
     }
   }
@@ -482,12 +487,13 @@ class _HomeScreenState extends State<HomeScreen> {
       _focusSearch();
       return KeyEventResult.handled;
     }
-    // Cmd+1 / 2 / 3: Songs, Albums, Artists.
+    // Cmd+1 / 2 / 3 / 4: Songs, Tracks, Albums, Artists.
     final library = _section == Section.music || _section == Section.playlist;
     if (e is KeyDownEvent &&
         library &&
         (HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isControlPressed)) {
-      final i = [LogicalKeyboardKey.digit1, LogicalKeyboardKey.digit2, LogicalKeyboardKey.digit3].indexOf(e.logicalKey);
+      final i = [LogicalKeyboardKey.digit1, LogicalKeyboardKey.digit2, LogicalKeyboardKey.digit3, LogicalKeyboardKey.digit4]
+          .indexOf(e.logicalKey);
       if (i >= 0) {
         _setView(LibraryView.values[i]);
         return KeyEventResult.handled;
@@ -558,7 +564,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (widget.demo != null) return;
     _saveViewTimer?.cancel();
     _saveViewTimer = Timer(const Duration(milliseconds: 400), () {
-      lib.setSetting('library_view', _albumView ? 'albums' : 'songs');
+      lib.setSetting('library_view', _albumView ? 'albums' : (_tracksView ? 'tracks' : 'songs'));
       lib.setSetting('album_sort', _albumSort.name);
       lib.setSetting('album_group', _gridGroup.name);
       lib.setSetting('album_ascending', '$_albumAscending');
@@ -568,16 +574,17 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   LibraryView get _libraryView => !_albumView
-      ? LibraryView.songs
+      ? (_tracksView ? LibraryView.tracks : LibraryView.songs)
       : _gridGroup == GridGroup.artists
           ? LibraryView.artists
           : LibraryView.albums;
 
-  /// Songs, Albums or Artists (the switch at the top left, or Cmd+1/2/3).
+  /// Browse, Tracks, Albums or Artists (the switch at the top left, or Cmd+1 to 4).
   void _setView(LibraryView v) {
     if (v == _libraryView) return;
     setState(() {
-      _albumView = v != LibraryView.songs;
+      _albumView = v == LibraryView.albums || v == LibraryView.artists;
+      _tracksView = v == LibraryView.tracks;
       if (_albumView) {
         _gridGroup = v == LibraryView.artists ? GridGroup.artists : GridGroup.albums;
         if (!AlbumSort.forGroup(_gridGroup).contains(_albumSort)) _albumSort = AlbumSort.artist;
@@ -590,6 +597,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _saveViewSettings();
     _focus.requestFocus();
   }
+
+  double get _rowHeight => !_albumView && _tracksView ? kBigRowHeight : kRowHeight;
 
   Widget _viewSwitch({bool compact = false}) => ViewSwitch(value: _libraryView, onChanged: _setView, compact: compact);
 
@@ -901,6 +910,13 @@ class _HomeScreenState extends State<HomeScreen> {
                         ? _emptyState()
                         : _albumView
                         ? _albumLayout(all, albums)
+                        : _tracksView
+                        ? Column(children: [
+                            _songsToolbar(),
+                            const Divider(height: 1),
+                            Expanded(child: _trackTable(TrackColumns.tracks)),
+                            _statusBar(),
+                          ])
                         : Column(children: [
                             _songsToolbar(),
                             const Divider(height: 1),
