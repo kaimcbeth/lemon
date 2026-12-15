@@ -730,6 +730,7 @@ class _HomeScreenState extends State<HomeScreen> {
               setState(() => _coverSize = v);
               _saveViewSettings();
             },
+            newSince: lib.newSince,
           ),
         ),
         // Drag this line to give the covers or the songs more room.

@@ -300,6 +300,13 @@ class LibraryStore extends ChangeNotifier {
   int scanDone = 0, scanTotal = 0;
   String? lastError;
 
+  /// Albums added after this time (milliseconds) count as new until played. It starts at the moment this
+  /// feature first runs, and moves on after a first import, so the music already there isn't all "new".
+  int newSince = 0;
+
+  /// Set when the music folder changes: that scan's songs aren't new either.
+  bool _freshFolder = false;
+
   Future<void> open() async {
     final dir = await getApplicationSupportDirectory();
     await dir.create(recursive: true);
@@ -319,6 +326,12 @@ class LibraryStore extends ChangeNotifier {
     _db.execute('CREATE TABLE IF NOT EXISTS playlist_tracks(playlist_id INTEGER NOT NULL, track_id INTEGER NOT NULL, '
         'position INTEGER NOT NULL)');
     musicFolder = getSetting('music_folder');
+    final since = int.tryParse(getSetting('new_since') ?? '');
+    if (since == null) {
+      _setNewSince(DateTime.now().millisecondsSinceEpoch);
+    } else {
+      newSince = since;
+    }
     _load();
     _loadPlaylists();
   }
@@ -331,6 +344,11 @@ class LibraryStore extends ChangeNotifier {
   void setSetting(String key, String value) =>
       _db.execute('INSERT INTO settings(key, value) VALUES(?, ?) '
           'ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value]);
+
+  void _setNewSince(int ms) {
+    newSince = ms;
+    setSetting('new_since', '$ms');
+  }
 
   void _load() {
     tracks
@@ -507,6 +525,7 @@ function run(argv) {
   Future<void> setMusicFolder(String folder) async {
     musicFolder = folder;
     setSetting('music_folder', folder);
+    _freshFolder = true;
     notifyListeners();
     await scan();
   }
@@ -530,6 +549,8 @@ function run(argv) {
         final e = existing[path];
         if (e == null || e['mtime'] != st[0] || e['size'] != st[1]) toRead.add(path);
       });
+      final firstImport = existing.isEmpty || _freshFolder;
+      _freshFolder = false;
       final removed = existing.keys.where((k) => !found.containsKey(k)).toList();
       if (removed.isNotEmpty) {
         _db.execute('BEGIN');
@@ -551,6 +572,7 @@ function run(argv) {
         if (scanDone % 500 == 0 || scanDone == toRead.length) _load();
         notifyListeners();
       }
+      if (firstImport && toRead.isNotEmpty) _setNewSince(DateTime.now().millisecondsSinceEpoch);
       _load();
     } catch (e) {
       lastError = 'Scan failed: $e';
