@@ -342,10 +342,10 @@ class _Col {
 
 /// Which columns a [TrackTable] shows.
 enum TrackColumns {
-  /// The song list: #, Title, Artist, Album, Genre, Time, Rating, Plays.
+  /// The song list: #, Title, Artist, Album, Genre, Time, Rating, Plays, File Path.
   standard,
 
-  /// Under the album grid: #, Title, Artist, Album, Time, Plays, Rating, Date Added.
+  /// Under the album grid: #, Title, Artist, Album, Genre, Time, Plays, Rating, Date Added, File Path.
   albums,
 
   /// The Tracks view: taller rows with each song's cover next to its title.
@@ -367,6 +367,7 @@ const _standardCols = [
   _Col(SortKey.rating, 'Rating', width: 56, right: true),
   _Col(SortKey.albumAverage, 'Album Avg', width: 86, right: true),
   _Col(SortKey.plays, 'Plays', width: 48, right: true),
+  _Col(SortKey.path, 'File Path', flex: 4),
 ];
 
 const _albumCols = [
@@ -374,10 +375,12 @@ const _albumCols = [
   _Col(SortKey.title, 'Title', flex: 4),
   _Col(SortKey.artist, 'Artist', flex: 3),
   _Col(SortKey.album, 'Album', flex: 3),
+  _Col(SortKey.genre, 'Genre', flex: 2),
   _Col(SortKey.time, 'Time', width: 52, right: true),
   _Col(SortKey.plays, 'Plays', width: 48, right: true),
   _Col(SortKey.rating, 'Rating', width: 56, right: true),
   _Col(SortKey.added, 'Date Added', width: 130),
+  _Col(SortKey.path, 'File Path', flex: 4),
 ];
 
 /// "7/5/2026, 5:43 pm".
@@ -399,7 +402,78 @@ const _tracksCols = [
   _Col(SortKey.rating, 'Rating', width: 56, right: true),
   _Col(SortKey.albumAverage, 'Album Avg', width: 86, right: true),
   _Col(SortKey.added, 'Date Added', width: 130),
+  _Col(SortKey.path, 'File Path', flex: 4),
 ];
+
+const _defaultOrder = {
+  TrackColumns.standard: _standardCols,
+  TrackColumns.albums: _albumCols,
+  TrackColumns.tracks: _tracksCols,
+};
+
+/// The settings key that remembers a table's columns.
+String columnOrderSettingKey(TrackColumns c) => 'column_order_${c.name}';
+
+/// The columns a table shows, in order, and which ones are hidden.
+class ColumnLayout {
+  const ColumnLayout(this.order, [this.hidden = const {}]);
+
+  /// Every column of the table, shown or not, left to right.
+  final List<SortKey> order;
+  final Set<SortKey> hidden;
+
+  List<SortKey> get visible => [for (final k in order) if (!hidden.contains(k)) k];
+
+  /// The default layout of a table: every column shown.
+  factory ColumnLayout.standard(TrackColumns c) => ColumnLayout([for (final col in _defaultOrder[c]!) col.key]);
+
+  /// Reads a saved layout ("title,-genre,artist,...", where - marks a hidden
+  /// column) back for [c]. Unknown names are dropped and any column missing
+  /// from the saved list is added, shown, at the end, so a column added in a
+  /// later version still appears.
+  factory ColumnLayout.parse(TrackColumns c, String? saved) {
+    final defaults = ColumnLayout.standard(c).order;
+    final order = <SortKey>[];
+    final hidden = <SortKey>{};
+    for (var name in (saved ?? '').split(',')) {
+      name = name.trim();
+      final off = name.startsWith('-');
+      if (off) name = name.substring(1);
+      final k = SortKey.values.where((k) => k.name == name).firstOrNull;
+      if (k == null || !defaults.contains(k) || order.contains(k)) continue;
+      order.add(k);
+      if (off) hidden.add(k);
+    }
+    for (final k in defaults) {
+      if (!order.contains(k)) order.add(k);
+    }
+    // Always keep at least one column showing.
+    if (hidden.length == order.length) hidden.remove(order.first);
+    return ColumnLayout(order, hidden);
+  }
+
+  String serialize() => order.map((k) => hidden.contains(k) ? '-${k.name}' : k.name).join(',');
+
+  /// [moved] put where [target] is. Dragging right lands it after the
+  /// target, dragging left lands it before.
+  ColumnLayout move(SortKey moved, SortKey target) {
+    final from = order.indexOf(moved);
+    final to = order.indexOf(target);
+    if (from < 0 || to < 0 || from == to) return this;
+    return ColumnLayout(
+        [...order]
+          ..removeAt(from)
+          ..insert(to, moved),
+        hidden);
+  }
+
+  /// Shows or hides [k]. The last visible column can't be hidden.
+  ColumnLayout toggle(SortKey k) {
+    if (hidden.contains(k)) return ColumnLayout(order, {...hidden}..remove(k));
+    if (visible.length <= 1) return this;
+    return ColumnLayout(order, {...hidden, k});
+  }
+}
 
 String _cell(Track t, SortKey k) => switch (k) {
       SortKey.track => t.trackNo?.toString() ?? '',
@@ -411,6 +485,7 @@ String _cell(Track t, SortKey k) => switch (k) {
       SortKey.rating => formatRating(t.rating),
       SortKey.plays => t.playCount > 0 ? '${t.playCount}' : '',
       SortKey.added => formatDateAdded(t.dateAdded),
+      SortKey.path => t.path,
       SortKey.albumAverage => '', // filled in by TrackTable, which knows the averages
     };
 
@@ -428,6 +503,8 @@ class TrackTable extends StatelessWidget {
     required this.scroll,
     required this.onRate,
     this.columns = TrackColumns.standard,
+    this.layout,
+    this.onLayout,
     this.albumAverages = const {},
   });
 
@@ -436,6 +513,27 @@ class TrackTable extends StatelessWidget {
 
   final void Function(Track track, double? rating) onRate;
   final TrackColumns columns;
+
+  /// Which columns to show, in what order; null shows the default.
+  final ColumnLayout? layout;
+
+  /// Called with the new layout when a header is dragged onto another, a
+  /// column is shown or hidden, or the columns are reset.
+  final ValueChanged<ColumnLayout>? onLayout;
+
+  ColumnLayout get _layout => layout ?? ColumnLayout.standard(columns);
+
+  List<_Col> get _cols {
+    final all = _defaultOrder[columns]!;
+    final keys = _layout.visible;
+    return [
+      for (final k in keys)
+        for (final c in all)
+          if (c.key == k) c,
+    ];
+  }
+
+  List<SortKey> get _keys => [for (final c in _cols) c.key];
 
   final List<Track> tracks;
   final Track? current;
@@ -450,11 +548,7 @@ class TrackTable extends StatelessWidget {
   Widget _cells({required Widget Function(_Col) build, Widget? lead}) {
     return Row(children: [
       SizedBox(width: 22, child: lead),
-      for (final c in switch (columns) {
-        TrackColumns.standard => _standardCols,
-        TrackColumns.albums => _albumCols,
-        TrackColumns.tracks => _tracksCols,
-      })
+      for (final c in _cols)
         if (c.width != null)
           SizedBox(width: c.width, child: build(c))
         else
@@ -472,8 +566,9 @@ class TrackTable extends StatelessWidget {
         color: const Color(0xFF262628),
         child: _cells(build: (c) {
           final active = c.key == sortKey;
-          return InkWell(
+          final label = InkWell(
             onTap: () => onSort(c.key),
+            onSecondaryTapUp: onLayout == null ? null : (d) => _headerMenu(context, d.globalPosition),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Row(
@@ -491,6 +586,13 @@ class TrackTable extends StatelessWidget {
                 ],
               ),
             ),
+          );
+          if (onLayout == null) return label;
+          return _ReorderableHeader(
+            col: c,
+            keys: _keys,
+            onMove: (moved) => onLayout!(_layout.move(moved, c.key)),
+            child: label,
           );
         }),
       ),
@@ -551,6 +653,82 @@ class TrackTable extends StatelessWidget {
         ),
       ),
     ]);
+  }
+}
+
+extension on TrackTable {
+  /// Right-click on a header: tick columns to show or hide them, or reset.
+  Future<void> _headerMenu(BuildContext context, Offset at) async {
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final layout = _layout;
+    final pick = await showMenu<Object>(
+      context: context,
+      position: RelativeRect.fromRect(at & const Size(1, 1), Offset.zero & overlay.size),
+      items: [
+        for (final c in _defaultOrder[columns]!)
+          CheckedPopupMenuItem<Object>(
+            value: c.key,
+            checked: !layout.hidden.contains(c.key),
+            height: 32,
+            child: Text(c.key == SortKey.track ? 'Track Number' : c.label),
+          ),
+        const PopupMenuDivider(),
+        const PopupMenuItem<Object>(value: 'reset', height: 32, child: Text('Reset Columns')),
+      ],
+    );
+    if (pick == 'reset') {
+      onLayout?.call(ColumnLayout.standard(columns));
+    } else if (pick is SortKey) {
+      onLayout?.call(layout.toggle(pick));
+    }
+  }
+}
+
+/// A column header that can be dragged sideways onto another header to move
+/// that column. While a header is dragged over this one, a lemon bar shows
+/// which side it will land on.
+class _ReorderableHeader extends StatelessWidget {
+  const _ReorderableHeader({required this.col, required this.keys, required this.onMove, required this.child});
+
+  final _Col col;
+  final List<SortKey> keys;
+  final ValueChanged<SortKey> onMove;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return DragTarget<SortKey>(
+      onWillAcceptWithDetails: (d) => d.data != col.key,
+      onAcceptWithDetails: (d) => onMove(d.data),
+      builder: (context, candidates, _) {
+        final moving = candidates.whereType<SortKey>().firstOrNull;
+        // Coming from the left lands after this column, from the right before it.
+        final after = moving != null && keys.indexOf(moving) < keys.indexOf(col.key);
+        final bar = BorderSide(color: kLemonColor, width: 2);
+        return Container(
+          decoration: BoxDecoration(
+            border: moving == null ? null : Border(left: after ? BorderSide.none : bar, right: after ? bar : BorderSide.none),
+          ),
+          child: Draggable<SortKey>(
+            data: col.key,
+            axis: Axis.horizontal,
+            dragAnchorStrategy: pointerDragAnchorStrategy,
+            feedback: Material(
+              color: const Color(0xFF3A3A3C),
+              elevation: 4,
+              borderRadius: BorderRadius.circular(4),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                child: Text(col.label,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: kLemonColor)),
+              ),
+            ),
+            childWhenDragging: Opacity(opacity: 0.35, child: child),
+            child: MouseRegion(cursor: SystemMouseCursors.grab, child: child),
+          ),
+        );
+      },
+    );
   }
 }
 

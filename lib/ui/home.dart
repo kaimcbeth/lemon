@@ -82,6 +82,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _albumAscending = true;
   double _coverSize = kDefaultCoverSize;
   double _gridShare = 0.62; // how much of the height the grid gets
+  final _columnLayout = <TrackColumns, ColumnLayout>{}; // column order and hidden columns, per table
   String? _gridAlbum;
   Timer? _saveViewTimer;
 
@@ -111,6 +112,9 @@ class _HomeScreenState extends State<HomeScreen> {
     _coverSize = (double.tryParse(lib.getSetting('album_cover_size') ?? '') ?? kDefaultCoverSize)
         .clamp(kMinCoverSize, kMaxCoverSize);
     _gridShare = (double.tryParse(lib.getSetting('album_grid_share') ?? '') ?? _gridShare).clamp(0.2, 0.85);
+    for (final c in TrackColumns.values) {
+      _columnLayout[c] = ColumnLayout.parse(c, lib.getSetting(columnOrderSettingKey(c)));
+    }
     if (widget.demo != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _runDemo());
     } else if (lib.getSetting('onboarded') == null) {
@@ -837,6 +841,11 @@ class _HomeScreenState extends State<HomeScreen> {
         ascending: _ascending,
         scroll: _scroll,
         columns: columns,
+        layout: _columnLayout[columns],
+        onLayout: (layout) {
+          lib.setSetting(columnOrderSettingKey(columns), layout.serialize());
+          setState(() => _columnLayout[columns] = layout);
+        },
         albumAverages: _albumAvg,
         onSort: (k) => setState(() {
           if (k == _sortKey) {
