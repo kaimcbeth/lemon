@@ -196,7 +196,7 @@ class _MobileHomeState extends State<MobileHome> {
           context: context,
           builder: (ctx) => AlertDialog(
             title: Text('Delete “${t.title}”?'),
-            content: const Text('This deletes the file from your phone.'),
+            content: const Text('This deletes the file from your phone. If its folder has no music left, that goes too.'),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
               FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
