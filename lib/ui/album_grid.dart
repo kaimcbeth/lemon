@@ -38,8 +38,8 @@ class Album {
   /// Average of the rated songs, or -1 when none are rated.
   double get averageRating => hasAverage ? totalRating / _ratings.length : -1;
 
-  /// Singles and EPs this short don't get an album average.
-  static const minTracksForAverage = 4;
+  /// Singles this short don't get an album average.
+  static const minTracksForAverage = kMinTracksForAlbumAverage;
 
   /// An average only means something once most of the songs are rated (more than half),
   /// and, for albums, when it isn't a single (fewer than [minTracksForAverage] songs).
@@ -303,7 +303,8 @@ class _AlbumGridState extends State<AlbumGrid> {
                     padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: columns,
-                      mainAxisExtent: widget.coverSize + (widget.sort.isRating || artists ? 62 : 46),
+                      // Room for a second line: the rating, the artist's counts, or an album's average.
+                      mainAxisExtent: widget.coverSize + 62,
                       mainAxisSpacing: 2,
                     ),
                     itemCount: shown.length,
@@ -320,6 +321,8 @@ class _AlbumGridState extends State<AlbumGrid> {
                               ? ratingSummary(a, widget.sort)
                               : a.isArtist
                                   ? artistSummary(a)
+                                  : a.hasAverage
+                                  ? 'Avg ${a.averageRating.toStringAsFixed(1)}'
                                   : null,
                           detailMuted: !widget.sort.isRating,
                         ),
@@ -572,7 +575,7 @@ class _AlbumTileState extends State<AlbumTile> {
             child: Text(widget.detail!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, color: widget.detailMuted ? Colors.white54 : kLemonColor)),
+                style: TextStyle(fontSize: 11, color: widget.detailMuted ? Colors.white38 : kLemonColor)),
           ),
       ]),
     );

@@ -70,7 +70,31 @@ class Track {
   late final String searchText = '$title $artist $album $albumArtist $genre'.toLowerCase();
 }
 
-enum SortKey { track, title, artist, album, genre, time, rating, plays, added }
+enum SortKey { track, title, artist, album, genre, time, rating, plays, added, albumAverage }
+
+/// Albums this short count as singles and get no average rating.
+const kMinTracksForAlbumAverage = 4;
+
+/// Identifies an album: its artist and name.
+String albumKeyOf(Track t) => '${t.browseArtist}\u0000${t.browseAlbum}';
+
+/// The average rating of each album in [tracks], for albums that have one: more
+/// than half the songs rated, and at least [kMinTracksForAlbumAverage] songs.
+Map<String, double> albumAverages(Iterable<Track> tracks) {
+  final count = <String, int>{}, rated = <String, int>{}, sum = <String, double>{};
+  for (final t in tracks) {
+    final k = albumKeyOf(t);
+    count[k] = (count[k] ?? 0) + 1;
+    if (t.rating != null) {
+      rated[k] = (rated[k] ?? 0) + 1;
+      sum[k] = (sum[k] ?? 0) + t.rating!;
+    }
+  }
+  return {
+    for (final e in rated.entries)
+      if (e.value * 2 > count[e.key]! && count[e.key]! >= kMinTracksForAlbumAverage) e.key: sum[e.key]! / e.value,
+  };
+}
 
 int _cmpStr(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
 
@@ -89,7 +113,8 @@ int _baseOrder(Track a, Track b) {
   return c != 0 ? c : _albumOrder(a, b);
 }
 
-List<Track> sortTracks(List<Track> list, SortKey? key, bool ascending) {
+/// [albumAverage] is needed to sort by album average (see [albumAverages]).
+List<Track> sortTracks(List<Track> list, SortKey? key, bool ascending, {Map<String, double>? albumAverage}) {
   if (key == null) return List.of(list);
   int cmp(Track a, Track b) {
     var c = switch (key) {
@@ -102,6 +127,8 @@ List<Track> sortTracks(List<Track> list, SortKey? key, bool ascending) {
       SortKey.rating => (a.rating ?? -1).compareTo(b.rating ?? -1),
       SortKey.plays => a.playCount.compareTo(b.playCount),
       SortKey.added => a.dateAdded.compareTo(b.dateAdded),
+      SortKey.albumAverage =>
+        (albumAverage?[albumKeyOf(a)] ?? -1).compareTo(albumAverage?[albumKeyOf(b)] ?? -1),
     };
     if (!ascending) c = -c;
     return c != 0 ? c : _baseOrder(a, b);
