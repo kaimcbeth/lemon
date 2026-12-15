@@ -354,7 +354,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const PopupMenuItem(value: 'clear', child: Text('Clear Rating')),
         const PopupMenuDivider(),
         PopupMenuItem(value: 'edit', child: Text(targets.length > 1 ? 'Edit Info for ${targets.length} Songs…' : 'Edit Info…')),
-        const PopupMenuItem(value: 'mb', child: Text('Fix with MusicBrainz…')),
+        const PopupMenuItem(value: 'mb', child: Text('Match with MusicBrainz…')),
         const PopupMenuItem(value: 'addpl', child: Text('Add to Playlist…')),
         if (_playlist != null && !_playlist!.isSmart)
           const PopupMenuItem(value: 'rmpl', child: Text('Remove from Playlist')),
