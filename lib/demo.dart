@@ -40,6 +40,7 @@ List<Track> demoTracks() {
         bitrate: 128,
         rating: ratings[(id * 3) % ratings.length],
         playCount: (id * 7) % 23,
+        dateAdded: DateTime(2026, 11, 2, 9, 15).add(Duration(days: a * 4, minutes: n * 5)).millisecondsSinceEpoch,
       ));
       id++;
     }

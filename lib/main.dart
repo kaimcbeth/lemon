@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'artist_photos.dart';
 import 'demo.dart';
 import 'downloads.dart';
 import 'library.dart';
@@ -37,6 +39,9 @@ Future<void> main() async {
       if (v.isNotEmpty) demo = v;
     } catch (_) {}
   }
+  // Screenshot mode never goes online for photos.
+  ArtistPhotos.instance.enabled = (demo == null || demo.isEmpty || demo == '0') && library.getSetting('artist_photos') != 'off';
+  unawaited(ArtistPhotos.instance.open());
   runApp(LemonApp(
     library: library,
     player: player,

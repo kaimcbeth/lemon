@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../artist_photos.dart';
 import '../downloads.dart';
 import '../library.dart';
 import '../soulseek/client.dart';
@@ -592,6 +593,22 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                 child: TextButton.icon(onPressed: _addShare, icon: const Icon(Icons.add), label: const Text('Share a folder…')),
               ),
               Text('${widget.client.shares.fileCount} files shared', style: note),
+              const SizedBox(height: 20),
+              const Text('ARTIST PHOTOS', style: h),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                value: ArtistPhotos.instance.enabled,
+                title: const Text('Find artist photos online'),
+                subtitle: const Text(
+                    'Looks up each artist on Deezer and saves the photo on this device. Only artist names are sent. '
+                    'Right-click an artist to choose your own photo.',
+                    style: note),
+                onChanged: (on) => setState(() {
+                  ArtistPhotos.instance.setEnabled(on);
+                  widget.library.setSetting('artist_photos', on ? 'on' : 'off');
+                }),
+              ),
               if (Updater.supported) ...[
                 const SizedBox(height: 20),
                 const Text('UPDATES', style: h),
