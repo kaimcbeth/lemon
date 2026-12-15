@@ -169,6 +169,13 @@ String ratingSummary(Album a, AlbumSort sort) {
   return sort == AlbumSort.totalRating ? 'Total ${_num(a.totalRating)}' : 'Avg ${a.averageRating.toStringAsFixed(1)}';
 }
 
+/// The number in the corner of a cover: the total when sorting by total rating, otherwise the average (only
+/// when the album has one). Null shows nothing.
+String? ratingBadge(Album a, AlbumSort sort) {
+  if (sort == AlbumSort.totalRating) return a.ratedCount == 0 ? null : _num(a.totalRating);
+  return a.hasAverage ? a.averageRating.toStringAsFixed(1) : null;
+}
+
 const kMinCoverSize = 90.0;
 const kMaxCoverSize = 320.0;
 const kDefaultCoverSize = 150.0;
@@ -311,7 +318,7 @@ class _AlbumGridState extends State<AlbumGrid> {
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: columns,
                       // Room for a second line: the rating, the artist's counts, or an album's average.
-                      mainAxisExtent: widget.coverSize + 62,
+                      mainAxisExtent: widget.coverSize + (widget.group == GridGroup.artists ? 62 : 46), // artists have a count line
                       mainAxisSpacing: 2,
                     ),
                     itemCount: shown.length,
@@ -325,14 +332,9 @@ class _AlbumGridState extends State<AlbumGrid> {
                           size: widget.coverSize,
                           selected: a.key == widget.selected,
                           isNew: !a.isArtist && widget.newSince != null && a.isNewSince(widget.newSince!),
-                          detail: widget.sort.isRating
-                              ? ratingSummary(a, widget.sort)
-                              : a.isArtist
-                                  ? artistSummary(a)
-                                  : a.hasAverage
-                                  ? 'Avg ${a.averageRating.toStringAsFixed(1)}'
-                                  : null,
-                          detailMuted: !widget.sort.isRating,
+                          rating: ratingBadge(a, widget.sort),
+                          detail: a.isArtist ? artistSummary(a) : null,
+                          detailMuted: true,
                         ),
                       );
                     },
@@ -483,7 +485,8 @@ class AlbumTile extends StatefulWidget {
       required this.selected,
       this.detail,
       this.detailMuted = false,
-      this.isNew = false});
+      this.isNew = false,
+      this.rating});
   final Album album;
   final double size;
   final bool selected;
@@ -491,7 +494,10 @@ class AlbumTile extends StatefulWidget {
   /// New to the library and not played yet: a small lemon dot in the cover's corner.
   final bool isNew;
 
-  /// An extra line under the name (the rating when sorting by rating).
+  /// The rating number shown small in the cover's bottom-right corner (see [ratingBadge]).
+  final String? rating;
+
+  /// An extra line under the name (an artist's album and song count).
   final String? detail;
 
   /// Grey instead of lemon (for counts rather than ratings).
@@ -513,77 +519,94 @@ class _AlbumTileState extends State<AlbumTile> {
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: Column(children: [
-        if (a.isArtist)
-          // Artists are round, like a person's photo.
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: widget.selected ? kLemonColor : (_hover ? Colors.white24 : Colors.transparent),
-            ),
-            child: Container(
-              decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: [
-                BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 2)),
-              ]),
-              child: ArtistPhoto(artist: a.title, size: s, coverPath: a.coverPath),
-            ),
-          )
-        else
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(6),
-              color: widget.selected ? kLemonColor : Colors.transparent,
-            ),
-            child: Container(
-              decoration: const BoxDecoration(boxShadow: [
-                BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 2)),
-              ]),
-              child: Stack(children: [
-                ArtworkThumb(path: a.coverPath, size: s, radius: 3, placeholder: _Placeholder(album: a, size: s)),
-                if (widget.isNew)
-                  Positioned(
-                    top: 6,
-                    right: 6,
-                    child: Tooltip(
-                      message: 'New, not played yet',
-                      child: Container(
-                        key: const ValueKey('new-dot'),
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: kLemonColor,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.black54, width: 1.5),
+        Stack(children: [
+          if (a.isArtist)
+            // Artists are round, like a person's photo.
+            Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: widget.selected ? kLemonColor : (_hover ? Colors.white24 : Colors.transparent),
+              ),
+              child: Container(
+                decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: [
+                  BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 2)),
+                ]),
+                child: ArtistPhoto(artist: a.title, size: s, coverPath: a.coverPath),
+              ),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(6),
+                color: widget.selected ? kLemonColor : Colors.transparent,
+              ),
+              child: Container(
+                decoration: const BoxDecoration(boxShadow: [
+                  BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 2)),
+                ]),
+                child: Stack(children: [
+                  ArtworkThumb(path: a.coverPath, size: s, radius: 3, placeholder: _Placeholder(album: a, size: s)),
+                  if (widget.isNew)
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Tooltip(
+                        message: 'New, not played yet',
+                        child: Container(
+                          key: const ValueKey('new-dot'),
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: kLemonColor,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.black54, width: 1.5),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                if (_hover)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: ClipRRect(
-                      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(3)),
-                      child: Container(
-                        color: Colors.black.withValues(alpha: 0.6),
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                        child: Column(children: [
-                          Text(a.isArtist ? '${a.albumCount} album${a.albumCount == 1 ? '' : 's'}' : a.artist,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: s < 120 ? 11 : 13, fontWeight: FontWeight.w500)),
-                          const SizedBox(height: 2),
-                          Text('$n track${n == 1 ? '' : 's'}',
-                              style: TextStyle(fontSize: s < 120 ? 10 : 12, color: Colors.white70)),
-                        ]),
+                  if (_hover)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: ClipRRect(
+                        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(3)),
+                        child: Container(
+                          color: Colors.black.withValues(alpha: 0.6),
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                          child: Column(children: [
+                            Text(a.isArtist ? '${a.albumCount} album${a.albumCount == 1 ? '' : 's'}' : a.artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: s < 120 ? 11 : 13, fontWeight: FontWeight.w500)),
+                            const SizedBox(height: 2),
+                            Text('$n track${n == 1 ? '' : 's'}',
+                                style: TextStyle(fontSize: s < 120 ? 10 : 12, color: Colors.white70)),
+                          ]),
+                        ),
                       ),
                     ),
-                  ),
-              ]),
+                ]),
+              ),
             ),
-          ),
+          if (widget.rating != null && (a.isArtist || !_hover))
+            Positioned(
+              right: a.isArtist ? s * 0.08 : 8,
+              bottom: a.isArtist ? s * 0.08 : 8,
+              child: Container(
+                key: const ValueKey('rating-badge'),
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(widget.rating!,
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Colors.white70)),
+              ),
+            ),
+        ]),
         const SizedBox(height: 6),
         SizedBox(
           width: s + 8,
