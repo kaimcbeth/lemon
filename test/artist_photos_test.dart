@@ -74,7 +74,7 @@ void main() {
     ArtistPhotos.instance.enabled = false;
     Album? picked;
     final artists = groupAlbums(tracks, AlbumSort.artist, true, group: GridGroup.artists);
-    await tester.binding.setSurfaceSize(const Size(1000, 600));
+    await tester.binding.setSurfaceSize(const Size(1200, 600));
     await tester.pumpWidget(MaterialApp(
       theme: ThemeData.dark(),
       home: Scaffold(
@@ -88,7 +88,6 @@ void main() {
           ascending: true,
           onSort: (_, __) {},
           group: GridGroup.artists,
-          onGroup: (_) {},
           coverSize: 120,
           onCoverSize: (_) {},
         ),
