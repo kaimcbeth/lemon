@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../id3.dart';
 import '../library.dart';
 import '../player.dart';
+import 'confetti.dart';
 
 const kLemonColor = Color(0xFFF5D90A);
 
@@ -645,6 +646,11 @@ class _DragRatingState extends State<DragRating> {
 
   void _end() {
     final v = _live;
+    if (v == 10) {
+      // The party starts from this number.
+      final box = context.findRenderObject() as RenderBox?;
+      if (box != null && box.hasSize) Confetti.noteOrigin(box.localToGlobal(box.size.center(Offset.zero)));
+    }
     setState(() => _live = null);
     if (v == null) return;
     final value = v <= 0 ? null : v;

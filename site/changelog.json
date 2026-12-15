@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.12",
+    "date": "2026-12-15",
+    "title": "A little party for every 10/10",
+    "changes": [
+      "Rate a song 10 and confetti bursts out of the number you just dragged. Rate it 10 with the keyboard (press 0) or the Rate dialog and two confetti cannons fire from the bottom corners instead.",
+      "It only happens when a song goes up to 10, not when you touch a song that's already a 10. Rating lots of songs 10 at once gives one burst.",
+      "If your computer or phone is set to reduce motion, Lemon skips the confetti."
+    ]
+  },
+  {
     "version": "0.10",
     "date": "2026-12-14",
     "title": "Artists with their photos, and Shuffle",
