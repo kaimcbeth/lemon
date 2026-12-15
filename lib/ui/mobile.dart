@@ -146,8 +146,8 @@ class _MobileHomeState extends State<MobileHome> {
             ('addpl', Icons.playlist_add, 'Add to playlist'),
             ('rate', Icons.star_rounded, 'Rate…'),
             ('edit', Icons.edit, 'Edit info'),
-            ('mb', Icons.auto_fix_high, 'Fix with MusicBrainz'),
-            if (t.album.isNotEmpty) ('mbalbum', Icons.album, 'Fix whole album with MusicBrainz'),
+            ('mb', Icons.auto_fix_high, 'Match with MusicBrainz'),
+            if (t.album.isNotEmpty) ('mbalbum', Icons.album, 'Match whole album with MusicBrainz'),
             if (inPlaylist != null && !inPlaylist.isSmart) ('rmpl', Icons.playlist_remove, 'Remove from playlist'),
             ('trash', Icons.delete_outline, 'Delete file'),
           ])
@@ -196,7 +196,7 @@ class _MobileHomeState extends State<MobileHome> {
           context: context,
           builder: (ctx) => AlertDialog(
             title: Text('Delete “${t.title}”?'),
-            content: const Text('This deletes the file from your phone.'),
+            content: const Text('This deletes the file from your phone. If its folder has no music left, that goes too.'),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
               FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),

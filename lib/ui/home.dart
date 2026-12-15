@@ -315,13 +315,16 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     final now = DateTime.now();
-    if (i == _lastClickIndex && now.difference(_lastClick) < const Duration(milliseconds: 400)) {
+    // Double-clicking the rating number clears it (DragRating does that), so
+    // clicks on it never count toward double-click-to-play.
+    final onRating = DragRating.pressedOnRating(e);
+    if (!onRating && i == _lastClickIndex && now.difference(_lastClick) < const Duration(milliseconds: 400)) {
       _lastClickIndex = -1;
       _playFrom(i);
       return;
     }
     _lastClick = now;
-    _lastClickIndex = i;
+    _lastClickIndex = onRating ? -1 : i;
     final kb = HardwareKeyboard.instance;
     setState(() {
       if (kb.isShiftPressed && _anchor != null && _anchor! < _view.length) {
@@ -357,13 +360,19 @@ class _HomeScreenState extends State<HomeScreen> {
         const PopupMenuItem(value: 'clear', child: Text('Clear Rating')),
         const PopupMenuDivider(),
         PopupMenuItem(value: 'edit', child: Text(targets.length > 1 ? 'Edit Info for ${targets.length} Songs…' : 'Edit Info…')),
-        const PopupMenuItem(value: 'mb', child: Text('Fix with MusicBrainz…')),
+        const PopupMenuItem(value: 'mb', child: Text('Match with MusicBrainz…')),
         const PopupMenuItem(value: 'addpl', child: Text('Add to Playlist…')),
         if (_playlist != null && !_playlist!.isSmart)
           const PopupMenuItem(value: 'rmpl', child: Text('Remove from Playlist')),
         const PopupMenuDivider(),
         if (Platform.isMacOS) const PopupMenuItem(value: 'reveal', child: Text('Show in Finder')),
-        const PopupMenuItem(value: 'trash', child: Text('Move to Trash…')),
+        PopupMenuItem(
+          value: 'trash',
+          child: Row(children: [
+            Expanded(child: Text(targets.length > 1 ? 'Move ${targets.length} Songs to Trash…' : 'Move to Trash…')),
+            Text(Platform.isMacOS ? '⌘⌫' : 'Del', style: const TextStyle(color: Colors.white38)),
+          ]),
+        ),
         if (artist != null) ...[const PopupMenuDivider(), ..._artistPhotoItems(artist)],
       ],
     );
@@ -427,7 +436,9 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(targets.length == 1 ? 'Move “${targets.first.title}” to the Trash?' : 'Move ${targets.length} songs to the Trash?'),
-        content: const Text('The files go to the Trash, so you can still get them back from there.'),
+        content: Text(Platform.isMacOS
+            ? 'The files go to the Trash, so you can still get them back from there. A folder left with no music in it goes too.'
+            : 'The files are deleted from this device. A folder left with no music in it is deleted too.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Move to Trash')),
@@ -521,6 +532,12 @@ class _HomeScreenState extends State<HomeScreen> {
     if (k == LogicalKeyboardKey.keyI && (HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isControlPressed)) {
       final s = _selectedTracks;
       if (s.isNotEmpty) showTagEditor(context, lib, s);
+      return KeyEventResult.handled;
+    }
+    // Cmd+Delete (as in Finder), or Delete / forward Delete on their own.
+    if (k == LogicalKeyboardKey.backspace || k == LogicalKeyboardKey.delete) {
+      final s = _selectedTracks;
+      if (s.isNotEmpty) _trash(s);
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.space) {

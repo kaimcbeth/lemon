@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
@@ -408,28 +409,83 @@ class LibraryStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Moves files to the Trash (Finder on Mac, deleted elsewhere) and forgets them.
+  /// Moves songs' files to the Trash (deleted for good on Android) and forgets them.
+  /// A folder left with no music in it (only cover art and the like) goes too.
+  /// Returns how many files could not be removed.
   Future<int> trashTracks(List<Track> list) async {
     var failed = 0;
+    final folders = <String>{};
     for (final t in list) {
       try {
-        if (Platform.isMacOS) {
-          final escaped = t.path.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
-          final r = await Process.run('osascript', ['-e', 'tell application "Finder" to delete POSIX file "$escaped"']);
-          if (r.exitCode != 0) throw Exception(r.stderr);
-        } else {
-          await File(t.path).delete();
-        }
+        if (await File(t.path).exists()) await _removeFromDisk(t.path);
         _db.execute('DELETE FROM tracks WHERE id = ?', [t.id]);
         _db.execute('DELETE FROM playlist_tracks WHERE track_id = ?', [t.id]);
-      } catch (_) {
+        folders.add(p.dirname(t.path));
+      } catch (e) {
+        debugPrint('Could not remove ${t.path}: $e');
         failed++;
+      }
+    }
+    for (final dir in folders) {
+      try {
+        if (leftoverFolder(dir, musicFolder)) await _removeFromDisk(dir);
+      } catch (e) {
+        debugPrint('Could not remove folder $dir: $e');
       }
     }
     _load();
     _loadPlaylists();
     notifyListeners();
     return failed;
+  }
+
+  static Future<void> _removeFromDisk(String path) async {
+    if (Platform.isMacOS) {
+      // Ask macOS itself for a Trash move (with Put Back), without going through
+      // Finder, which needs an extra permission and can be slow to answer.
+      final r = await Process.run('osascript', ['-l', 'JavaScript', '-e', _trashScript, path]);
+      if (r.exitCode == 0) return;
+      throw Exception(r.stderr);
+    }
+    final type = FileSystemEntity.typeSync(path, followLinks: false);
+    if (type == FileSystemEntityType.directory) {
+      await Directory(path).delete(recursive: true);
+    } else {
+      await File(path).delete();
+    }
+  }
+
+  static const _trashScript = r"""
+function run(argv) {
+  ObjC.import('Foundation');
+  const err = Ref();
+  const ok = $.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError($.NSURL.fileURLWithPath(argv[0]), null, err);
+  if (!ok) throw new Error(err[0] ? ObjC.unwrap(err[0].localizedDescription) : 'Could not move to the Trash');
+  return 'ok';
+}""";
+
+  /// Files that don't count as "something left in the folder" once the music is gone.
+  static const _leftoverExtensions = {
+    '.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.nfo', '.txt', '.log', '.cue', '.m3u', '.m3u8', '.sfv',
+    '.md5', '.accurip', '.ini', '.db',
+  };
+
+  /// True when [dir] (inside [musicFolder], never the music folder itself) has
+  /// no subfolders and nothing but cover art, rip logs and system clutter.
+  static bool leftoverFolder(String dir, String? musicFolder) {
+    if (musicFolder == null || musicFolder.isEmpty) return false;
+    if (!p.isWithin(musicFolder, dir)) return false;
+    final d = Directory(dir);
+    if (!d.existsSync()) return false;
+    for (final e in d.listSync(followLinks: false)) {
+      if (e is! File) return false;
+      final name = p.basename(e.path).toLowerCase();
+      if (name == '.ds_store' || name == 'thumbs.db' || name == 'desktop.ini' || name == '.nomedia' || name.startsWith('._')) {
+        continue;
+      }
+      if (!_leftoverExtensions.contains(p.extension(name))) return false;
+    }
+    return true;
   }
 
   List<Track> tracksFor(Playlist pl) {
@@ -576,12 +632,18 @@ class LibraryStore extends ChangeNotifier {
 
   set sharedFolders(List<String> folders) => setSetting('shared_folders', folders.join('\n'));
 
+  final _perfectTens = StreamController<int>.broadcast();
+
+  /// Fires (with how many songs) whenever songs that weren't 10 are rated 10.
+  Stream<int> get perfectTens => _perfectTens.stream;
+
   /// Writes the rating into each file, then updates the index.
   /// Returns how many files could not be written.
   Future<int> setRating(List<Track> list, double? rating) async {
     final value = rating == null ? null : normalizeRating(rating);
-    var failed = 0;
+    var failed = 0, newTens = 0;
     for (final t in list) {
+      final wasTen = t.rating == 10;
       final ok = await _writeRatingInBackground(t.path, value);
       if (!ok) {
         failed++;
@@ -594,8 +656,10 @@ class LibraryStore extends ChangeNotifier {
       for (final same in tracks) {
         if (same.id == t.id && !identical(same, t)) same.rating = value;
       }
+      if (value == 10 && !wasTen) newTens++;
     }
     notifyListeners();
+    if (newTens > 0) _perfectTens.add(newTens);
     return failed;
   }
 
