@@ -89,6 +89,40 @@ void main() {
       expect(requests, MusicBrainz.maxAttempts);
     });
 
+    test('a server that never finishes its answer does not hang Lemon', () async {
+      final silent = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      var hits = 0;
+      silent.listen((req) {
+        hits++;
+        req.response.statusCode = 200;
+        req.response.write('{"releases": ['); // ...and never finishes.
+      });
+      final client = MusicBrainz(
+          base: Uri.parse('http://127.0.0.1:${silent.port}/ws/2/'),
+          minGap: Duration.zero,
+          retryDelay: const Duration(milliseconds: 10),
+          attemptTimeout: const Duration(milliseconds: 200));
+      final watch = Stopwatch()..start();
+      await expectLater(client.searchReleases('a', 'b'), throwsA(isA<MusicBrainzException>()));
+      expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+      expect(hits, MusicBrainz.maxAttempts);
+      // And the next search isn't stuck behind it.
+      await expectLater(client.searchReleases('a', 'b'), throwsA(isA<MusicBrainzException>()));
+      await silent.close(force: true);
+    });
+
+    test('gives up once it has been trying too long', () async {
+      failFirst = 100;
+      status = 503;
+      final client = MusicBrainz(
+          base: Uri.parse('http://127.0.0.1:${server.port}/ws/2/'),
+          minGap: Duration.zero,
+          retryDelay: const Duration(milliseconds: 300),
+          giveUpAfter: const Duration(milliseconds: 500));
+      await expectLater(client.searchReleases('a', 'b'), throwsA(isA<MusicBrainzException>()));
+      expect(requests, lessThan(MusicBrainz.maxAttempts));
+    });
+
     test('does not retry a missing release', () async {
       failFirst = 100;
       status = 404;
