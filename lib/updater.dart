@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -30,6 +31,7 @@ class Updater {
   static bool get supported => Platform.isMacOS || Platform.isAndroid;
 
   static bool _started = false;
+  static _MacListener? _mac;
 
   /// Called once after the first frame. Quiet unless an update is found.
   static Future<void> start() async {
@@ -37,6 +39,10 @@ class Updater {
     _started = true;
     try {
       if (Platform.isMacOS) {
+        // The feed address is also in Info.plist (SUFeedURL). Set it once only:
+        // each setFeedURL restarts Sparkle's updater.
+        _mac = _MacListener();
+        autoUpdater.addListener(_mac!);
         await autoUpdater.setFeedURL(appcastUrl);
         await autoUpdater.setScheduledCheckInterval(3600);
         await autoUpdater.checkForUpdates(inBackground: true);
@@ -53,7 +59,9 @@ class Updater {
   static Future<void> checkNow() async {
     try {
       if (Platform.isMacOS) {
-        await autoUpdater.setFeedURL(appcastUrl);
+        if (!_started) await start();
+        _toast('Checking for updates…');
+        _mac?.waitForAnswer();
         await autoUpdater.checkForUpdates(inBackground: false); // Sparkle shows its own window.
       } else if (Platform.isAndroid) {
         await _checkAndroid(quiet: false);
@@ -138,6 +146,47 @@ class Updater {
 
   static void _toast(String msg) =>
       messengerKey.currentState?.showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 5)));
+}
+
+/// Turns Sparkle's events into a message in Lemon, so Check for Updates never
+/// looks like it did nothing.
+class _MacListener implements UpdaterListener {
+  Timer? _timer;
+
+  void waitForAnswer() {
+    _timer?.cancel();
+    _timer = Timer(const Duration(seconds: 10), () {
+      Updater._toast('The updater didn’t answer. If an update already downloaded, it installs when you quit Lemon, '
+          'so quit and reopen Lemon to finish it.');
+    });
+  }
+
+  void _answered() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  @override
+  void onUpdaterError(UpdaterError? error) {
+    final wasWaiting = _timer != null;
+    _answered();
+    if (wasWaiting) Updater._toast('Couldn’t check for updates: ${error?.message ?? 'unknown error'}');
+  }
+
+  @override
+  void onUpdaterCheckingForUpdate(Appcast? appcast) {}
+
+  @override
+  void onUpdaterUpdateAvailable(AppcastItem? appcastItem) => _answered();
+
+  @override
+  void onUpdaterUpdateNotAvailable(UpdaterError? error) => _answered(); // Sparkle says "You're up to date".
+
+  @override
+  void onUpdaterUpdateDownloaded(AppcastItem? appcastItem) => _answered();
+
+  @override
+  void onUpdaterBeforeQuitForUpdate(AppcastItem? appcastItem) {}
 }
 
 /// The Android feed: {"version": "0.8", "build": 123, "url": "...apk", "notes": ["..."]}
