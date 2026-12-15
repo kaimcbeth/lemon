@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.17",
+    "date": "2026-12-15",
+    "title": "Lemon for Windows",
+    "changes": [
+      "Lemon now runs on Windows 10 and 11, with everything the Mac version has: the library, ratings, Soulseek downloads, playlists, the tag editor and the visualiser.",
+      "Download the installer from the website. It installs just for you and puts Lemon in the Start menu.",
+      "Deleting songs sends them to the Recycle Bin, and Show in File Explorer finds a song's file.",
+      "Lemon on Windows checks for new versions when it opens and updates itself after you say yes."
+    ]
+  },
+  {
     "version": "0.16",
     "date": "2026-12-15",
     "title": "See the covers when matching with MusicBrainz",

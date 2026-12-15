@@ -125,6 +125,67 @@ jobs:
             android.json
           if-no-files-found: warn
 
+  windows:
+    needs: check
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      # Android and Mac folders too, only so the icon tool finds every folder it expects.
+      - run: flutter create --platforms=windows,macos,android --org com.kaimcbeth --project-name lemon .
+      - run: bash tool/patch_platforms.sh
+      - run: flutter pub get && dart run flutter_launcher_icons
+      - run: bash tool/ci_step.sh "Windows build" flutter build windows --release --build-name "$(python tool/update_feeds.py version)" --build-number "$BUILD_NUMBER"
+      - name: Installer (Inno Setup)
+        run: |
+          ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          if [ ! -f "$ISCC" ]; then choco install innosetup -y --no-progress; fi
+          REL="$(cygpath -w "$PWD/build/windows/x64/runner/Release")"
+          bash tool/ci_step.sh "Windows installer" "$ISCC" /Q "/DAppVersion=$(python tool/update_feeds.py version)" \
+            "/DBuildNumber=$BUILD_NUMBER" "/DSourceDir=$REL" "/O$(cygpath -w "$PWD")" tool/windows_installer.iss
+          ls -la Lemon-windows-setup.exe
+      - name: Update feed (windows.json)
+        run: python tool/update_feeds.py windows Lemon-windows-setup.exe "$BUILD_NUMBER" windows.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lemon-windows
+          path: |
+            Lemon-windows-setup.exe
+            windows.json
+          if-no-files-found: warn
+      - name: Screenshots with sample songs
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $exe = "build\windows\x64\runner\Release\Lemon.exe"
+          $n = 1
+          foreach ($s in 'main','albums','rating','menu','welcome','soulseek','downloads','settings','vis0') {
+            $env:LEMON_DEMO = $s
+            $p = Start-Process -FilePath $exe -PassThru
+            Start-Sleep -Seconds 14
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("Lemon-windows-screen-$n-$s.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 3
+            $n++
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lemon-windows-screenshots
+          path: Lemon-windows-screen-*.png
+          if-no-files-found: ignore
+
   android-screens:
     needs: android
     runs-on: ubuntu-latest
@@ -154,8 +215,9 @@ jobs:
           if-no-files-found: ignore
 
   release:
-    needs: [macos, android, android-screens]
+    needs: [macos, android, android-screens, windows]
     # Pull requests are built and checked but never published.
+    # A Windows build that fails doesn't hold back the Mac and Android ones.
     if: always() && github.event_name != 'pull_request' && needs.macos.result == 'success' && needs.android.result == 'success'
     runs-on: ubuntu-latest
     permissions:
@@ -171,4 +233,4 @@ jobs:
           gh release delete latest -y --cleanup-tag -R "$GITHUB_REPOSITORY" || true
           gh release create latest dist/* -R "$GITHUB_REPOSITORY" --prerelease \
             --target "$GITHUB_SHA" --title "Lemon (latest build)" \
-            --notes "Automatic build ${BUILD_NUMBER} of ${GITHUB_SHA::7}. Mac: download Lemon-mac.zip. Android: Lemon-android.apk. appcast.xml and android.json are the in-app update feeds."
+            --notes "Automatic build ${BUILD_NUMBER} of ${GITHUB_SHA::7}. Mac: download Lemon-mac.zip. Android: Lemon-android.apk. Windows: Lemon-windows-setup.exe. appcast.xml, android.json and windows.json are the in-app update feeds."

@@ -277,7 +277,7 @@ class DuplicatesView extends StatelessWidget {
                           SizedBox(width: 50, child: Text(formatDuration(t.durationMs), style: dim, textAlign: TextAlign.right)),
                           SizedBox(width: 60, child: Text('${t.playCount} plays', style: dim, textAlign: TextAlign.right)),
                           IconButton(
-                            tooltip: 'Move this copy to the Trash',
+                            tooltip: 'Move this copy to the $trashName',
                             icon: const Icon(Icons.delete_outline, size: 18),
                             onPressed: () => onTrash([t]),
                           ),

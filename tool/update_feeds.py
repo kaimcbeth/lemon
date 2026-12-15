@@ -5,10 +5,11 @@
             Signs the zip with the Sparkle EdDSA key in $SPARKLE_PRIVATE_KEY
             (base64 of the 32-byte seed) and writes a Sparkle appcast.
   android:  python3 tool/update_feeds.py android Lemon-android.apk <build> android.json
+  windows:  python3 tool/update_feeds.py windows Lemon-windows-setup.exe <build> windows.json
 
 The version name and release notes come from the top entry of site/changelog.json.
 Download links point at the "latest" GitHub release, which the build replaces each
-time; the website redirects /appcast.xml and /update/android.json there.
+time; the website redirects /appcast.xml and /update/*.json there.
 """
 import base64
 import email.utils
@@ -89,12 +90,13 @@ def mac(archive: Path, build: int, out: Path):
     out.write_text(xml)
 
 
-def android(apk: Path, build: int, out: Path):
+def android(package: Path, build: int, out: Path):
+    """Also writes the Windows feed, which has the same shape."""
     c = latest_changes()
     out.write_text(json.dumps({
         "version": version_name(),
         "build": build,
-        "url": f"{RELEASE}/{apk.name}",
+        "url": f"{RELEASE}/{package.name}",
         "title": c.get("title", ""),
         "notes": c.get("changes", []),
     }, indent=2))
@@ -103,7 +105,7 @@ def android(apk: Path, build: int, out: Path):
 if __name__ == "__main__":
     if len(sys.argv) == 2 and sys.argv[1] == "version":
         print(version_name())
-    elif len(sys.argv) == 5 and sys.argv[1] in ("mac", "android"):
+    elif len(sys.argv) == 5 and sys.argv[1] in ("mac", "android", "windows"):
         fn = mac if sys.argv[1] == "mac" else android
         fn(Path(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4]))
     else:

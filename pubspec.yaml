@@ -10,6 +10,9 @@ dependencies:
   flutter:
     sdk: flutter
   just_audio: ^0.10.4
+  # Windows playback: just_audio has no Windows player of its own.
+  just_audio_media_kit: ^2.1.0
+  media_kit_libs_windows_audio: ^1.0.9
   file_picker: ^10.1.0
   desktop_drop: ^0.8.1
   sqlite3: ^2.7.5
@@ -37,6 +40,10 @@ flutter_launcher_icons:
   macos:
     generate: true
     image_path: "assets/icon/lemon_mac.png"
+  windows:
+    generate: true
+    image_path: "assets/icon/lemon.png"
+    icon_size: 256
 
 flutter:
   uses-material-design: true

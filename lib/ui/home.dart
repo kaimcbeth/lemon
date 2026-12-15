@@ -373,10 +373,11 @@ class _HomeScreenState extends State<HomeScreen> {
           const PopupMenuItem(value: 'rmpl', child: Text('Remove from Playlist')),
         const PopupMenuDivider(),
         if (Platform.isMacOS) const PopupMenuItem(value: 'reveal', child: Text('Show in Finder')),
+        if (Platform.isWindows) const PopupMenuItem(value: 'reveal', child: Text('Show in File Explorer')),
         PopupMenuItem(
           value: 'trash',
           child: Row(children: [
-            Expanded(child: Text(targets.length > 1 ? 'Move ${targets.length} Songs to Trash…' : 'Move to Trash…')),
+            Expanded(child: Text(targets.length > 1 ? 'Move ${targets.length} Songs to $trashName…' : 'Move to $trashName…')),
             Text(Platform.isMacOS ? '⌫' : 'Del', style: const TextStyle(color: Colors.white38)),
           ]),
         ),
@@ -401,7 +402,11 @@ class _HomeScreenState extends State<HomeScreen> {
       case 'clear':
         await _rate(targets, null);
       case 'reveal':
-        await Process.run('open', ['-R', targets.first.path]);
+        if (Platform.isWindows) {
+          await Process.run('explorer.exe', ['/select,${targets.first.path}']);
+        } else {
+          await Process.run('open', ['-R', targets.first.path]);
+        }
       case 'edit':
         await showTagEditor(context, lib, targets);
       case 'mb':
@@ -448,10 +453,10 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(_selected.clear);
     final moved = targets.length - failed;
     if (failed > 0) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Couldn't move $failed file(s) to the Trash.")));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Couldn't move $failed file(s) to the $trashName.")));
     } else if (!ask && moved > 0) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(moved == 1 ? 'Moved “${targets.first.title}” to the Trash.' : 'Moved $moved songs to the Trash.')));
+          content: Text(moved == 1 ? 'Moved “${targets.first.title}” to the $trashName.' : 'Moved $moved songs to the $trashName.')));
     }
   }
 
@@ -459,13 +464,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(targets.length == 1 ? 'Move “${targets.first.title}” to the Trash?' : 'Move ${targets.length} songs to the Trash?'),
-        content: Text(Platform.isMacOS
-            ? 'The files go to the Trash, so you can still get them back from there. A folder left with no music in it goes too.'
+        title: Text(targets.length == 1 ? 'Move “${targets.first.title}” to the $trashName?' : 'Move ${targets.length} songs to the $trashName?'),
+        content: Text(Platform.isMacOS || Platform.isWindows
+            ? 'The files go to the $trashName, so you can still get them back from there. A folder left with no music in it goes too.'
             : 'The files are deleted from this device. A folder left with no music in it is deleted too.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Move to Trash')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Move to $trashName')),
         ],
       ),
     );
