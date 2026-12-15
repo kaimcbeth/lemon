@@ -374,7 +374,7 @@ class _HomeScreenState extends State<HomeScreen> {
           value: 'trash',
           child: Row(children: [
             Expanded(child: Text(targets.length > 1 ? 'Move ${targets.length} Songs to Trash…' : 'Move to Trash…')),
-            Text(Platform.isMacOS ? '⌘⌫' : 'Del', style: const TextStyle(color: Colors.white38)),
+            Text(Platform.isMacOS ? '⌫' : 'Del', style: const TextStyle(color: Colors.white38)),
           ]),
         ),
         if (artist != null) ...[const PopupMenuDivider(), ..._artistPhotoItems(artist)],
@@ -435,7 +435,24 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _trash(List<Track> targets) async {
+  /// Moves [targets] to the Trash. With [ask] false (Cmd+Delete on Mac) there is
+  /// no prompt: the files still go to the Trash, where Put Back restores them.
+  Future<void> _trash(List<Track> targets, {bool ask = true}) async {
+    final ok = !ask || await _confirmTrash(targets);
+    if (!ok) return;
+    final failed = await lib.trashTracks(targets);
+    if (!mounted) return;
+    setState(_selected.clear);
+    final moved = targets.length - failed;
+    if (failed > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Couldn't move $failed file(s) to the Trash.")));
+    } else if (!ask && moved > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(moved == 1 ? 'Moved “${targets.first.title}” to the Trash.' : 'Moved $moved songs to the Trash.')));
+    }
+  }
+
+  Future<bool> _confirmTrash(List<Track> targets) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -449,13 +466,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
     );
-    if (ok != true) return;
-    final failed = await lib.trashTracks(targets);
-    if (!mounted) return;
-    setState(_selected.clear);
-    if (failed > 0) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Couldn't move $failed file(s) to the Trash.")));
-    }
+    return ok == true;
   }
 
   void _moveSelection(int delta) {
@@ -538,10 +549,12 @@ class _HomeScreenState extends State<HomeScreen> {
       if (s.isNotEmpty) showTagEditor(context, lib, s);
       return KeyEventResult.handled;
     }
-    // Cmd+Delete (as in Finder), or Delete / forward Delete on their own.
+    // Delete asks first; Cmd+Delete (as in Finder) moves straight to the Trash.
+    // Elsewhere files are deleted for good, so the prompt always shows.
     if (k == LogicalKeyboardKey.backspace || k == LogicalKeyboardKey.delete) {
       final s = _selectedTracks;
-      if (s.isNotEmpty) _trash(s);
+      final quick = Platform.isMacOS && HardwareKeyboard.instance.isMetaPressed;
+      if (s.isNotEmpty) _trash(s, ask: !quick);
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.space) {

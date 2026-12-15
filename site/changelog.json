@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.14",
+    "date": "2026-12-15",
+    "title": "Cmd+Delete moves to the Trash without asking",
+    "changes": [
+      "Press Delete to move the selected songs to the Trash; Lemon asks first.",
+      "Press Cmd+Delete to move them straight to the Trash without the question. A note at the bottom says what went, and Put Back in the Trash brings them back.",
+      "On Android, deleting always asks first, because there's no Trash there."
+    ]
+  },
+  {
     "version": "0.13",
     "date": "2026-12-15",
     "title": "Match with MusicBrainz copes when it's busy",
