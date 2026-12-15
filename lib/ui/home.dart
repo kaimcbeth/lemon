@@ -71,6 +71,9 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Track> _view = const [];
   Map<String, double> _albumAvg = const {}; // whole-library album averages
   Section _section = Section.music;
+
+  /// The library page (all music, or a playlist) that stays put while Soulseek, Downloads or Duplicates is open.
+  Section _libSection = Section.music;
   int? _playlistId;
   bool _dragging = false;
 
@@ -87,7 +90,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Timer? _saveViewTimer;
 
   Playlist? get _playlist =>
-      _section == Section.playlist ? lib.playlists.where((p) => p.id == _playlistId).firstOrNull : null;
+      _libSection == Section.playlist ? lib.playlists.where((p) => p.id == _playlistId).firstOrNull : null;
 
   // Double-click detection.
   DateTime _lastClick = DateTime(0);
@@ -148,7 +151,7 @@ class _HomeScreenState extends State<HomeScreen> {
         lib.createPlaylist('Rainy Sundays');
         lib.createPlaylist('Top Rated', smart: SmartRules(rules: [Rule(RuleField.rating, '>=', '9')]));
         setState(() {
-          _section = Section.playlist;
+          _section = _libSection = Section.playlist;
           _playlistId = pl.id;
           _sortKey = null;
         });
@@ -495,12 +498,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Cmd+F (Ctrl+F elsewhere): jump to the search box with its text selected.
   void _focusSearch() {
     if (_section != Section.music && _section != Section.playlist) {
-      setState(() {
-        _section = Section.music;
-        _playlistId = null;
-        _selected.clear();
-        _sortKey ??= SortKey.artist;
-      });
+      setState(() => _section = _libSection);
     }
     _searchFocus.requestFocus();
     _search.selection = TextSelection(baseOffset: 0, extentOffset: _search.text.length);
@@ -604,7 +602,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     setState(() {
-      _section = Section.music;
+      _section = _libSection = Section.music;
       _playlistId = null;
       _query = '';
       _search.clear();
@@ -910,6 +908,7 @@ class _HomeScreenState extends State<HomeScreen> {
         child: ListenableBuilder(
           listenable: Listenable.merge([lib, player, widget.client, widget.downloads]),
           builder: (context, _) {
+            final inLibrary = _section == Section.music || _section == Section.playlist;
             final pl = _playlist;
             final all = _searchFilter(pl == null ? lib.tracks : lib.tracksFor(pl));
             _albumAvg = albumAverages(lib.tracks);
@@ -951,17 +950,23 @@ class _HomeScreenState extends State<HomeScreen> {
                       section: _section,
                       onSection: (s) => setState(() {
                         _section = s;
+                        // Soulseek, Downloads and Duplicates sit on top of the library, so coming back to Music
+                        // finds it exactly as it was left.
+                        if (s != Section.music || _libSection == Section.music) return;
+                        _libSection = Section.music;
                         _playlistId = null;
                         _selected.clear();
                         _genre = _artist = _album = null;
                         _gridAlbum = null;
-                        if (s == Section.music) _sortKey ??= SortKey.artist;
+                        _sortKey ??= SortKey.artist;
                       }),
                       playlists: PlaylistSidebar(
                         library: lib,
-                        selectedId: _playlistId,
+                        selectedId: _section == Section.playlist ? _playlistId : null,
                         onSelect: (p) => setState(() {
-                          _section = Section.playlist;
+                          final same = _libSection == Section.playlist && _playlistId == p.id;
+                          _section = _libSection = Section.playlist;
+                          if (same) return;
                           _playlistId = p.id;
                           _selected.clear();
                           _genre = _artist = _album = null;
@@ -976,13 +981,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const VerticalDivider(width: 1),
                   Expanded(
-                    child: _section == Section.soulseek
-                        ? SoulseekView(client: widget.client, library: widget.library, downloads: widget.downloads, onOpenSettings: _openSettings)
-                        : _section == Section.downloads
-                        ? DownloadsView(downloads: widget.downloads, client: widget.client, onReveal: _revealInLibrary)
-                        : _section == Section.duplicates
-                        ? DuplicatesView(library: lib, onTrash: _trash)
-                        : _section == Section.playlist && _playlist != null && all.isEmpty && _query.isEmpty
+                    child: Stack(fit: StackFit.expand, children: [
+                      // The library stays built (just hidden) while another page is open, so its scroll position,
+                      // view, selection and search are all still there on the way back.
+                      Offstage(
+                        offstage: !inLibrary,
+                        child: TickerMode(
+                          enabled: inLibrary,
+                          child: _libSection == Section.playlist && _playlist != null && all.isEmpty && _query.isEmpty
                         ? _emptyPlaylist(_playlist!)
                         : lib.tracks.isEmpty
                         ? _emptyState()
@@ -1048,6 +1054,15 @@ class _HomeScreenState extends State<HomeScreen> {
                             Expanded(child: _trackTable(TrackColumns.standard)),
                             _statusBar(),
                           ]),
+                        ),
+                      ),
+                      if (_section == Section.soulseek)
+                        SoulseekView(client: widget.client, library: widget.library, downloads: widget.downloads, onOpenSettings: _openSettings)
+                      else if (_section == Section.downloads)
+                        DownloadsView(downloads: widget.downloads, client: widget.client, onReveal: _revealInLibrary)
+                      else if (_section == Section.duplicates)
+                        DuplicatesView(library: lib, onTrash: _trash),
+                    ]),
                   ),
                 ]),
               ),
