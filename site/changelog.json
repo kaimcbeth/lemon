@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.17",
+    "date": "2026-12-15",
+    "title": "Match with MusicBrainz saves again",
+    "changes": [
+      "Pressing Apply in Match with MusicBrainz now saves the new titles, album, year, track numbers and cover to your files. Before, it couldn't start saving at all and said \"Couldn't finish saving the changes\".",
+      "Edit Info saved the same way, so it gets the same fix.",
+      "If a song's file has gone missing, Lemon skips it instead of making an empty file in its place."
+    ]
+  },
+  {
     "version": "0.16",
     "date": "2026-12-15",
     "title": "See the covers when matching with MusicBrainz",
