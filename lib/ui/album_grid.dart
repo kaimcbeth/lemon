@@ -340,7 +340,7 @@ class _AlbumGridState extends State<AlbumGrid> {
       padding: const EdgeInsets.symmetric(horizontal: 10),
       // In a narrow window the labels and count step aside so the controls still fit.
       child: LayoutBuilder(builder: (context, box) {
-        final roomy = box.maxWidth > 1020;
+        final roomy = box.maxWidth > 1100;
         return Row(children: [
           if (widget.leading != null) ...[widget.leading!(roomy), const SizedBox(width: 16)],
           if (roomy) ...[const Text('Sort by:', style: label), const SizedBox(width: 6)],
