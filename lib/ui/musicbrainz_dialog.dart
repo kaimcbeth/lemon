@@ -8,7 +8,7 @@ import '../musicbrainz.dart';
 import '../tags.dart';
 import 'widgets.dart';
 
-/// "Fix with MusicBrainz": find the release, review the changes, apply.
+/// "Match with MusicBrainz": find the release, review the changes, apply.
 /// Nothing is written until you press Apply.
 Future<void> showMusicBrainzDialog(BuildContext context, LibraryStore library, List<Track> tracks) {
   return showDialog(context: context, builder: (_) => _MbDialog(library: library, tracks: tracks));
@@ -328,7 +328,7 @@ class _MbDialogState extends State<_MbDialog> {
       title: Row(children: [
         const Icon(Icons.auto_fix_high, color: kLemonColor),
         const SizedBox(width: 8),
-        Text(_step == _Step.search ? 'Fix with MusicBrainz' : 'Review changes'),
+        Text(_step == _Step.search ? 'Match with MusicBrainz' : 'Review changes'),
       ]),
       content: SizedBox(
         width: 640,

@@ -313,13 +313,16 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     final now = DateTime.now();
-    if (i == _lastClickIndex && now.difference(_lastClick) < const Duration(milliseconds: 400)) {
+    // Double-clicking the rating number clears it (DragRating does that), so
+    // clicks on it never count toward double-click-to-play.
+    final onRating = DragRating.pressedOnRating(e);
+    if (!onRating && i == _lastClickIndex && now.difference(_lastClick) < const Duration(milliseconds: 400)) {
       _lastClickIndex = -1;
       _playFrom(i);
       return;
     }
     _lastClick = now;
-    _lastClickIndex = i;
+    _lastClickIndex = onRating ? -1 : i;
     final kb = HardwareKeyboard.instance;
     setState(() {
       if (kb.isShiftPressed && _anchor != null && _anchor! < _view.length) {
@@ -355,13 +358,19 @@ class _HomeScreenState extends State<HomeScreen> {
         const PopupMenuItem(value: 'clear', child: Text('Clear Rating')),
         const PopupMenuDivider(),
         PopupMenuItem(value: 'edit', child: Text(targets.length > 1 ? 'Edit Info for ${targets.length} Songs…' : 'Edit Info…')),
-        const PopupMenuItem(value: 'mb', child: Text('Fix with MusicBrainz…')),
+        const PopupMenuItem(value: 'mb', child: Text('Match with MusicBrainz…')),
         const PopupMenuItem(value: 'addpl', child: Text('Add to Playlist…')),
         if (_playlist != null && !_playlist!.isSmart)
           const PopupMenuItem(value: 'rmpl', child: Text('Remove from Playlist')),
         const PopupMenuDivider(),
         if (Platform.isMacOS) const PopupMenuItem(value: 'reveal', child: Text('Show in Finder')),
-        const PopupMenuItem(value: 'trash', child: Text('Move to Trash…')),
+        PopupMenuItem(
+          value: 'trash',
+          child: Row(children: [
+            Expanded(child: Text(targets.length > 1 ? 'Move ${targets.length} Songs to Trash…' : 'Move to Trash…')),
+            Text(Platform.isMacOS ? '⌘⌫' : 'Del', style: const TextStyle(color: Colors.white38)),
+          ]),
+        ),
         if (artist != null) ...[const PopupMenuDivider(), ..._artistPhotoItems(artist)],
       ],
     );
@@ -425,7 +434,9 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(targets.length == 1 ? 'Move “${targets.first.title}” to the Trash?' : 'Move ${targets.length} songs to the Trash?'),
-        content: const Text('The files go to the Trash, so you can still get them back from there.'),
+        content: Text(Platform.isMacOS
+            ? 'The files go to the Trash, so you can still get them back from there. A folder left with no music in it goes too.'
+            : 'The files are deleted from this device. A folder left with no music in it is deleted too.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Move to Trash')),
@@ -508,6 +519,12 @@ class _HomeScreenState extends State<HomeScreen> {
       if (s.isNotEmpty) showTagEditor(context, lib, s);
       return KeyEventResult.handled;
     }
+    // Cmd+Delete (as in Finder), or Delete / forward Delete on their own.
+    if (k == LogicalKeyboardKey.backspace || k == LogicalKeyboardKey.delete) {
+      final s = _selectedTracks;
+      if (s.isNotEmpty) _trash(s);
+      return KeyEventResult.handled;
+    }
     if (k == LogicalKeyboardKey.space) {
       player.toggle();
       return KeyEventResult.handled;
@@ -541,6 +558,42 @@ class _HomeScreenState extends State<HomeScreen> {
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  /// Shows a song in the library: switches to Music, clears anything that
+  /// would hide it, selects it and scrolls it into the middle of the list.
+  Future<void> _revealInLibrary(String path) async {
+    final t = lib.tracks.where((t) => t.path == path).firstOrNull;
+    if (t == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text("That song isn't in your library yet. Give it a moment and try again."),
+        duration: Duration(seconds: 2),
+      ));
+      return;
+    }
+    setState(() {
+      _section = Section.music;
+      _playlistId = null;
+      _query = '';
+      _search.clear();
+      _genre = _artist = _album = null;
+      if (_albumView) _gridAlbum = _gridGroup == GridGroup.artists ? artistKey(t) : albumKey(t);
+      _selected
+        ..clear()
+        ..add(t.id);
+    });
+    // Let the list rebuild with the song in it before scrolling to it.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    final i = _view.indexWhere((v) => v.id == t.id);
+    if (i < 0) return;
+    _anchor = i;
+    if (_scroll.hasClients) {
+      final pos = _scroll.position;
+      final top = i * kRowHeight - (pos.viewportDimension - kRowHeight) / 2;
+      _scroll.jumpTo(top.clamp(0.0, pos.maxScrollExtent).toDouble());
+    }
+    _focus.requestFocus();
   }
 
   // ------------------------------------------------------------ album view
@@ -874,7 +927,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: _section == Section.soulseek
                         ? SoulseekView(client: widget.client, library: widget.library, downloads: widget.downloads, onOpenSettings: _openSettings)
                         : _section == Section.downloads
-                        ? DownloadsView(downloads: widget.downloads, client: widget.client)
+                        ? DownloadsView(downloads: widget.downloads, client: widget.client, onReveal: _revealInLibrary)
                         : _section == Section.duplicates
                         ? DuplicatesView(library: lib, onTrash: _trash)
                         : _section == Section.playlist && _playlist != null && all.isEmpty && _query.isEmpty

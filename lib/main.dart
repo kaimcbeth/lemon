@@ -10,6 +10,7 @@ import 'library.dart';
 import 'player.dart';
 import 'soulseek/client.dart';
 import 'soulseek/shares.dart';
+import 'ui/confetti.dart';
 import 'ui/home.dart';
 import 'ui/mobile.dart';
 import 'updater.dart';
@@ -102,6 +103,7 @@ class LemonApp extends StatelessWidget {
       scaffoldMessengerKey: Updater.messengerKey,
       navigatorKey: Updater.navigatorKey,
       debugShowCheckedModeBanner: false,
+      builder: (context, child) => Confetti(perfectTens: library.perfectTens, child: child!),
       theme: ThemeData(
         colorScheme: scheme,
         useMaterial3: true,
