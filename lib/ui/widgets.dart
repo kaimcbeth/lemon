@@ -347,7 +347,15 @@ enum TrackColumns {
 
   /// Under the album grid: #, Title, Artist, Album, Time, Plays, Rating, Date Added.
   albums,
+
+  /// The Tracks view: taller rows with each song's cover next to its title.
+  tracks;
+
+  double get rowHeight => this == tracks ? kBigRowHeight : kRowHeight;
 }
+
+/// Row height in the Tracks view (room for a small cover).
+const kBigRowHeight = 40.0;
 
 const _standardCols = [
   _Col(SortKey.track, '#', width: 34, right: true),
@@ -379,6 +387,17 @@ String formatDateAdded(int ms) {
   final m = d.minute.toString().padLeft(2, '0');
   return '${d.month}/${d.day}/${d.year}, $h:$m ${d.hour < 12 ? 'am' : 'pm'}';
 }
+
+const _tracksCols = [
+  _Col(SortKey.title, 'Title', flex: 4),
+  _Col(SortKey.artist, 'Artist', flex: 3),
+  _Col(SortKey.album, 'Album', flex: 3),
+  _Col(SortKey.genre, 'Genre', flex: 2),
+  _Col(SortKey.time, 'Time', width: 52, right: true),
+  _Col(SortKey.plays, 'Plays', width: 48, right: true),
+  _Col(SortKey.rating, 'Rating', width: 56, right: true),
+  _Col(SortKey.added, 'Date Added', width: 130),
+];
 
 String _cell(Track t, SortKey k) => switch (k) {
       SortKey.track => t.trackNo?.toString() ?? '',
@@ -424,7 +443,11 @@ class TrackTable extends StatelessWidget {
   Widget _cells({required Widget Function(_Col) build, Widget? lead}) {
     return Row(children: [
       SizedBox(width: 22, child: lead),
-      for (final c in columns == TrackColumns.albums ? _albumCols : _standardCols)
+      for (final c in switch (columns) {
+        TrackColumns.standard => _standardCols,
+        TrackColumns.albums => _albumCols,
+        TrackColumns.tracks => _tracksCols,
+      })
         if (c.width != null)
           SizedBox(width: c.width, child: build(c))
         else
@@ -467,7 +490,7 @@ class TrackTable extends StatelessWidget {
       Expanded(
         child: ListView.builder(
           controller: scroll,
-          itemExtent: kRowHeight,
+          itemExtent: columns.rowHeight,
           itemCount: tracks.length,
           itemBuilder: (context, i) {
             final t = tracks[i];
@@ -485,6 +508,18 @@ class TrackTable extends StatelessWidget {
                       : null,
                   build: (c) => c.key == SortKey.rating
                       ? DragRating(rating: t.rating, onCommit: (v) => onRate(t, v))
+                      : columns == TrackColumns.tracks && c.key == SortKey.title
+                      ? Row(children: [
+                          ArtworkThumb(path: t.path, size: kBigRowHeight - 8, radius: 3),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(t.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: style.copyWith(
+                                    fontSize: 13, fontWeight: FontWeight.w500, color: isCurrent ? kLemonColor : null)),
+                          ),
+                        ])
                       : Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: Text(

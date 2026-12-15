@@ -21,6 +21,7 @@ import 'playlists_ui.dart';
 import 'soulseek_view.dart';
 import 'musicbrainz_dialog.dart';
 import 'tag_editor.dart';
+import 'view_switch.dart';
 import 'walkthrough.dart';
 import 'widgets.dart';
 
@@ -74,6 +75,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Album view (cover grid on top, the selected album's songs underneath).
   bool _albumView = false;
+  bool _tracksView = false; // the big list with covers
   AlbumSort _albumSort = AlbumSort.artist;
   GridGroup _gridGroup = GridGroup.albums;
   bool _albumAscending = true;
@@ -100,6 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _albumView = lib.getSetting('library_view') == 'albums';
+    _tracksView = lib.getSetting('library_view') == 'tracks';
     _albumSort = AlbumSort.parse(lib.getSetting('album_sort'));
     _gridGroup = GridGroup.parse(lib.getSetting('album_group'));
     if (!AlbumSort.forGroup(_gridGroup).contains(_albumSort)) _albumSort = AlbumSort.artist;
@@ -158,6 +161,8 @@ class _HomeScreenState extends State<HomeScreen> {
         await openVisualizer(context, player, widget.analyzer, demo: true, preset: int.parse(widget.demo!.substring(3)));
       case 'duplicates':
         setState(() => _section = Section.duplicates);
+      case 'tracks':
+        setState(() => _tracksView = true);
       case 'artists':
         setState(() {
           _albumView = true;
@@ -460,12 +465,13 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     // Keep the row on screen.
     if (_scroll.hasClients) {
-      final top = i * kRowHeight;
+      final row = _rowHeight;
+      final top = i * row;
       final pos = _scroll.position;
       if (top < pos.pixels) {
         _scroll.jumpTo(top);
-      } else if (top + kRowHeight > pos.pixels + pos.viewportDimension) {
-        _scroll.jumpTo(math.min(pos.maxScrollExtent, top + kRowHeight - pos.viewportDimension));
+      } else if (top + row > pos.pixels + pos.viewportDimension) {
+        _scroll.jumpTo(math.min(pos.maxScrollExtent, top + row - pos.viewportDimension));
       }
     }
   }
@@ -491,6 +497,18 @@ class _HomeScreenState extends State<HomeScreen> {
         (HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isControlPressed)) {
       _focusSearch();
       return KeyEventResult.handled;
+    }
+    // Cmd+1 / 2 / 3 / 4: Songs, Tracks, Albums, Artists.
+    final library = _section == Section.music || _section == Section.playlist;
+    if (e is KeyDownEvent &&
+        library &&
+        (HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isControlPressed)) {
+      final i = [LogicalKeyboardKey.digit1, LogicalKeyboardKey.digit2, LogicalKeyboardKey.digit3, LogicalKeyboardKey.digit4]
+          .indexOf(e.logicalKey);
+      if (i >= 0) {
+        _setView(LibraryView.values[i]);
+        return KeyEventResult.handled;
+      }
     }
     // Typing in the search box must not rate songs.
     final ctx = FocusManager.instance.primaryFocus?.context;
@@ -599,7 +617,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (widget.demo != null) return;
     _saveViewTimer?.cancel();
     _saveViewTimer = Timer(const Duration(milliseconds: 400), () {
-      lib.setSetting('library_view', _albumView ? 'albums' : 'songs');
+      lib.setSetting('library_view', _albumView ? 'albums' : (_tracksView ? 'tracks' : 'songs'));
       lib.setSetting('album_sort', _albumSort.name);
       lib.setSetting('album_group', _gridGroup.name);
       lib.setSetting('album_ascending', '$_albumAscending');
@@ -608,17 +626,34 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  void _setAlbumView(bool on) {
-    if (on == _albumView) return;
+  LibraryView get _libraryView => !_albumView
+      ? (_tracksView ? LibraryView.tracks : LibraryView.songs)
+      : _gridGroup == GridGroup.artists
+          ? LibraryView.artists
+          : LibraryView.albums;
+
+  /// Browse, Tracks, Albums or Artists (the switch at the top left, or Cmd+1 to 4).
+  void _setView(LibraryView v) {
+    if (v == _libraryView) return;
     setState(() {
-      _albumView = on;
+      _albumView = v == LibraryView.albums || v == LibraryView.artists;
+      _tracksView = v == LibraryView.tracks;
+      if (_albumView) {
+        _gridGroup = v == LibraryView.artists ? GridGroup.artists : GridGroup.albums;
+        if (!AlbumSort.forGroup(_gridGroup).contains(_albumSort)) _albumSort = AlbumSort.artist;
+      }
       _gridAlbum = null;
       _genre = _artist = _album = null;
       _selected.clear();
       _anchor = null;
     });
     _saveViewSettings();
+    _focus.requestFocus();
   }
+
+  double get _rowHeight => !_albumView && _tracksView ? kBigRowHeight : kRowHeight;
+
+  Widget _viewSwitch({bool compact = false}) => ViewSwitch(value: _libraryView, onChanged: _setView, compact: compact);
 
   void _selectGridAlbum(Album? a) {
     setState(() {
@@ -645,7 +680,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _albumLayout(List<Track> all, List<Album> albums) {
     return LayoutBuilder(builder: (context, box) {
-      final gridHeight = (box.maxHeight * _gridShare).clamp(120.0, math.max(120.0, box.maxHeight - 140)).toDouble();
+      var gridHeight = (box.maxHeight * _gridShare).clamp(120.0, math.max(120.0, box.maxHeight - 140)).toDouble();
+      final artist = _gridGroup == GridGroup.artists ? albums.where((a) => a.key == _gridAlbum).firstOrNull : null;
+      // A short album doesn't need the whole song area: give the empty space to the covers.
+      const divider = 5.0, statusBar = 22.0;
+      final fixed = divider + statusBar + (artist != null ? _kArtistHeaderHeight : 0);
+      final songsNeeded = (kRowHeight + 2) + _view.length * kRowHeight + 4;
+      if (_gridAlbum != null && box.maxHeight - gridHeight - fixed > songsNeeded) {
+        gridHeight = box.maxHeight - fixed - songsNeeded;
+      }
       return Column(children: [
         SizedBox(
           height: gridHeight,
@@ -665,15 +708,7 @@ class _HomeScreenState extends State<HomeScreen> {
               _saveViewSettings();
             },
             group: _gridGroup,
-            onGroup: (g) {
-              setState(() {
-                _gridGroup = g;
-                _gridAlbum = null;
-                _selected.clear();
-                if (!AlbumSort.forGroup(g).contains(_albumSort)) _albumSort = AlbumSort.artist;
-              });
-              _saveViewSettings();
-            },
+            leading: (roomy) => _viewSwitch(compact: !roomy),
             coverSize: _coverSize,
             onCoverSize: (v) {
               setState(() => _coverSize = v);
@@ -689,6 +724,7 @@ class _HomeScreenState extends State<HomeScreen> {
             onVerticalDragUpdate: (d) {
               setState(() => _gridShare = ((gridHeight + d.delta.dy) / box.maxHeight).clamp(0.2, 0.85));
             },
+            onVerticalDragStart: (_) => setState(() => _gridShare = gridHeight / box.maxHeight),
             onVerticalDragEnd: (_) => _saveViewSettings(),
             child: Container(
               height: 5,
@@ -697,24 +733,24 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
-        if (_gridGroup == GridGroup.artists ? albums.where((a) => a.key == _gridAlbum).firstOrNull : null
-            case final artist?)
-          _artistHeader(artist),
+        if (artist != null) _artistHeader(artist),
         Expanded(child: _trackTable(TrackColumns.albums)),
         _statusBar(),
       ]);
     });
   }
 
+  static const _kArtistHeaderHeight = 84.0;
+
   /// Above the songs of the chosen artist: their photo, name and numbers.
   Widget _artistHeader(Album a) {
-    final rated = a.ratedCount;
     final facts = [
       artistSummary(a),
-      if (rated > 0) 'average rating ${a.averageRating.toStringAsFixed(1)}',
+      if (a.hasAverage) 'average rating ${a.averageRating.toStringAsFixed(1)}',
       if (a.plays > 0) '${a.plays} play${a.plays == 1 ? '' : 's'}',
     ].join(' · ');
     return Container(
+      height: _kArtistHeaderHeight,
       color: const Color(0xFF242426),
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       child: Row(children: [
@@ -927,7 +963,16 @@ class _HomeScreenState extends State<HomeScreen> {
                         ? _emptyState()
                         : _albumView
                         ? _albumLayout(all, albums)
+                        : _tracksView
+                        ? Column(children: [
+                            _songsToolbar(),
+                            const Divider(height: 1),
+                            Expanded(child: _trackTable(TrackColumns.tracks)),
+                            _statusBar(),
+                          ])
                         : Column(children: [
+                            _songsToolbar(),
+                            const Divider(height: 1),
                             SizedBox(
                               height: 170,
                               child: Row(children: [
@@ -1009,38 +1054,20 @@ class _HomeScreenState extends State<HomeScreen> {
     return Container(
       height: 22,
       color: const Color(0xFF232325),
-      child: Stack(alignment: Alignment.center, children: [
-        Text('${_view.length} songs, $time', style: const TextStyle(fontSize: 11, color: Colors.white54)),
-        Positioned(
-          left: 6,
-          top: 0,
-          bottom: 0,
-          child: Row(children: [
-            _viewButton(Icons.view_list, 'Song list', !_albumView, () => _setAlbumView(false)),
-            const SizedBox(width: 2),
-            _viewButton(Icons.grid_view, 'Album grid', _albumView, () => _setAlbumView(true)),
-          ]),
-        ),
-      ]),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      alignment: Alignment.center,
+      child: Text('${_view.length} songs, $time',
+          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.white54)),
     );
   }
 
-  Widget _viewButton(IconData icon, String tip, bool active, VoidCallback onTap) => Tooltip(
-        message: tip,
-        waitDuration: const Duration(milliseconds: 500),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(4),
-          child: Container(
-            width: 26,
-            height: 18,
-            decoration: BoxDecoration(
-              color: active ? kLemonColor.withValues(alpha: 0.2) : null,
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Icon(icon, size: 14, color: active ? kLemonColor : Colors.white54),
-          ),
-        ),
+  /// Above the song list: the view switch (the album grid has it in its own toolbar).
+  Widget _songsToolbar() => Container(
+        height: 36,
+        color: const Color(0xFF262628),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.centerLeft,
+        child: _viewSwitch(),
       );
 
   Widget _emptyState() {

@@ -36,7 +36,15 @@ class Album {
   double get totalRating => _ratings.fold(0.0, (a, r) => a + r);
 
   /// Average of the rated songs, or -1 when none are rated.
-  double get averageRating => _ratings.isEmpty ? -1 : totalRating / _ratings.length;
+  double get averageRating => hasAverage ? totalRating / _ratings.length : -1;
+
+  /// Singles and EPs this short don't get an album average.
+  static const minTracksForAverage = 4;
+
+  /// An average only means something once most of the songs are rated (more than half),
+  /// and, for albums, when it isn't a single (fewer than [minTracksForAverage] songs).
+  bool get hasAverage =>
+      _ratings.isNotEmpty && _ratings.length * 2 > tracks.length && (isArtist || tracks.length >= minTracksForAverage);
 }
 
 String albumKey(Track t) => '${t.browseArtist}\u0000${t.browseAlbum}';
@@ -100,7 +108,9 @@ List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending, {Gri
   }
 
   int cmp(Album a, Album b) {
-    if (sort.isRating && (a.ratedCount == 0) != (b.ratedCount == 0)) return a.ratedCount == 0 ? 1 : -1;
+    // Nothing to rank by (no ratings, or for averages too few): last either way.
+    bool ranked(Album x) => sort == AlbumSort.averageRating ? x.hasAverage : x.ratedCount > 0;
+    if (sort.isRating && ranked(a) != ranked(b)) return ranked(a) ? -1 : 1;
     var c = switch (sort) {
       AlbumSort.artist => _cmpStr(a.artist, b.artist),
       AlbumSort.title => _cmpStr(a.title, b.title),
@@ -147,14 +157,13 @@ String artistSummary(Album a) {
 
 String _num(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
 
-/// The line under a tile's name when sorting by rating, e.g. "Avg 8.4 · 12 rated".
+/// The line under a tile's name when sorting by rating, e.g. "Total 98" or "Avg 8.4".
 String ratingSummary(Album a, AlbumSort sort) {
   if (a.ratedCount == 0) return 'Not rated';
-  final n = a.tracks.length;
-  final rated = a.ratedCount == n ? '$n rated' : '${a.ratedCount} of $n rated';
-  return sort == AlbumSort.totalRating
-      ? 'Total ${_num(a.totalRating)} · $rated'
-      : 'Avg ${a.averageRating.toStringAsFixed(1)} · $rated';
+  if (sort == AlbumSort.averageRating && !a.hasAverage) {
+    return !a.isArtist && a.tracks.length < Album.minTracksForAverage ? 'Single' : 'Too few rated';
+  }
+  return sort == AlbumSort.totalRating ? 'Total ${_num(a.totalRating)}' : 'Avg ${a.averageRating.toStringAsFixed(1)}';
 }
 
 const kMinCoverSize = 90.0;
@@ -174,7 +183,7 @@ class AlbumGrid extends StatefulWidget {
     required this.ascending,
     required this.onSort,
     required this.group,
-    required this.onGroup,
+    this.leading,
     required this.coverSize,
     required this.onCoverSize,
   });
@@ -188,7 +197,9 @@ class AlbumGrid extends StatefulWidget {
   final bool ascending;
   final void Function(AlbumSort sort, bool ascending) onSort;
   final GridGroup group;
-  final ValueChanged<GridGroup> onGroup;
+
+  /// Shown at the left of the toolbar (the Songs / Albums / Artists switch). Told whether there's room for labels.
+  final Widget Function(bool roomy)? leading;
   final double coverSize;
   final ValueChanged<double> onCoverSize;
 
@@ -273,7 +284,7 @@ class _AlbumGridState extends State<AlbumGrid> {
                 child: Text(_find.text.isEmpty ? 'No $noun' : 'No $noun match “${_find.text.trim()}”',
                     style: const TextStyle(color: Colors.white38)))
             : LayoutBuilder(builder: (context, box) {
-                final tile = widget.coverSize + 28;
+                final tile = widget.coverSize + 12; // the cover, its selection ring and a small gap
                 final columns = ((box.maxWidth - 16) / tile).floor().clamp(1, 1000);
                 return Listener(
                   // A click on the empty space between covers clears the selection.
@@ -293,7 +304,7 @@ class _AlbumGridState extends State<AlbumGrid> {
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: columns,
                       mainAxisExtent: widget.coverSize + (widget.sort.isRating || artists ? 62 : 46),
-                      mainAxisSpacing: 6,
+                      mainAxisSpacing: 2,
                     ),
                     itemCount: shown.length,
                     itemBuilder: (context, i) {
@@ -324,20 +335,14 @@ class _AlbumGridState extends State<AlbumGrid> {
   Widget _toolbar(int count) {
     const label = TextStyle(fontSize: 12, color: Colors.white70);
     return Container(
-      height: 30,
+      height: 36,
       color: const Color(0xFF262628),
       padding: const EdgeInsets.symmetric(horizontal: 10),
       // In a narrow window the labels and count step aside so the controls still fit.
       child: LayoutBuilder(builder: (context, box) {
-        final roomy = box.maxWidth > 900;
+        final roomy = box.maxWidth > 1100;
         return Row(children: [
-          if (roomy) ...[const Text('Show:', style: label), const SizedBox(width: 6)],
-          _Dropdown<GridGroup>(
-            value: widget.group,
-            items: {for (final g in GridGroup.values) g: g.label},
-            onChanged: widget.onGroup,
-          ),
-          const SizedBox(width: 14),
+          if (widget.leading != null) ...[widget.leading!(roomy), const SizedBox(width: 16)],
           if (roomy) ...[const Text('Sort by:', style: label), const SizedBox(width: 6)],
           _Dropdown<AlbumSort>(
             value: widget.sort,
@@ -548,7 +553,7 @@ class _AlbumTileState extends State<AlbumTile> {
           ),
         const SizedBox(height: 6),
         SizedBox(
-          width: s + 20,
+          width: s + 8,
           child: Text(
             a.title,
             maxLines: 1,
