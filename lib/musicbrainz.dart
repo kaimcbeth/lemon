@@ -61,25 +61,88 @@ int _int(dynamic v) => v is int ? v : int.tryParse('$v') ?? 0;
 
 String _esc(String s) => s.replaceAll(RegExp(r'([+\-&|!(){}\[\]^"~*?:\\/])'), r'\$1');
 
-class MusicBrainz {
-  MusicBrainz({HttpClient? client}) : _http = client ?? HttpClient();
-  final HttpClient _http;
-  DateTime _last = DateTime(0);
+/// A MusicBrainz problem, worded for people (no "Exception:" in front).
+class MusicBrainzException implements Exception {
+  MusicBrainzException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
 
-  Future<dynamic> _get(String path, Map<String, String> query) async {
-    // Be polite: at most one request per second.
-    final wait = const Duration(milliseconds: 1100) - DateTime.now().difference(_last);
-    if (!wait.isNegative) await Future<void>.delayed(wait);
-    _last = DateTime.now();
-    final uri = Uri.https('musicbrainz.org', '/ws/2/$path', {...query, 'fmt': 'json'});
-    final req = await _http.getUrl(uri).timeout(const Duration(seconds: 15));
-    req.headers.set(HttpHeaders.userAgentHeader, _ua);
-    req.headers.set(HttpHeaders.acceptHeader, 'application/json');
-    final res = await req.close().timeout(const Duration(seconds: 20));
-    final body = await res.transform(utf8.decoder).join();
-    if (res.statusCode == 503) throw Exception('MusicBrainz is busy right now. Try again in a moment.');
-    if (res.statusCode != 200) throw Exception('MusicBrainz said ${res.statusCode}.');
-    return jsonDecode(body);
+class MusicBrainz {
+  MusicBrainz({HttpClient? client, Uri? base, this.minGap = const Duration(milliseconds: 1100), this.retryDelay = const Duration(seconds: 2)})
+      : _http = client ?? HttpClient(),
+        _base = base ?? Uri.https('musicbrainz.org', '/ws/2/');
+  final HttpClient _http;
+  final Uri _base;
+
+  /// Time between requests (MusicBrainz asks for at most one a second).
+  final Duration minGap;
+
+  /// First wait after "busy"; doubles each time.
+  final Duration retryDelay;
+
+  static const maxAttempts = 4;
+
+  /// Called before each automatic retry (so the app can say it's still trying).
+  void Function()? onRetry;
+
+  DateTime _last = DateTime(0);
+  Future<void> _queue = Future.value();
+
+  /// Runs requests one after another, a polite gap apart, and tries again a few
+  /// times (waiting longer each time) when MusicBrainz is busy or unreachable.
+  Future<dynamic> _get(String path, Map<String, String> query) {
+    final done = Completer<dynamic>();
+    _queue = _queue.then((_) async {
+      try {
+        done.complete(await _getWithRetries(path, query));
+      } catch (e, st) {
+        done.completeError(e, st);
+      }
+    });
+    return done.future;
+  }
+
+  Future<dynamic> _getWithRetries(String path, Map<String, String> query) async {
+    var delay = retryDelay;
+    for (var attempt = 1;; attempt++) {
+      final wait = minGap - DateTime.now().difference(_last);
+      if (!wait.isNegative) await Future<void>.delayed(wait);
+      _last = DateTime.now();
+      Duration? retryAfter;
+      try {
+        final uri = _base.resolve(path).replace(queryParameters: {...query, 'fmt': 'json'});
+        final req = await _http.getUrl(uri).timeout(const Duration(seconds: 15));
+        req.headers.set(HttpHeaders.userAgentHeader, _ua);
+        req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+        final res = await req.close().timeout(const Duration(seconds: 20));
+        final body = await res.transform(utf8.decoder).join();
+        if (res.statusCode == 200) return jsonDecode(body);
+        if (res.statusCode != 503 && res.statusCode != 429 && res.statusCode < 500) {
+          throw MusicBrainzException(res.statusCode == 404
+              ? "MusicBrainz doesn't have that any more. Search again and pick another one."
+              : 'MusicBrainz answered with an error (${res.statusCode}).');
+        }
+        final ra = int.tryParse(res.headers.value('retry-after') ?? '');
+        if (ra != null) retryAfter = Duration(seconds: ra.clamp(1, 15));
+        if (attempt >= maxAttempts) {
+          throw MusicBrainzException('MusicBrainz is very busy right now. Wait a minute and try again.');
+        }
+      } on MusicBrainzException {
+        rethrow;
+      } on FormatException {
+        throw MusicBrainzException("MusicBrainz sent something Lemon couldn't read. Try again in a moment.");
+      } catch (_) {
+        // No connection, timeout and the like.
+        if (attempt >= maxAttempts) {
+          throw MusicBrainzException("Couldn't reach MusicBrainz. Check you're online and try again.");
+        }
+      }
+      onRetry?.call();
+      await Future<void>.delayed(retryAfter != null && retryAfter > delay ? retryAfter : delay);
+      delay *= 2;
+    }
   }
 
   static MbRelease _release(Map<String, dynamic> r, {MbTrack? track}) {
@@ -187,6 +250,24 @@ class MusicBrainz {
 }
 
 // ---------------------------------------------------------------- matching
+
+/// Orders album search results for [songCount] songs: the same number of
+/// tracks first, then releases big enough to hold every song (fewest extra
+/// tracks first, e.g. a deluxe edition), then smaller ones (closest first).
+/// Ties keep MusicBrainz's own best-match order.
+List<MbRelease> rankReleases(List<MbRelease> releases, int songCount) {
+  int group(MbRelease r) => r.trackCount == songCount ? 0 : (r.trackCount > songCount ? 1 : 2);
+  final indexed = [for (var i = 0; i < releases.length; i++) (i, releases[i])];
+  indexed.sort((a, b) {
+    final ga = group(a.$2), gb = group(b.$2);
+    if (ga != gb) return ga.compareTo(gb);
+    final da = (a.$2.trackCount - songCount).abs(), db = (b.$2.trackCount - songCount).abs();
+    if (da != db) return da.compareTo(db);
+    if (a.$2.score != b.$2.score) return b.$2.score.compareTo(a.$2.score);
+    return a.$1.compareTo(b.$1);
+  });
+  return [for (final (_, r) in indexed) r];
+}
 
 String normTitle(String s) => s
     .toLowerCase()
