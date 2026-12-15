@@ -7,7 +7,8 @@
       "Select one or more songs and press Cmd+Delete (or just Delete) to move their files to the Trash. Right-click still works too, and right-clicking an album in the grid offers its whole album.",
       "Moving to the Trash no longer goes through Finder, so it can't be blocked by a Finder permission. Files land in the Trash with Put Back, so nothing is lost by mistake.",
       "If a song's folder has no music left afterwards (only cover art, rip logs and the like), the folder goes to the Trash too, so you aren't left with empty album folders.",
-      "On Android, long-press a song and choose Delete file, as before. Its emptied folder is cleaned up the same way."
+      "On Android, long-press a song and choose Delete file, as before. Its emptied folder is cleaned up the same way.",
+      "Fix with MusicBrainz is now called Match with MusicBrainz. It works the same way."
     ]
   },
   {
