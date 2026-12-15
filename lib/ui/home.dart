@@ -360,7 +360,13 @@ class _HomeScreenState extends State<HomeScreen> {
           const PopupMenuItem(value: 'rmpl', child: Text('Remove from Playlist')),
         const PopupMenuDivider(),
         if (Platform.isMacOS) const PopupMenuItem(value: 'reveal', child: Text('Show in Finder')),
-        const PopupMenuItem(value: 'trash', child: Text('Move to Trash…')),
+        PopupMenuItem(
+          value: 'trash',
+          child: Row(children: [
+            Expanded(child: Text(targets.length > 1 ? 'Move ${targets.length} Songs to Trash…' : 'Move to Trash…')),
+            Text(Platform.isMacOS ? '⌘⌫' : 'Del', style: const TextStyle(color: Colors.white38)),
+          ]),
+        ),
         if (artist != null) ...[const PopupMenuDivider(), ..._artistPhotoItems(artist)],
       ],
     );
@@ -424,7 +430,9 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(targets.length == 1 ? 'Move “${targets.first.title}” to the Trash?' : 'Move ${targets.length} songs to the Trash?'),
-        content: const Text('The files go to the Trash, so you can still get them back from there.'),
+        content: Text(Platform.isMacOS
+            ? 'The files go to the Trash, so you can still get them back from there. A folder left with no music in it goes too.'
+            : 'The files are deleted from this device. A folder left with no music in it is deleted too.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Move to Trash')),
@@ -505,6 +513,12 @@ class _HomeScreenState extends State<HomeScreen> {
     if (k == LogicalKeyboardKey.keyI && (HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isControlPressed)) {
       final s = _selectedTracks;
       if (s.isNotEmpty) showTagEditor(context, lib, s);
+      return KeyEventResult.handled;
+    }
+    // Cmd+Delete (as in Finder), or Delete / forward Delete on their own.
+    if (k == LogicalKeyboardKey.backspace || k == LogicalKeyboardKey.delete) {
+      final s = _selectedTracks;
+      if (s.isNotEmpty) _trash(s);
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.space) {
