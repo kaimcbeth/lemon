@@ -69,6 +69,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final Set<int> _selected = {};
   int? _anchor;
   List<Track> _view = const [];
+  Map<String, double> _albumAvg = const {}; // whole-library album averages
   Section _section = Section.music;
   int? _playlistId;
   bool _dragging = false;
@@ -845,6 +846,7 @@ class _HomeScreenState extends State<HomeScreen> {
           lib.setSetting(columnOrderSettingKey(columns), layout.serialize());
           setState(() => _columnLayout[columns] = layout);
         },
+        albumAverages: _albumAvg,
         onSort: (k) => setState(() {
           if (k == _sortKey) {
             _ascending = !_ascending;
@@ -897,12 +899,13 @@ class _HomeScreenState extends State<HomeScreen> {
           builder: (context, _) {
             final pl = _playlist;
             final all = _searchFilter(pl == null ? lib.tracks : lib.tracksFor(pl));
+            _albumAvg = albumAverages(lib.tracks);
             var albums = const <Album>[];
             if (_albumView) {
               albums = groupAlbums(all, _albumSort, _albumAscending, group: _gridGroup);
               final sel = _gridAlbum == null ? null : albums.where((a) => a.key == _gridAlbum).firstOrNull;
               if (sel == null) _gridAlbum = null;
-              _view = sortTracks(sel?.tracks ?? all, _sortKey, _ascending);
+              _view = sortTracks(sel?.tracks ?? all, _sortKey, _ascending, albumAverage: _albumAvg);
             }
             final genres = _distinct(all.map((t) => t.browseGenre));
             final inGenre = _genre == null ? all : all.where((t) => t.browseGenre == _genre).toList();
@@ -910,7 +913,7 @@ class _HomeScreenState extends State<HomeScreen> {
             final inArtist = _artist == null ? inGenre : inGenre.where((t) => t.browseArtist == _artist).toList();
             final albumNames = _distinct(inArtist.map((t) => t.browseAlbum));
             final inAlbum = _album == null ? inArtist : inArtist.where((t) => t.browseAlbum == _album).toList();
-            if (!_albumView) _view = sortTracks(inAlbum, _sortKey, _ascending);
+            if (!_albumView) _view = sortTracks(inAlbum, _sortKey, _ascending, albumAverage: _albumAvg);
 
             return Column(children: [
               PlayerBar(

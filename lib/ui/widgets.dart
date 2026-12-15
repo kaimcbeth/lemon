@@ -365,6 +365,7 @@ const _standardCols = [
   _Col(SortKey.genre, 'Genre', flex: 2),
   _Col(SortKey.time, 'Time', width: 52, right: true),
   _Col(SortKey.rating, 'Rating', width: 56, right: true),
+  _Col(SortKey.albumAverage, 'Album Avg', width: 86, right: true),
   _Col(SortKey.plays, 'Plays', width: 48, right: true),
   _Col(SortKey.path, 'File Path', flex: 4),
 ];
@@ -399,6 +400,7 @@ const _tracksCols = [
   _Col(SortKey.time, 'Time', width: 52, right: true),
   _Col(SortKey.plays, 'Plays', width: 48, right: true),
   _Col(SortKey.rating, 'Rating', width: 56, right: true),
+  _Col(SortKey.albumAverage, 'Album Avg', width: 86, right: true),
   _Col(SortKey.added, 'Date Added', width: 130),
   _Col(SortKey.path, 'File Path', flex: 4),
 ];
@@ -484,6 +486,7 @@ String _cell(Track t, SortKey k) => switch (k) {
       SortKey.plays => t.playCount > 0 ? '${t.playCount}' : '',
       SortKey.added => formatDateAdded(t.dateAdded),
       SortKey.path => t.path,
+      SortKey.albumAverage => '', // filled in by TrackTable, which knows the averages
     };
 
 class TrackTable extends StatelessWidget {
@@ -502,7 +505,11 @@ class TrackTable extends StatelessWidget {
     this.columns = TrackColumns.standard,
     this.layout,
     this.onLayout,
+    this.albumAverages = const {},
   });
+
+  /// Album averages by [albumKeyOf], for the Album Avg column (see [albumAverages]).
+  final Map<String, double> albumAverages;
 
   final void Function(Track track, double? rating) onRate;
   final TrackColumns columns;
@@ -625,12 +632,17 @@ class TrackTable extends StatelessWidget {
                       : Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: Text(
-                      _cell(t, c.key),
+                      c.key == SortKey.albumAverage
+                          ? (albumAverages[albumKeyOf(t)]?.toStringAsFixed(1) ?? '')
+                          : _cell(t, c.key),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: c.right ? TextAlign.right : TextAlign.left,
                       style: c.key == SortKey.rating
                           ? style.copyWith(color: kLemonColor, fontWeight: FontWeight.w600)
+                          // Quiet on purpose: it's about the album, not this song.
+                          : c.key == SortKey.albumAverage
+                          ? style.copyWith(fontSize: 11, color: Colors.white38)
                           : (isCurrent ? style.copyWith(color: kLemonColor) : style),
                     ),
                   ),

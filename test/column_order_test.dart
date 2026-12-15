@@ -8,7 +8,7 @@ void main() {
   test('no saved layout gives the default columns, all shown', () {
     final l = ColumnLayout.parse(TrackColumns.standard, null);
     expect(l.order, [SortKey.track, SortKey.title, SortKey.artist, SortKey.album, SortKey.genre, SortKey.time,
-        SortKey.rating, SortKey.plays, SortKey.path]);
+        SortKey.rating, SortKey.albumAverage, SortKey.plays, SortKey.path]);
     expect(l.hidden, isEmpty);
     expect(ColumnLayout.standard(TrackColumns.albums).serialize(), 'track,title,artist,album,genre,time,plays,rating,added,path');
   });
@@ -75,7 +75,7 @@ void main() {
     await g.up();
     await tester.pump();
     expect(got!.visible, [SortKey.track, SortKey.rating, SortKey.title, SortKey.artist, SortKey.album, SortKey.genre, SortKey.time,
-        SortKey.plays, SortKey.path]);
+        SortKey.albumAverage, SortKey.plays, SortKey.path]);
 
     // Tapping a header still sorts.
     SortKey? sorted;
