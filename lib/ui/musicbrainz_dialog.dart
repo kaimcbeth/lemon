@@ -53,9 +53,15 @@ class _MbDialogState extends State<_MbDialog> {
     return (counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).first.key;
   }
 
+  /// Shown while Lemon waits for a busy MusicBrainz and tries again.
+  String? _status;
+
   @override
   void initState() {
     super.initState();
+    _mb.onRetry = () {
+      if (mounted) setState(() => _status = 'MusicBrainz is busy. Trying again…');
+    };
     _search();
   }
 
@@ -75,23 +81,21 @@ class _MbDialogState extends State<_MbDialog> {
       var r = _single
           ? await _mb.searchRecording(_artist.text, _title.text)
           : await _mb.searchReleases(_artist.text, _title.text);
-      if (!_single) {
-        // Albums with the same number of tracks as you selected come first.
-        final n = widget.tracks.length;
-        r = [...r]..sort((a, b) {
-            final da = (a.trackCount - n).abs(), db = (b.trackCount - n).abs();
-            return da != db ? da.compareTo(db) : b.score.compareTo(a.score);
-          });
-      }
+      if (!_single) r = rankReleases(r, widget.tracks.length);
       if (!mounted) return;
       setState(() {
         _results = r;
         if (r.isEmpty) _error = 'Nothing found. Try fewer or different words.';
       });
     } catch (e) {
-      if (mounted) setState(() => _error = "Couldn't reach MusicBrainz: ${e.toString().replaceFirst('Exception: ', '')}");
+      if (mounted) setState(() => _error = _friendly(e));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _status = null;
+        });
+      }
     }
   }
 
@@ -125,11 +129,19 @@ class _MbDialogState extends State<_MbDialog> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = "Couldn't load that release: $e");
+      if (mounted) setState(() => _error = _friendly(e));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _status = null;
+        });
+      }
     }
   }
+
+  static String _friendly(Object e) =>
+      e is MusicBrainzException ? e.message : "Something went wrong talking to MusicBrainz. Try again in a moment.";
 
   Map<String, String> _changesFor(int i) {
     final j = _match[i];
@@ -194,14 +206,22 @@ class _MbDialogState extends State<_MbDialog> {
       Text(
         _single
             ? 'Pick the release this song is from.'
-            : 'Pick the release that matches your ${widget.tracks.length} songs. Ones with the same number of tracks are listed first.',
+            : 'Pick the release that matches your ${widget.tracks.length} songs. Ones with the same number of tracks come first, then bigger ones (like deluxe editions) that can hold them all.',
         style: const TextStyle(fontSize: 12, color: Colors.white54),
       ),
       const SizedBox(height: 6),
       SizedBox(
         height: 340,
         child: _busy
-            ? const Center(child: CircularProgressIndicator())
+            ? Center(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const CircularProgressIndicator(),
+                  if (_status != null) ...[
+                    const SizedBox(height: 12),
+                    Text(_status!, style: const TextStyle(fontSize: 12, color: Colors.white54)),
+                  ],
+                ]),
+              )
             : _results.isEmpty
                 ? Center(child: Text(_error ?? '', style: const TextStyle(color: Colors.white54)))
                 : ListView.separated(

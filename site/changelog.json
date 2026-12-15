@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.13",
+    "date": "2026-12-15",
+    "title": "Match with MusicBrainz copes when it's busy",
+    "changes": [
+      "When MusicBrainz is busy, Lemon now waits and tries again by itself (it says so while it waits) instead of stopping with an error.",
+      "If it still can't get through, the message says plainly what to do, without technical words in front.",
+      "Picking an album for your songs: releases with the same number of tracks still come first, then bigger ones like deluxe editions that can hold all your songs, then smaller ones. Songs that aren't on the release you pick are left as they are."
+    ]
+  },
+  {
     "version": "0.12",
     "date": "2026-12-15",
     "title": "A little party for every 10/10, and double-click to clear a rating",

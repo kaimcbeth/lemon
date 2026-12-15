@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemon/library.dart';
 import 'package:lemon/musicbrainz.dart';
@@ -24,5 +27,73 @@ void main() {
   test('title normalising ignores track numbers and punctuation', () {
     expect(normTitle('07. Run the Tape!'), 'run the tape');
     expect(titleSimilarity('Run_the_Tape', 'Run the Tape'), 1.0);
+  });
+
+  MbRelease rel(String id, int tracks, {int score = 100}) =>
+      MbRelease(id: id, title: 'Singularity', artist: 'Northlane', trackCount: tracks, score: score);
+
+  test('12 songs: exact count first, then releases that can hold them all, then smaller', () {
+    final ranked = rankReleases([rel('cd10', 10), rel('dig10', 10), rel('deluxe20', 20), rel('d13', 13), rel('e12', 12)], 12);
+    expect(ranked.map((r) => r.id), ['e12', 'd13', 'deluxe20', 'cd10', 'dig10']);
+  });
+
+  group('busy MusicBrainz', () {
+    late HttpServer server;
+    late int requests;
+    late int failFirst;
+    late int status;
+
+    setUp(() async {
+      requests = 0;
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((req) {
+        requests++;
+        if (requests <= failFirst) {
+          req.response.statusCode = status;
+        } else {
+          req.response.write(jsonEncode({
+            'releases': [
+              {'id': 'r1', 'title': 'Singularity', 'track-count': 10}
+            ]
+          }));
+        }
+        req.response.close();
+      });
+    });
+    tearDown(() => server.close(force: true));
+
+    MusicBrainz mb() => MusicBrainz(
+        base: Uri.parse('http://127.0.0.1:${server.port}/ws/2/'),
+        minGap: Duration.zero,
+        retryDelay: const Duration(milliseconds: 10));
+
+    test('tries again by itself and succeeds', () async {
+      failFirst = 2;
+      status = 503;
+      var retries = 0;
+      final client = mb()..onRetry = () => retries++;
+      final r = await client.searchReleases('Northlane', 'Singularity');
+      expect(r.single.id, 'r1');
+      expect(requests, 3);
+      expect(retries, 2);
+    });
+
+    test('gives up with a plain message, no "Exception:"', () async {
+      failFirst = 100;
+      status = 503;
+      final f = mb().searchReleases('Northlane', 'Singularity');
+      await expectLater(
+          f,
+          throwsA(isA<MusicBrainzException>()
+              .having((e) => e.toString(), 'text', startsWith('MusicBrainz is very busy'))));
+      expect(requests, MusicBrainz.maxAttempts);
+    });
+
+    test('does not retry a missing release', () async {
+      failFirst = 100;
+      status = 404;
+      await expectLater(mb().searchReleases('a', 'b'), throwsA(isA<MusicBrainzException>()));
+      expect(requests, 1);
+    });
   });
 }
