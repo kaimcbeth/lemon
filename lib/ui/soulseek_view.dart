@@ -382,9 +382,12 @@ class _SlotBadge extends StatelessWidget {
 // ------------------------------------------------------------------ downloads screen
 
 class DownloadsView extends StatelessWidget {
-  const DownloadsView({super.key, required this.downloads, required this.client});
+  const DownloadsView({super.key, required this.downloads, required this.client, this.onReveal});
   final DownloadManager downloads;
   final SoulseekClient client;
+
+  /// Shows a finished song in the library (double-click its row).
+  final void Function(String path)? onReveal;
 
   @override
   Widget build(BuildContext context) {
@@ -425,7 +428,13 @@ class DownloadsView extends StatelessWidget {
                         DlState.transferring || DlState.converting => kLemonColor,
                         _ => Colors.white54,
                       };
-                      return Padding(
+                      final reveal = it.state == DlState.done && it.output != null && onReveal != null
+                          ? () => onReveal!(it.output!)
+                          : null;
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onDoubleTap: reveal,
+                        child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                         child: Row(children: [
                           Expanded(
@@ -460,8 +469,14 @@ class DownloadsView extends StatelessWidget {
                           ),
                           if (it.state == DlState.failed)
                             IconButton(tooltip: 'Try again', icon: const Icon(Icons.refresh, size: 18), onPressed: () => downloads.retry(it)),
+                          if (reveal != null)
+                            IconButton(
+                                tooltip: 'Show in library (or double-click the song)',
+                                icon: const Icon(Icons.library_music, size: 18),
+                                onPressed: reveal),
                           IconButton(tooltip: 'Remove from list', icon: const Icon(Icons.close, size: 18), onPressed: () => downloads.remove(it)),
                         ]),
+                      ),
                       );
                     },
                   ),
