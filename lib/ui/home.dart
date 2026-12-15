@@ -618,7 +618,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _albumLayout(List<Track> all, List<Album> albums) {
     return LayoutBuilder(builder: (context, box) {
-      final gridHeight = (box.maxHeight * _gridShare).clamp(120.0, math.max(120.0, box.maxHeight - 140)).toDouble();
+      var gridHeight = (box.maxHeight * _gridShare).clamp(120.0, math.max(120.0, box.maxHeight - 140)).toDouble();
+      final artist = _gridGroup == GridGroup.artists ? albums.where((a) => a.key == _gridAlbum).firstOrNull : null;
+      // A short album doesn't need the whole song area: give the empty space to the covers.
+      const divider = 5.0, statusBar = 22.0;
+      final fixed = divider + statusBar + (artist != null ? _kArtistHeaderHeight : 0);
+      final songsNeeded = (kRowHeight + 2) + _view.length * kRowHeight + 4;
+      if (_gridAlbum != null && box.maxHeight - gridHeight - fixed > songsNeeded) {
+        gridHeight = box.maxHeight - fixed - songsNeeded;
+      }
       return Column(children: [
         SizedBox(
           height: gridHeight,
@@ -654,6 +662,7 @@ class _HomeScreenState extends State<HomeScreen> {
             onVerticalDragUpdate: (d) {
               setState(() => _gridShare = ((gridHeight + d.delta.dy) / box.maxHeight).clamp(0.2, 0.85));
             },
+            onVerticalDragStart: (_) => setState(() => _gridShare = gridHeight / box.maxHeight),
             onVerticalDragEnd: (_) => _saveViewSettings(),
             child: Container(
               height: 5,
@@ -662,14 +671,14 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
-        if (_gridGroup == GridGroup.artists ? albums.where((a) => a.key == _gridAlbum).firstOrNull : null
-            case final artist?)
-          _artistHeader(artist),
+        if (artist != null) _artistHeader(artist),
         Expanded(child: _trackTable(TrackColumns.albums)),
         _statusBar(),
       ]);
     });
   }
+
+  static const _kArtistHeaderHeight = 84.0;
 
   /// Above the songs of the chosen artist: their photo, name and numbers.
   Widget _artistHeader(Album a) {
@@ -680,6 +689,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (a.plays > 0) '${a.plays} play${a.plays == 1 ? '' : 's'}',
     ].join(' · ');
     return Container(
+      height: _kArtistHeaderHeight,
       color: const Color(0xFF242426),
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       child: Row(children: [
