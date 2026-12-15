@@ -79,6 +79,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _albumAscending = true;
   double _coverSize = kDefaultCoverSize;
   double _gridShare = 0.62; // how much of the height the grid gets
+  final _columnOrder = <TrackColumns, List<SortKey>>{}; // dragged column order, per table
   String? _gridAlbum;
   Timer? _saveViewTimer;
 
@@ -107,6 +108,9 @@ class _HomeScreenState extends State<HomeScreen> {
     _coverSize = (double.tryParse(lib.getSetting('album_cover_size') ?? '') ?? kDefaultCoverSize)
         .clamp(kMinCoverSize, kMaxCoverSize);
     _gridShare = (double.tryParse(lib.getSetting('album_grid_share') ?? '') ?? _gridShare).clamp(0.2, 0.85);
+    for (final c in TrackColumns.values) {
+      _columnOrder[c] = parseColumnOrder(c, lib.getSetting(columnOrderSettingKey(c)));
+    }
     if (widget.demo != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _runDemo());
     } else if (lib.getSetting('onboarded') == null) {
@@ -747,6 +751,12 @@ class _HomeScreenState extends State<HomeScreen> {
         ascending: _ascending,
         scroll: _scroll,
         columns: columns,
+        order: _columnOrder[columns],
+        onReorder: (order) {
+          final saved = order == null ? defaultColumnOrder(columns) : order.map((k) => k.name).join(',');
+          lib.setSetting(columnOrderSettingKey(columns), saved);
+          setState(() => _columnOrder[columns] = parseColumnOrder(columns, saved));
+        },
         onSort: (k) => setState(() {
           if (k == _sortKey) {
             _ascending = !_ascending;

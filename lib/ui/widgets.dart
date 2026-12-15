@@ -379,6 +379,44 @@ String formatDateAdded(int ms) {
   return '${d.month}/${d.day}/${d.year}, $h:$m ${d.hour < 12 ? 'am' : 'pm'}';
 }
 
+const _defaultOrder = {
+  TrackColumns.standard: _standardCols,
+  TrackColumns.albums: _albumCols,
+};
+
+/// The settings key that remembers a table's column order.
+String columnOrderSettingKey(TrackColumns c) => 'column_order_${c.name}';
+
+/// The default column order of a table, as a comma-separated string.
+String defaultColumnOrder(TrackColumns c) => _defaultOrder[c]!.map((col) => col.key.name).join(',');
+
+/// Reads a saved column order ("title,artist,#...") back into a full order for [c].
+/// Unknown names are dropped and any column missing from the saved list is added
+/// at the end, so a column added in a later version still shows up.
+List<SortKey> parseColumnOrder(TrackColumns c, String? saved) {
+  final defaults = [for (final col in _defaultOrder[c]!) col.key];
+  final out = <SortKey>[];
+  for (final name in (saved ?? '').split(',')) {
+    final k = SortKey.values.where((k) => k.name == name.trim()).firstOrNull;
+    if (k != null && defaults.contains(k) && !out.contains(k)) out.add(k);
+  }
+  for (final k in defaults) {
+    if (!out.contains(k)) out.add(k);
+  }
+  return out;
+}
+
+/// [order] with [moved] put where [target] is. Dragging right lands it after
+/// the target, dragging left lands it before.
+List<SortKey> moveColumn(List<SortKey> order, SortKey moved, SortKey target) {
+  final from = order.indexOf(moved);
+  final to = order.indexOf(target);
+  if (from < 0 || to < 0 || from == to) return order;
+  return [...order]
+    ..removeAt(from)
+    ..insert(to, moved);
+}
+
 String _cell(Track t, SortKey k) => switch (k) {
       SortKey.track => t.trackNo?.toString() ?? '',
       SortKey.title => t.title,
@@ -405,10 +443,31 @@ class TrackTable extends StatelessWidget {
     required this.scroll,
     required this.onRate,
     this.columns = TrackColumns.standard,
+    this.order,
+    this.onReorder,
   });
 
   final void Function(Track track, double? rating) onRate;
   final TrackColumns columns;
+
+  /// Column order to show; null shows the default order.
+  final List<SortKey>? order;
+
+  /// Called with the new order when a header is dragged onto another, or with
+  /// null when the person picks Reset Column Order.
+  final ValueChanged<List<SortKey>?>? onReorder;
+
+  List<_Col> get _cols {
+    final all = _defaultOrder[columns]!;
+    final keys = order ?? [for (final c in all) c.key];
+    return [
+      for (final k in keys)
+        for (final c in all)
+          if (c.key == k) c,
+    ];
+  }
+
+  List<SortKey> get _keys => [for (final c in _cols) c.key];
 
   final List<Track> tracks;
   final Track? current;
@@ -423,7 +482,7 @@ class TrackTable extends StatelessWidget {
   Widget _cells({required Widget Function(_Col) build, Widget? lead}) {
     return Row(children: [
       SizedBox(width: 22, child: lead),
-      for (final c in columns == TrackColumns.albums ? _albumCols : _standardCols)
+      for (final c in _cols)
         if (c.width != null)
           SizedBox(width: c.width, child: build(c))
         else
@@ -441,8 +500,9 @@ class TrackTable extends StatelessWidget {
         color: const Color(0xFF262628),
         child: _cells(build: (c) {
           final active = c.key == sortKey;
-          return InkWell(
+          final label = InkWell(
             onTap: () => onSort(c.key),
+            onSecondaryTapUp: onReorder == null ? null : (d) => _headerMenu(context, d.globalPosition),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Row(
@@ -460,6 +520,13 @@ class TrackTable extends StatelessWidget {
                 ],
               ),
             ),
+          );
+          if (onReorder == null) return label;
+          return _ReorderableHeader(
+            col: c,
+            keys: _keys,
+            onMove: (moved) => onReorder!(moveColumn(_keys, moved, c.key)),
+            child: label,
           );
         }),
       ),
@@ -503,6 +570,66 @@ class TrackTable extends StatelessWidget {
         ),
       ),
     ]);
+  }
+}
+
+extension on TrackTable {
+  Future<void> _headerMenu(BuildContext context, Offset at) async {
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final pick = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(at & const Size(1, 1), Offset.zero & overlay.size),
+      items: const [PopupMenuItem(value: 'reset', child: Text('Reset Column Order'))],
+    );
+    if (pick == 'reset') onReorder?.call(null);
+  }
+}
+
+/// A column header that can be dragged sideways onto another header to move
+/// that column. While a header is dragged over this one, a lemon bar shows
+/// which side it will land on.
+class _ReorderableHeader extends StatelessWidget {
+  const _ReorderableHeader({required this.col, required this.keys, required this.onMove, required this.child});
+
+  final _Col col;
+  final List<SortKey> keys;
+  final ValueChanged<SortKey> onMove;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return DragTarget<SortKey>(
+      onWillAcceptWithDetails: (d) => d.data != col.key,
+      onAcceptWithDetails: (d) => onMove(d.data),
+      builder: (context, candidates, _) {
+        final moving = candidates.whereType<SortKey>().firstOrNull;
+        // Coming from the left lands after this column, from the right before it.
+        final after = moving != null && keys.indexOf(moving) < keys.indexOf(col.key);
+        final bar = BorderSide(color: kLemonColor, width: 2);
+        return Container(
+          decoration: BoxDecoration(
+            border: moving == null ? null : Border(left: after ? BorderSide.none : bar, right: after ? bar : BorderSide.none),
+          ),
+          child: Draggable<SortKey>(
+            data: col.key,
+            axis: Axis.horizontal,
+            dragAnchorStrategy: pointerDragAnchorStrategy,
+            feedback: Material(
+              color: const Color(0xFF3A3A3C),
+              elevation: 4,
+              borderRadius: BorderRadius.circular(4),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                child: Text(col.label,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: kLemonColor)),
+              ),
+            ),
+            childWhenDragging: Opacity(opacity: 0.35, child: child),
+            child: MouseRegion(cursor: SystemMouseCursors.grab, child: child),
+          ),
+        );
+      },
+    );
   }
 }
 
