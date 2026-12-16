@@ -1,12 +1,32 @@
 [
   {
-    "version": "0.18",
+    "version": "0.20",
     "date": "2026-12-16",
     "title": "Safe to keep your music on a NAS",
     "changes": [
       "If the music folder can't be reached (for example your NAS is off, or your Mac is away from home), Lemon now leaves your library alone and tells you, instead of forgetting every song along with its play count and playlist places.",
       "When you move your music to a new folder (like copying it onto a NAS) and choose that folder in Lemon, your songs keep their play counts, last played dates and places in playlists.",
       "Once the folder is back, press Rescan and everything carries on as before."
+    ]
+  },
+  {
+    "version": "0.19",
+    "date": "2026-12-16",
+    "title": "Space plays the song you picked",
+    "changes": [
+      "Select a song and press Space to play it straight away. Before, Space only paused and resumed whatever was already playing.",
+      "Press Space again to pause, and once more to carry on. With nothing selected, Space pauses and resumes as before."
+    ]
+  },
+  {
+    "version": "0.18",
+    "date": "2026-12-16",
+    "title": "Get MP3s from YouTube",
+    "changes": [
+      "Downloads has a new box at the top: paste a YouTube link and press Get MP3. Lemon fetches just the sound, turns it into an MP3 at your chosen quality and adds it to your library.",
+      "Paste a playlist link to get every song in it, one after another.",
+      "Songs land in your music folder under YouTube, then the artist. Lemon fills in the artist and title from the video (\"Artist - Song (Official Video)\" becomes Artist / Song) and uses the video's picture as the cover.",
+      "If a video can't be downloaded (private, removed, age-limited), the list says why, and you can try again."
     ]
   },
   {
