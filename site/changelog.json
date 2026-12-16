@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.23",
+    "date": "2026-12-16",
+    "title": "Safe to keep your music on a NAS",
+    "changes": [
+      "If the music folder can't be reached (for example your NAS is off, or your Mac is away from home), Lemon now leaves your library alone and tells you, instead of forgetting every song along with its play count and playlist places.",
+      "When you move your music to a new folder (like copying it onto a NAS) and choose that folder in Lemon, your songs keep their play counts, last played dates and places in playlists.",
+      "Once the folder is back, press Rescan and everything carries on as before."
+    ]
+  },
+  {
     "version": "0.22",
     "date": "2026-12-16",
     "title": "Fairer album scores",

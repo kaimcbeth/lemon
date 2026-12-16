@@ -613,11 +613,36 @@ function run(argv) {
   }
 
   Future<void> setMusicFolder(String folder) async {
+    final old = musicFolder;
+    if (old != null && old.isNotEmpty && !p.equals(old, folder)) await _followMovedSongs(old, folder);
     musicFolder = folder;
     setSetting('music_folder', folder);
     _freshFolder = true;
     notifyListeners();
     await scan();
+  }
+
+  /// When the music folder moves (say, copied onto a NAS), points each song at
+  /// its copy in the new folder, so play counts, last played and playlist
+  /// places come along instead of starting again.
+  Future<void> _followMovedSongs(String oldFolder, String newFolder) async {
+    final moves = <String, String>{};
+    for (final r in _db.select('SELECT path FROM tracks')) {
+      final path = r['path'] as String;
+      if (p.isWithin(oldFolder, path)) moves[path] = p.join(newFolder, p.relative(path, from: oldFolder));
+    }
+    if (moves.isEmpty) return;
+    final found = await Isolate.run(() => {
+          for (final e in moves.entries)
+            if (File(e.value).existsSync()) e.key: e.value,
+        });
+    if (found.isEmpty) return;
+    _db.execute('BEGIN');
+    final stmt = _db.prepare('UPDATE OR IGNORE tracks SET path = ? WHERE path = ?');
+    found.forEach((from, to) => stmt.execute([to, from]));
+    stmt.dispose();
+    _db.execute('COMMIT');
+    _load();
   }
 
   /// Finds new, changed and removed MP3s in the music folder.
@@ -630,10 +655,22 @@ function run(argv) {
     lastError = null;
     notifyListeners();
     try {
+      // A music folder on a NAS vanishes when the NAS is off or the Mac is away
+      // from home. Scanning then would find nothing and forget every song, with
+      // its play count and playlist places, so wait until it is back instead.
+      if (!await Directory(folder).exists()) {
+        lastError = "Can't reach the music folder. If it's on your NAS, connect to it in Finder, then press Rescan.";
+        return;
+      }
       final found = await _listInBackground(folder);
       final existing = <String, Row>{
         for (final r in _db.select('SELECT path, mtime, size FROM tracks')) r['path'] as String: r,
       };
+      if (found.isEmpty && existing.isNotEmpty) {
+        lastError = 'No songs found in the music folder, so the library was left as it was. '
+            "If it's on your NAS, check it's connected, then press Rescan.";
+        return;
+      }
       final toRead = <String>[];
       found.forEach((path, st) {
         final e = existing[path];
