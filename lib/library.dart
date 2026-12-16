@@ -131,17 +131,24 @@ String albumKeyOf(Track t) => '${t.browseArtist}\u0000${t.browseAlbum}';
   return (all: matched == songs.length, matched: matched, total: songs.length);
 }
 
-/// The score of each album in [tracks] that has at least one rated song (see [bayesianScore]).
+/// The score of each album in [tracks] that has more than half its songs rated (see [bayesianScore]).
 Map<String, double> albumScores(Iterable<Track> tracks, RatingPrior prior) {
-  final rated = <String, int>{}, sum = <String, double>{};
+  final count = <String, int>{}, rated = <String, int>{}, sum = <String, double>{};
   for (final t in tracks) {
-    if (t.rating == null) continue;
     final k = albumKeyOf(t);
+    count[k] = (count[k] ?? 0) + 1;
+    if (t.rating == null) continue;
     rated[k] = (rated[k] ?? 0) + 1;
     sum[k] = (sum[k] ?? 0) + t.rating!;
   }
-  return {for (final e in rated.entries) e.key: bayesianScore(sum[e.key]!, e.value, prior)!};
+  return {
+    for (final e in rated.entries)
+      if (hasEnoughRatedForScore(e.value, count[e.key]!)) e.key: bayesianScore(sum[e.key]!, e.value, prior)!,
+  };
 }
+
+/// An album only gets a score once most of its songs are rated: more than half.
+bool hasEnoughRatedForScore(int rated, int songs) => rated > 0 && rated * 2 > songs;
 
 int _cmpStr(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
 
