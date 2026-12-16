@@ -1,12 +1,23 @@
 [
   {
-    "version": "0.26",
+    "version": "0.27",
     "date": "2026-12-16",
     "title": "A page for every artist",
     "changes": [
       "Double-click an artist in the Artists view to open a full page for them: a big photo, their score, how many albums, songs, hours and plays, and Play and Shuffle buttons.",
       "Their albums sit in a row, oldest first. Click one to list just its songs, click it again to see everything, or double-click to play it.",
       "Press Esc or the Artists button at the top to go back."
+    ]
+  },
+  {
+    "version": "0.26",
+    "date": "2026-12-16",
+    "title": "See your favourite eras",
+    "changes": [
+      "New Timeline page in the sidebar: a chart of your ratings by release year, so you can see which eras you love most.",
+      "Switch between Years and Decades. Lemon names your favourite decade and best year, and marks the favourite on the chart with a star.",
+      "Each year is scored like albums are, so a year with one lucky 10 doesn't beat a year full of 9s. The dashed line is your overall average.",
+      "Hover a point to see its score, how many songs are rated and its top album. Click it to list that year's albums, best first, with a button to play each."
     ]
   },
   {
