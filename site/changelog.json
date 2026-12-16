@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.22",
+    "date": "2026-12-16",
+    "title": "Fairer album scores",
+    "changes": [
+      "Albums now get a score instead of a plain average. It's the average of the rated songs padded with five pretend songs rated at your overall average, so a short EP with a few great songs no longer beats a long album that's great all the way through. This is called a Bayesian average.",
+      "The score is now the one album rating. It shows with a small star in the corner of every cover whatever you sort by, and singles and part-rated albums get one too.",
+      "The Average Rating and Total Rating sorts are gone; sort by Score instead.",
+      "Artists get a score once they have at least 10 rated songs.",
+      "The Album Avg column is now Album Score.",
+      "Settings has a new Album Scores slider for how many pretend songs to add. More means short releases have to work harder; 0 turns it off.",
+      "On Android, scores show in the Artists list and under each album."
+    ]
+  },
+  {
     "version": "0.21",
     "date": "2026-12-16",
     "title": "Lemon for Windows",
