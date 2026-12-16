@@ -1,12 +1,22 @@
 [
   {
-    "version": "0.27",
+    "version": "0.28",
     "date": "2026-12-16",
     "title": "A page for every artist",
     "changes": [
       "Double-click an artist in the Artists view to open a full page for them: a big photo, their score, how many albums, songs, hours and plays, and Play and Shuffle buttons.",
       "Their albums sit in a row, oldest first. Click one to list just its songs, click it again to see everything, or double-click to play it.",
       "Press Esc or the Artists button at the top to go back."
+    ]
+  },
+  {
+    "version": "0.27",
+    "date": "2026-12-16",
+    "title": "Edit genres",
+    "changes": [
+      "Right-click a genre in the Genre column and choose Rename Genre… to rename it on every song that has it. Rename it to a genre you already have and the two are merged into one.",
+      "Right-click songs and choose Set Genre… to give them a genre without opening Edit Info.",
+      "Wherever you type a genre, including Edit Info, Lemon suggests the genres already in your library, so the same genre doesn't end up spelled three different ways."
     ]
   },
   {

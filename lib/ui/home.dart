@@ -20,6 +20,7 @@ import 'artist_page.dart';
 import 'artist_photo.dart';
 import 'playlists_ui.dart';
 import 'soulseek_view.dart';
+import 'genre_dialog.dart';
 import 'musicbrainz_dialog.dart';
 import 'tag_editor.dart';
 import 'timeline.dart';
@@ -393,6 +394,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const PopupMenuItem(value: 'clear', child: Text('Clear Rating')),
         const PopupMenuDivider(),
         PopupMenuItem(value: 'edit', child: Text(targets.length > 1 ? 'Edit Info for ${targets.length} Songs…' : 'Edit Info…')),
+        const PopupMenuItem(value: 'genre', child: Text('Set Genre…')),
         const PopupMenuItem(value: 'mb', child: Text('Match with MusicBrainz…')),
         const PopupMenuItem(value: 'addpl', child: Text('Add to Playlist…')),
         if (_playlist != null && !_playlist!.isSmart)
@@ -435,6 +437,8 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       case 'edit':
         await showTagEditor(context, lib, targets);
+      case 'genre':
+        await showGenreDialog(context, lib, targets);
       case 'mb':
         await showMusicBrainzDialog(context, lib, targets);
       case 'addpl':
@@ -444,6 +448,30 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(_selected.clear);
       case 'trash':
         await _trash(targets);
+    }
+    _focus.requestFocus();
+  }
+
+  /// Right-click on a genre in the browser: rename it everywhere (or merge it into another).
+  Future<void> _genreMenu(String genre, Offset position) async {
+    final unknown = genre == 'Unknown Genre' && lib.tracks.every((t) => t.genre != genre);
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(position & const Size(1, 1), Offset.zero & overlay.size),
+      items: [
+        PopupMenuItem(value: 'rename', child: Text(unknown ? 'Set Genre…' : 'Rename Genre…')),
+      ],
+    );
+    if (!mounted || choice != 'rename') return;
+    final tracks = lib.tracks.where((t) => t.browseGenre == genre).toList();
+    final renamed = await showGenreDialog(context, lib, tracks, renaming: unknown ? '' : genre);
+    if (!mounted) return;
+    if (renamed != null) {
+      setState(() {
+        _genre = renamed.isEmpty ? 'Unknown Genre' : renamed;
+        _artist = _album = null;
+      });
     }
     _focus.requestFocus();
   }
@@ -1151,6 +1179,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       _album = null;
                                       _focus.requestFocus();
                                     }),
+                                    onContextMenu: _genreMenu,
                                   ),
                                 ),
                                 const VerticalDivider(width: 1),
