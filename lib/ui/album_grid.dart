@@ -41,8 +41,9 @@ class Album {
   /// Artists need this many rated songs before their score shows.
   static const minRatedForArtistScore = 10;
 
-  /// Every album with a rated song has a score; an artist needs [minRatedForArtistScore] rated songs.
-  bool get hasScore => ratedCount > 0 && (!isArtist || ratedCount >= minRatedForArtistScore);
+  /// An album needs more than half its songs rated for a score; an artist needs [minRatedForArtistScore] rated songs.
+  bool get hasScore =>
+      isArtist ? ratedCount >= minRatedForArtistScore : hasEnoughRatedForScore(ratedCount, tracks.length);
 
   /// The Bayesian average of the rated songs (see [bayesianScore]), or -1 when there's no score.
   late final double score = hasScore ? bayesianScore(_ratings.fold(0.0, (a, r) => a + r), ratedCount, prior)! : -1;
@@ -161,7 +162,9 @@ String artistSummary(Album a) {
 /// The line describing a tile's score, e.g. "Score 8.4".
 String ratingSummary(Album a) {
   if (a.ratedCount == 0) return 'Not rated';
-  if (!a.hasScore) return '${a.ratedCount} of ${Album.minRatedForArtistScore} rated';
+  if (!a.hasScore) {
+    return a.isArtist ? '${a.ratedCount} of ${Album.minRatedForArtistScore} rated' : 'Too few rated';
+  }
   return 'Score ${a.score.toStringAsFixed(1)}';
 }
 

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderStack;
 import 'package:flutter/services.dart';
 
 import '../id3.dart';
@@ -427,43 +428,61 @@ String columnOrderSettingKey(TrackColumns c) => 'column_order_${c.name}';
 
 /// The columns a table shows, in order, and which ones are hidden.
 class ColumnLayout {
-  const ColumnLayout(this.order, [this.hidden = const {}]);
+  const ColumnLayout(this.order, [this.hidden = const {}, this.widths = const {}]);
 
   /// Every column of the table, shown or not, left to right.
   final List<SortKey> order;
   final Set<SortKey> hidden;
+
+  /// Widths the person dragged columns to. A column without one keeps its
+  /// built-in size (fixed, or sharing the leftover space).
+  final Map<SortKey, double> widths;
+
+  static const minWidth = 28.0;
+  static const maxWidth = 1200.0;
 
   List<SortKey> get visible => [for (final k in order) if (!hidden.contains(k)) k];
 
   /// The default layout of a table: every column shown.
   factory ColumnLayout.standard(TrackColumns c) => ColumnLayout([for (final col in _defaultOrder[c]!) col.key]);
 
-  /// Reads a saved layout ("title,-genre,artist,...", where - marks a hidden
-  /// column) back for [c]. Unknown names are dropped and any column missing
+  /// Reads a saved layout ("title:240,-genre,artist,...", where - marks a
+  /// hidden column and :240 a dragged width) back for [c]. Unknown names are dropped and any column missing
   /// from the saved list is added, shown, at the end, so a column added in a
   /// later version still appears.
   factory ColumnLayout.parse(TrackColumns c, String? saved) {
     final defaults = ColumnLayout.standard(c).order;
     final order = <SortKey>[];
     final hidden = <SortKey>{};
+    final widths = <SortKey, double>{};
     for (var name in (saved ?? '').split(',')) {
       name = name.trim();
       final off = name.startsWith('-');
       if (off) name = name.substring(1);
+      double? width;
+      final colon = name.indexOf(':');
+      if (colon >= 0) {
+        width = double.tryParse(name.substring(colon + 1));
+        name = name.substring(0, colon);
+      }
       final k = SortKey.values.where((k) => k.name == name).firstOrNull;
       if (k == null || !defaults.contains(k) || order.contains(k)) continue;
       order.add(k);
       if (off) hidden.add(k);
+      if (width != null && width.isFinite) widths[k] = width.clamp(minWidth, maxWidth);
     }
     for (final k in defaults) {
       if (!order.contains(k)) order.add(k);
     }
     // Always keep at least one column showing.
     if (hidden.length == order.length) hidden.remove(order.first);
-    return ColumnLayout(order, hidden);
+    return ColumnLayout(order, hidden, widths);
   }
 
-  String serialize() => order.map((k) => hidden.contains(k) ? '-${k.name}' : k.name).join(',');
+  String serialize() => order.map((k) {
+        final w = widths[k];
+        return '${hidden.contains(k) ? '-' : ''}${k.name}${w == null ? '' : ':${w.round()}'}';
+      }).join(',');
 
   /// [moved] put where [target] is. Dragging right lands it after the
   /// target, dragging left lands it before.
@@ -475,15 +494,20 @@ class ColumnLayout {
         [...order]
           ..removeAt(from)
           ..insert(to, moved),
-        hidden);
+        hidden,
+        widths);
   }
 
   /// Shows or hides [k]. The last visible column can't be hidden.
   ColumnLayout toggle(SortKey k) {
-    if (hidden.contains(k)) return ColumnLayout(order, {...hidden}..remove(k));
+    if (hidden.contains(k)) return ColumnLayout(order, {...hidden}..remove(k), widths);
     if (visible.length <= 1) return this;
-    return ColumnLayout(order, {...hidden, k});
+    return ColumnLayout(order, {...hidden, k}, widths);
   }
+
+  /// [k] set to [width] pixels wide.
+  ColumnLayout resize(SortKey k, double width) =>
+      ColumnLayout(order, hidden, {...widths, k: width.clamp(minWidth, maxWidth).roundToDouble()});
 }
 
 String _cell(Track t, SortKey k) => switch (k) {
@@ -516,6 +540,7 @@ class TrackTable extends StatelessWidget {
     this.columns = TrackColumns.standard,
     this.layout,
     this.onLayout,
+    this.horizontalScroll,
     this.albumAverages = const {},
     this.rowHeight,
   });
@@ -538,6 +563,9 @@ class TrackTable extends StatelessWidget {
 
   ColumnLayout get _layout => layout ?? ColumnLayout.standard(columns);
 
+  /// Controller for sideways scrolling; give each table on screen its own.
+  final ScrollController? horizontalScroll;
+
   List<_Col> get _cols {
     final all = _defaultOrder[columns]!;
     final keys = _layout.visible;
@@ -550,6 +578,10 @@ class TrackTable extends StatelessWidget {
 
   List<SortKey> get _keys => [for (final c in _cols) c.key];
 
+  /// Sideways scrolling, when dragged columns are wider than the window.
+  ScrollController get _hScroll => horizontalScroll ?? _fallbackHScroll;
+  static final _fallbackHScroll = ScrollController();
+
   final List<Track> tracks;
   final Track? current;
   final bool playing;
@@ -560,12 +592,24 @@ class TrackTable extends StatelessWidget {
   final void Function(int index, PointerDownEvent event) onRowDown;
   final ScrollController scroll;
 
+  double? _widthOf(_Col c) => _layout.widths[c.key] ?? c.width;
+
+  /// How wide the table must be before it scrolls sideways: fixed columns at
+  /// their width, columns that share the leftover space at least 60 each.
+  double get _minTableWidth {
+    var w = 22.0 + 8;
+    for (final c in _cols) {
+      w += _widthOf(c) ?? 60;
+    }
+    return w;
+  }
+
   Widget _cells({required Widget Function(_Col) build, Widget? lead}) {
     return Row(children: [
       SizedBox(width: 22, child: lead),
       for (final c in _cols)
-        if (c.width != null)
-          SizedBox(width: c.width, child: build(c))
+        if (_widthOf(c) case final w?)
+          SizedBox(width: w, child: build(c))
         else
           Expanded(flex: c.flex, child: build(c)),
       const SizedBox(width: 8),
@@ -574,6 +618,22 @@ class TrackTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, box) {
+      final need = _minTableWidth;
+      if (!box.hasBoundedWidth || need <= box.maxWidth) return _table(context);
+      // Columns dragged wider than the window: scroll the whole table sideways.
+      return Scrollbar(
+        controller: _hScroll,
+        child: SingleChildScrollView(
+          controller: _hScroll,
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(width: need, child: _table(context)),
+        ),
+      );
+    });
+  }
+
+  Widget _table(BuildContext context) {
     const style = TextStyle(fontSize: 12);
     return Column(children: [
       Container(
@@ -603,12 +663,24 @@ class TrackTable extends StatelessWidget {
             ),
           );
           if (onLayout == null) return label;
-          return _ReorderableHeader(
-            col: c,
-            keys: _keys,
-            onMove: (moved) => onLayout!(_layout.move(moved, c.key)),
-            child: label,
-          );
+          return Stack(children: [
+            Positioned.fill(
+              child: _ReorderableHeader(
+                col: c,
+                keys: _keys,
+                onMove: (moved) => onLayout!(_layout.move(moved, c.key)),
+                child: label,
+              ),
+            ),
+            // Drag the right edge to change the column's width.
+            Positioned(
+              top: 0,
+              bottom: 0,
+              right: 0,
+              width: 7,
+              child: _ResizeHandle(onResize: (w) => onLayout!(_layout.resize(c.key, w))),
+            ),
+          ]);
         }),
       ),
       Expanded(
@@ -696,6 +768,58 @@ extension on TrackTable {
     } else if (pick is SortKey) {
       onLayout?.call(layout.toggle(pick));
     }
+  }
+}
+
+/// The grab strip at a header's right edge. Dragging it sets the column's
+/// width; the starting width is read from the header it sits in.
+class _ResizeHandle extends StatefulWidget {
+  const _ResizeHandle({required this.onResize});
+  final ValueChanged<double> onResize;
+
+  @override
+  State<_ResizeHandle> createState() => _ResizeHandleState();
+}
+
+class _ResizeHandleState extends State<_ResizeHandle> {
+  double _start = 0, _dx = 0;
+  bool _hover = false, _dragging = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final lit = _hover || _dragging;
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeColumn,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: (_) {
+          // The handle fills the header cell's height at its right edge, so
+          // the cell is this handle's parent Stack.
+          final cell = context.findAncestorRenderObjectOfType<RenderStack>();
+          setState(() {
+            _start = cell?.size.width ?? 80;
+            _dx = 0;
+            _dragging = true;
+          });
+        },
+        onHorizontalDragUpdate: (d) {
+          _dx += d.delta.dx;
+          widget.onResize(_start + _dx);
+        },
+        onHorizontalDragEnd: (_) => setState(() => _dragging = false),
+        onHorizontalDragCancel: () => setState(() => _dragging = false),
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: Container(
+            width: lit ? 2 : 1,
+            margin: const EdgeInsets.symmetric(vertical: 5),
+            color: lit ? kLemonColor : Colors.white12,
+          ),
+        ),
+      ),
+    );
   }
 }
 

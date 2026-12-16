@@ -943,7 +943,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
               const Text(
                   'An album\'s score is the average of its rated songs, padded with a few pretend songs rated at your '
                   'overall average. Short EPs get pulled toward your average more than long albums, so they have to '
-                  'earn a high score. Artists need 10 rated songs before they get one.',
+                  'earn a high score. An album needs more than half its songs rated, and an artist 10 rated songs, to get one.',
                   style: note),
               Row(children: [
                 const Text('Pretend songs', style: TextStyle(fontSize: 13)),

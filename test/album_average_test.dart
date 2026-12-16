@@ -28,21 +28,22 @@ void main() {
   final tracks = [
     ...album('A', 'Good', [8, 8, 9, 9]), // avg 8.5
     ...album('A', 'Okay', [6, 6, 6, null, 6]), // avg 6.0
-    ...album('B', 'Half', [10, 10, null, null]), // avg 10, only 2 rated
+    ...album('B', 'Half', [10, 10, null, null]), // only half rated: no score
     ...album('C', 'Unrated', [null, null]),
   ];
 
-  test('every album with a rated song gets a score', () {
+  test('albums with more than half their songs rated get a score', () {
     final prior = RatingPrior.of(tracks); // mean 7.8 over 10 songs
     final s = albumScores(tracks, prior);
-    expect(s.length, 3);
+    expect(s.length, 2);
+    expect(s.containsKey(albumKeyOf(tracks[9])), isFalse);
     expect(s[albumKeyOf(tracks.first)], closeTo((34 + 5 * 7.8) / 9, 1e-9));
-    expect(s[albumKeyOf(tracks[9])], closeTo((20 + 5 * 7.8) / 7, 1e-9)); // 8.43 vs 8.11: two 10s are less sure than four songs averaging 8.5
+    expect(s[albumKeyOf(tracks[4])], closeTo((24 + 5 * 7.8) / 9, 1e-9)); // 4 of 5 rated is enough
   });
 
   test('songs sort by their album score; albums without one go last', () {
     final s = albumScores(tracks, RatingPrior.of(tracks));
     final sorted = sortTracks(tracks, SortKey.albumAverage, false, albumAverage: s);
-    expect(sorted.map((t) => t.album).toSet().toList(), ['Half', 'Good', 'Okay', 'Unrated']);
+    expect(sorted.map((t) => t.album).toSet().toList(), ['Good', 'Okay', 'Half', 'Unrated']);
   });
 }

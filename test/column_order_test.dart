@@ -42,6 +42,64 @@ void main() {
     expect(sorted.map((e) => e.id), [2, 1, 3]);
   });
 
+  test('dragged widths are kept, clamped, and survive saving', () {
+    final l = ColumnLayout.standard(TrackColumns.albums).resize(SortKey.path, 412.4).resize(SortKey.title, 3);
+    expect(l.widths, {SortKey.path: 412, SortKey.title: ColumnLayout.minWidth});
+    final back = ColumnLayout.parse(TrackColumns.albums, l.serialize());
+    expect(back.widths, l.widths);
+    expect(back.move(SortKey.path, SortKey.track).widths, l.widths);
+    expect(back.toggle(SortKey.genre).widths, l.widths);
+    expect(ColumnLayout.parse(TrackColumns.albums, '-genre:abc,path:99999').widths, {SortKey.path: ColumnLayout.maxWidth});
+    expect(ColumnLayout.parse(TrackColumns.albums, '-genre:80').hidden, {SortKey.genre});
+  });
+
+  testWidgets('dragging a header edge resizes the column; too wide scrolls sideways', (tester) async {
+    var layout = ColumnLayout.standard(TrackColumns.standard);
+    Widget table() => MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => SizedBox(
+                width: 1200,
+                height: 300,
+                child: TrackTable(
+                  tracks: const [],
+                  current: null,
+                  playing: false,
+                  selected: const {},
+                  sortKey: null,
+                  ascending: true,
+                  onSort: (_) {},
+                  onRowDown: (_, __) {},
+                  scroll: ScrollController(),
+                  onRate: (_, __) {},
+                  layout: layout,
+                  onLayout: (l) => setState(() => layout = l),
+                ),
+              ),
+            ),
+          ),
+        );
+    await tester.pumpWidget(table());
+    Finder cell(String label) => find.ancestor(of: find.text(label), matching: find.byType(Stack)).first;
+    final before = tester.getSize(cell('Time')).width;
+    final g = await tester.startGesture(tester.getTopRight(cell('Time')) + const Offset(-2, 10));
+    await g.moveBy(const Offset(20, 0));
+    await tester.pump();
+    await g.moveBy(const Offset(40, 0));
+    await tester.pump();
+    await g.up();
+    await tester.pump();
+    expect(layout.widths[SortKey.time], greaterThan(before + 30));
+    expect(tester.getSize(cell('Time')).width, layout.widths[SortKey.time]);
+    expect(find.byType(SingleChildScrollView), findsNothing);
+
+    layout = layout.resize(SortKey.path, 1100);
+    await tester.pumpWidget(Container());
+    await tester.pumpWidget(table());
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('dragging a header onto another reorders the columns', (tester) async {
     ColumnLayout? got;
     await tester.pumpWidget(MaterialApp(
