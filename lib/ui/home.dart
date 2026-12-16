@@ -22,6 +22,7 @@ import 'soulseek_view.dart';
 import 'genre_dialog.dart';
 import 'musicbrainz_dialog.dart';
 import 'tag_editor.dart';
+import 'timeline.dart';
 import 'view_switch.dart';
 import 'walkthrough.dart';
 import 'widgets.dart';
@@ -177,6 +178,8 @@ class _HomeScreenState extends State<HomeScreen> {
         await openVisualizer(context, player, widget.analyzer, demo: true, preset: int.parse(widget.demo!.substring(3)));
       case 'duplicates':
         setState(() => _section = Section.duplicates);
+      case 'timeline':
+        setState(() => _section = Section.timeline);
       case 'tracks':
         setState(() => _tracksView = true);
       case 'artists':
@@ -1012,7 +1015,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       section: _section,
                       onSection: (s) => setState(() {
                         _section = s;
-                        // Soulseek, Downloads and Duplicates sit on top of the library, so coming back to Music
+                        // Timeline, Soulseek, Downloads and Duplicates sit on top of the library, so coming back to Music
                         // finds it exactly as it was left.
                         if (s != Section.music || _libSection == Section.music) return;
                         _libSection = Section.music;
@@ -1124,7 +1127,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       else if (_section == Section.downloads)
                         DownloadsView(downloads: widget.downloads, client: widget.client, onReveal: _revealInLibrary)
                       else if (_section == Section.duplicates)
-                        DuplicatesView(library: lib, onTrash: _trash),
+                        DuplicatesView(library: lib, onTrash: _trash)
+                      else if (_section == Section.timeline)
+                        RatingTimelineView(library: lib, onPlay: (t) => player.playList(t)),
                     ]),
                   ),
                 ]),

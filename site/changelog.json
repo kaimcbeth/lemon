@@ -1,12 +1,23 @@
 [
   {
-    "version": "0.26",
+    "version": "0.27",
     "date": "2026-12-16",
     "title": "Edit genres",
     "changes": [
       "Right-click a genre in the Genre column and choose Rename Genre… to rename it on every song that has it. Rename it to a genre you already have and the two are merged into one.",
       "Right-click songs and choose Set Genre… to give them a genre without opening Edit Info.",
       "Wherever you type a genre, including Edit Info, Lemon suggests the genres already in your library, so the same genre doesn't end up spelled three different ways."
+    ]
+  },
+  {
+    "version": "0.26",
+    "date": "2026-12-16",
+    "title": "See your favourite eras",
+    "changes": [
+      "New Timeline page in the sidebar: a chart of your ratings by release year, so you can see which eras you love most.",
+      "Switch between Years and Decades. Lemon names your favourite decade and best year, and marks the favourite on the chart with a star.",
+      "Each year is scored like albums are, so a year with one lucky 10 doesn't beat a year full of 9s. The dashed line is your overall average.",
+      "Hover a point to see its score, how many songs are rated and its top album. Click it to list that year's albums, best first, with a button to play each."
     ]
   },
   {
