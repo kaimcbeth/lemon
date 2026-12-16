@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24",
+    "date": "2026-12-16",
+    "title": "YouTube MP3s work on Mac and Windows",
+    "changes": [
+      "Get MP3 failed with \"YouTube didn't answer as expected\". On Mac and Windows, Lemon now uses yt-dlp, the YouTube downloader that keeps up with YouTube's changes fastest. The first YouTube download sets it up (it says so in the list and takes a minute); after that it keeps itself up to date.",
+      "A YouTube download can no longer sit on \"Looking up the video…\" forever: if YouTube stops answering, Lemon gives up after a couple of minutes and says so.",
+      "When a video can't be downloaded, the list now gives YouTube's actual reason (private, age limit, removed and so on)."
+    ]
+  },
+  {
     "version": "0.23",
     "date": "2026-12-16",
     "title": "Safe to keep your music on a NAS",

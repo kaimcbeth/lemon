@@ -5,11 +5,14 @@
 // artist and the video's thumbnail as cover art, and saves it in
 // Music folder/YouTube/Artist/Title.mp3.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/return_code.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
+
+import 'ytdlp.dart';
 
 /// What a pasted link points at.
 sealed class YouTubeLink {
@@ -77,49 +80,125 @@ class YouTubeVideoInfo {
   final String extension; // m4a or webm
 }
 
-class YouTubeFetcher {
+/// Where the sound comes from. On Mac and Windows that's yt-dlp (the
+/// best-kept-up YouTube downloader, fetched on first use); on Android it's
+/// youtube_explode_dart, which runs inside the app.
+abstract class YouTubeSource {
+  /// The video ids in a playlist, in order.
+  Future<List<String>> playlistVideos(String playlistId);
+
+  /// Looks the video up and saves its best audio into [dir]. [onInfo] is
+  /// called once the name is known; [onProgress] as bytes arrive.
+  Future<(YouTubeVideoInfo, File)> fetch(
+    String id,
+    Directory dir, {
+    required void Function(YouTubeVideoInfo info) onInfo,
+    required void Function(int received, int total) onProgress,
+    void Function(String status)? onStatus,
+  });
+
+  void close();
+}
+
+/// Builds the info for a video from what YouTube says about it.
+YouTubeVideoInfo videoInfo({
+  required String id,
+  required String videoTitle,
+  required String channel,
+  String? musicArtist,
+  String? musicTitle,
+  required int size,
+  required String extension,
+}) {
+  final guess = guessArtistTitle(videoTitle, channel);
+  final a = musicArtist?.trim() ?? '';
+  final t = musicTitle?.trim() ?? '';
+  return YouTubeVideoInfo(
+    id: id,
+    artist: a.isNotEmpty ? a : guess.artist,
+    title: t.isNotEmpty ? t : guess.title,
+    size: size,
+    extension: extension,
+  );
+}
+
+/// youtube_explode_dart: pure Dart, used on Android.
+class ExplodeSource implements YouTubeSource {
   YoutubeExplode? _yt;
   YoutubeExplode get yt => _yt ??= YoutubeExplode();
+  static const _wait = Duration(seconds: 45);
 
-  /// The video ids in a playlist, in order.
+  @override
   Future<List<String>> playlistVideos(String playlistId) async {
-    return [await for (final v in yt.playlists.getVideos(playlistId)) v.id.value];
+    return [await for (final v in yt.playlists.getVideos(playlistId).timeout(_wait)) v.id.value];
   }
 
-  /// Looks up a video and picks its best audio stream.
-  Future<(YouTubeVideoInfo, AudioOnlyStreamInfo)> lookUp(String id) async {
-    final video = await yt.videos.get(id);
-    final manifest = await yt.videos.streamsClient.getManifest(id);
+  @override
+  Future<(YouTubeVideoInfo, File)> fetch(
+    String id,
+    Directory dir, {
+    required void Function(YouTubeVideoInfo info) onInfo,
+    required void Function(int received, int total) onProgress,
+    void Function(String status)? onStatus,
+  }) async {
+    final video = await yt.videos.get(id).timeout(_wait);
+    final manifest = await yt.videos.streamsClient.getManifest(id).timeout(_wait);
     final audio = manifest.audioOnly;
-    if (audio.isEmpty) throw Exception('no audio found');
+    if (audio.isEmpty) throw const YouTubeProblem('YouTube gave no audio for this video');
     // AAC (in mp4) converts everywhere; fall back to whatever there is.
     final mp4 = audio.where((a) => a.container == StreamContainer.mp4);
     final pick = mp4.isNotEmpty ? mp4.withHighestBitrate() : audio.withHighestBitrate();
     final music = video.musicData.firstOrNull;
-    final guess = guessArtistTitle(video.title, video.author);
-    final info = YouTubeVideoInfo(
+    final info = videoInfo(
       id: id,
-      artist: (music?.artist?.trim().isNotEmpty ?? false) ? music!.artist!.trim() : guess.artist,
-      title: (music?.song?.trim().isNotEmpty ?? false) ? music!.song!.trim() : guess.title,
+      videoTitle: video.title,
+      channel: video.author,
+      musicArtist: music?.artist,
+      musicTitle: music?.song,
       size: pick.size.totalBytes,
       extension: pick.container == StreamContainer.mp4 ? 'm4a' : pick.container.name,
     );
-    return (info, pick);
-  }
-
-  /// Saves the audio stream to [to], reporting bytes as they arrive.
-  Future<void> download(AudioOnlyStreamInfo stream, File to, void Function(int received) onProgress) async {
+    onInfo(info);
+    final to = File('${dir.path}${Platform.pathSeparator}yt_$id.${info.extension}');
     final sink = to.openWrite();
     var received = 0;
     try {
-      await for (final chunk in yt.videos.streamsClient.get(stream)) {
+      // Gives up if nothing arrives for a while, instead of hanging.
+      await for (final chunk in yt.videos.streamsClient.get(pick).timeout(_wait)) {
         sink.add(chunk);
         received += chunk.length;
-        onProgress(received);
+        onProgress(received, info.size);
       }
     } finally {
       await sink.close();
     }
+    return (info, to);
+  }
+
+  @override
+  void close() {
+    _yt?.close();
+    _yt = null;
+  }
+}
+
+/// A reason a download failed, already in plain words.
+class YouTubeProblem implements Exception {
+  const YouTubeProblem(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+class YouTubeFetcher {
+  YouTubeFetcher({YouTubeSource? source}) : _source = source;
+  YouTubeSource? _source;
+
+  YouTubeSource get source => _source ??= _pick();
+
+  static YouTubeSource _pick() {
+    if (Platform.isMacOS || Platform.isWindows) return YtDlpSource();
+    return ExplodeSource();
   }
 
   /// The video's thumbnail as a JPEG, or null if none could be fetched.
@@ -144,10 +223,7 @@ class YouTubeFetcher {
     }
   }
 
-  void close() {
-    _yt?.close();
-    _yt = null;
-  }
+  void close() => _source?.close();
 }
 
 /// Converts the downloaded audio to MP3 with tags and cover art.
@@ -214,7 +290,9 @@ String youTubeErrorText(Object e) => switch (e) {
       VideoUnplayableException() => "YouTube won't play this one (age limit or region?)",
       RequestLimitExceededException() => 'YouTube is turning away requests; try again later',
       SocketException() || HttpException() => 'no connection to YouTube',
-      YoutubeExplodeException() => "YouTube didn't answer as expected",
+      YouTubeProblem(:final message) => message,
+      TimeoutException() => 'YouTube took too long to answer; try again',
+      YoutubeExplodeException() => "YouTube didn't answer as expected (${_short('$e')})",
       _ when '$e'.contains('conversion failed') => 'could not convert to MP3',
       _ => 'something went wrong (${_short('$e')})',
     };
