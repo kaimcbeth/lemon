@@ -79,5 +79,16 @@ void main() {
       expect(byTotal.map((a) => a.title), ['A', 'B', 'D', 'E', 'C']);
       expect(ratingSummary(byTotal.first, AlbumSort.totalRating), 'Total 62');
     });
+
+    test('the corner badge is just the number, and only when there is one to show', () {
+      final albums = {for (final a in groupAlbums(rated, AlbumSort.averageRating, false)) a.title: a};
+      expect(ratingBadge(albums['One']!, AlbumSort.artist), '9.5');
+      expect(ratingBadge(albums['One']!, AlbumSort.averageRating), '9.5');
+      expect(ratingBadge(albums['One']!, AlbumSort.totalRating), '38');
+      expect(ratingBadge(albums['Five']!, AlbumSort.averageRating), isNull); // too few rated
+      expect(ratingBadge(albums['Five']!, AlbumSort.totalRating), '20');
+      expect(ratingBadge(albums['Single']!, AlbumSort.averageRating), isNull);
+      expect(ratingBadge(albums['Four']!, AlbumSort.totalRating), isNull); // not rated
+    });
   });
 }

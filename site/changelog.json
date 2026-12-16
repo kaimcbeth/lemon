@@ -1,12 +1,22 @@
 [
   {
-    "version": "0.17",
+    "version": "0.18",
     "date": "2026-12-16",
     "title": "Safe to keep your music on a NAS",
     "changes": [
       "If the music folder can't be reached (for example your NAS is off, or your Mac is away from home), Lemon now leaves your library alone and tells you, instead of forgetting every song along with its play count and playlist places.",
       "When you move your music to a new folder (like copying it onto a NAS) and choose that folder in Lemon, your songs keep their play counts, last played dates and places in playlists.",
       "Once the folder is back, press Rescan and everything carries on as before."
+    ]
+  },
+  {
+    "version": "0.17",
+    "date": "2026-12-15",
+    "title": "Match with MusicBrainz saves again",
+    "changes": [
+      "Pressing Apply in Match with MusicBrainz now saves the new titles, album, year, track numbers and cover to your files. Before, it couldn't start saving at all and said \"Couldn't finish saving the changes\".",
+      "Edit Info saved the same way, so it gets the same fix.",
+      "If a song's file has gone missing, Lemon skips it instead of making an empty file in its place."
     ]
   },
   {

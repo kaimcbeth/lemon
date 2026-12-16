@@ -1,4 +1,3 @@
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -174,17 +173,7 @@ class _MbDialogState extends State<_MbDialog> {
     final art = _doCover ? _cover : null;
     final int failed;
     try {
-      failed = await Isolate.run(() {
-        var n = 0;
-        for (final (path, fields) in jobs) {
-          try {
-            if (!writeFieldsAny(path, fields, picture: art)) n++;
-          } catch (_) {
-            n++; // A file that's gone or unreadable shouldn't stop the rest.
-          }
-        }
-        return n;
-      });
+      failed = await writeFieldsInBackground(jobs, picture: art);
       await widget.library.addFiles(widget.tracks.map((t) => t.path).toList());
     } catch (e) {
       // Never leave the dialog stuck on "Saving…".
