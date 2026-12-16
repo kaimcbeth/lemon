@@ -367,7 +367,7 @@ const _standardCols = [
   _Col(SortKey.genre, 'Genre', flex: 2),
   _Col(SortKey.time, 'Time', width: 52, right: true),
   _Col(SortKey.rating, 'Rating', width: 56, right: true),
-  _Col(SortKey.albumAverage, 'Album Avg', width: 86, right: true),
+  _Col(SortKey.albumAverage, 'Album Score', width: 92, right: true),
   _Col(SortKey.plays, 'Plays', width: 48, right: true),
   _Col(SortKey.path, 'File Path', flex: 4),
 ];
@@ -402,7 +402,7 @@ const _tracksCols = [
   _Col(SortKey.time, 'Time', width: 52, right: true),
   _Col(SortKey.plays, 'Plays', width: 48, right: true),
   _Col(SortKey.rating, 'Rating', width: 56, right: true),
-  _Col(SortKey.albumAverage, 'Album Avg', width: 86, right: true),
+  _Col(SortKey.albumAverage, 'Album Score', width: 92, right: true),
   _Col(SortKey.added, 'Date Added', width: 130),
   _Col(SortKey.path, 'File Path', flex: 4),
 ];
@@ -514,7 +514,7 @@ class TrackTable extends StatelessWidget {
   /// Row height; null uses [TrackColumns.rowHeight]. The Tracks view's Size slider sets it.
   final double? rowHeight;
 
-  /// Album averages by [albumKeyOf], for the Album Avg column (see [albumAverages]).
+  /// Album scores by [albumKeyOf], for the Album Score column (see [albumScores]).
   final Map<String, double> albumAverages;
 
   final void Function(Track track, double? rating) onRate;
