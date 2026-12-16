@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.27",
+    "date": "2026-12-16",
+    "title": "Edit genres",
+    "changes": [
+      "Right-click a genre in the Genre column and choose Rename Genre… to rename it on every song that has it. Rename it to a genre you already have and the two are merged into one.",
+      "Right-click songs and choose Set Genre… to give them a genre without opening Edit Info.",
+      "Wherever you type a genre, including Edit Info, Lemon suggests the genres already in your library, so the same genre doesn't end up spelled three different ways."
+    ]
+  },
+  {
     "version": "0.26",
     "date": "2026-12-16",
     "title": "See your favourite eras",
