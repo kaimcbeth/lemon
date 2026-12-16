@@ -16,6 +16,7 @@ import '../playlists.dart';
 import '../soulseek/client.dart';
 import '../visualizer.dart';
 import 'album_grid.dart';
+import 'artist_page.dart';
 import 'artist_photo.dart';
 import 'playlists_ui.dart';
 import 'soulseek_view.dart';
@@ -94,6 +95,10 @@ class _HomeScreenState extends State<HomeScreen> {
   final _hScroll = <TrackColumns, ScrollController>{};
   final _saveColumns = <TrackColumns, Timer>{};
   String? _gridAlbum;
+
+  /// The artist whose full page is open (double-click in Artists), and the album picked on it.
+  String? _artistPage;
+  String? _artistPageAlbum;
   Timer? _saveViewTimer;
 
   Playlist? get _playlist =>
@@ -188,6 +193,10 @@ class _HomeScreenState extends State<HomeScreen> {
           _gridGroup = GridGroup.artists;
           _gridAlbum = artistKey(lib.tracks.firstWhere((t) => t.browseArtist == 'Velvet Harbor'));
         });
+      case 'artistpage':
+        _setView(LibraryView.artists);
+        final t = lib.tracks.firstWhere((t) => t.browseArtist == 'Velvet Harbor');
+        _openArtistPage(groupAlbums([t], AlbumSort.artist, true, group: GridGroup.artists).first);
       case 'albums':
         setState(() {
           _albumView = true;
@@ -580,6 +589,11 @@ class _HomeScreenState extends State<HomeScreen> {
       return KeyEventResult.ignored;
     }
     final k = e.logicalKey;
+    // Escape on an artist's page goes back to the Artists grid.
+    if (e is KeyDownEvent && k == LogicalKeyboardKey.escape && _artistPage != null && (_section == Section.music || _section == Section.playlist)) {
+      _closeArtistPage();
+      return KeyEventResult.handled;
+    }
     if (k == LogicalKeyboardKey.arrowDown) {
       _moveSelection(1);
       return KeyEventResult.handled;
@@ -665,6 +679,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _search.clear();
       _genre = _artist = _album = null;
       if (_albumView) _gridAlbum = _gridGroup == GridGroup.artists ? artistKey(t) : albumKey(t);
+      _artistPage = _artistPageAlbum = null;
       _selected
         ..clear()
         ..add(t.id);
@@ -717,6 +732,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (!AlbumSort.forGroup(_gridGroup).contains(_albumSort)) _albumSort = AlbumSort.artist;
       }
       _gridAlbum = null;
+      _artistPage = _artistPageAlbum = null;
       _genre = _artist = _album = null;
       _selected.clear();
       _anchor = null;
@@ -770,7 +786,8 @@ class _HomeScreenState extends State<HomeScreen> {
             albums: albums,
             selected: _gridAlbum,
             onSelect: _selectGridAlbum,
-            onPlay: (a) => player.playList(a.tracks),
+            // Double-clicking an artist opens their page; an album starts playing.
+            onPlay: (a) => a.isArtist ? _openArtistPage(a) : player.playList(a.tracks),
             onContextMenu: _albumContextMenu,
             sort: _albumSort,
             ascending: _albumAscending,
@@ -814,6 +831,68 @@ class _HomeScreenState extends State<HomeScreen> {
       ]);
     });
   }
+
+  /// Opens the full page for [a] (double-click in the Artists view).
+  void _openArtistPage(Album a) {
+    setState(() {
+      _gridAlbum = a.key;
+      _artistPage = a.key;
+      _artistPageAlbum = null;
+      _sortKey ??= SortKey.artist;
+      _selected.clear();
+      _anchor = null;
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    _focus.requestFocus();
+  }
+
+  /// Back from an artist's page to the grid, with them still selected.
+  void _closeArtistPage() {
+    setState(() {
+      _artistPage = _artistPageAlbum = null;
+      _selected.clear();
+      _anchor = null;
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    _focus.requestFocus();
+  }
+
+  Widget _artistPageView(Album artist, List<Album> albums) => ArtistPage(
+        key: ValueKey('artist-page-${artist.key}'),
+        artist: artist,
+        albums: albums,
+        selectedAlbum: _artistPageAlbum,
+        onSelectAlbum: (al) {
+          setState(() {
+            _artistPageAlbum = al?.key;
+            _selected.clear();
+            _anchor = null;
+          });
+          if (_scroll.hasClients) _scroll.jumpTo(0);
+          _focus.requestFocus();
+        },
+        onPlayAlbum: (al) => player.playList(al.tracks),
+        onAlbumMenu: (al, position) async {
+          setState(() {
+            _artistPageAlbum = al.key;
+            _selected
+              ..clear()
+              ..addAll(al.tracks.map((t) => t.id));
+            _anchor = null;
+          });
+          await WidgetsBinding.instance.endOfFrame;
+          if (mounted) await _showContextMenu(position);
+        },
+        onBack: _closeArtistPage,
+        onPlay: () => player.playList(artist.tracks),
+        onShuffle: () => player.playShuffled(artist.tracks),
+        onPhotoMenu: (position) => _artistPhotoMenu(artist.title, position),
+        newSince: lib.newSince,
+        songs: Column(children: [
+          Expanded(child: _trackTable(TrackColumns.albums)),
+          _statusBar(),
+        ]),
+      );
 
   static const _kArtistHeaderHeight = 84.0;
 
@@ -984,6 +1063,18 @@ class _HomeScreenState extends State<HomeScreen> {
               if (sel == null) _gridAlbum = null;
               _view = sortTracks(sel?.tracks ?? all, _sortKey, _ascending, albumAverage: _albumAvg);
             }
+            // The artist page, when one is open (and the artist is still in view).
+            final pageArtist = _albumView && _gridGroup == GridGroup.artists && _artistPage != null
+                ? albums.where((a) => a.key == _artistPage).firstOrNull
+                : null;
+            if (pageArtist == null) _artistPage = _artistPageAlbum = null;
+            var pageAlbums = const <Album>[];
+            if (pageArtist != null) {
+              pageAlbums = artistPageAlbums(pageArtist, prior);
+              final pick = pageAlbums.where((a) => a.key == _artistPageAlbum).firstOrNull;
+              if (pick == null) _artistPageAlbum = null;
+              _view = sortTracks(pick?.tracks ?? pageArtist.tracks, _sortKey, _ascending, albumAverage: _albumAvg);
+            }
             final genres = _distinct(all.map((t) => t.browseGenre));
             final inGenre = _genre == null ? all : all.where((t) => t.browseGenre == _genre).toList();
             final artists = _distinct(inGenre.map((t) => t.browseArtist));
@@ -1023,6 +1114,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         _selected.clear();
                         _genre = _artist = _album = null;
                         _gridAlbum = null;
+                        _artistPage = _artistPageAlbum = null;
                         _sortKey ??= SortKey.artist;
                       }),
                       playlists: PlaylistSidebar(
@@ -1036,6 +1128,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           _selected.clear();
                           _genre = _artist = _album = null;
                           _gridAlbum = null;
+                          _artistPage = _artistPageAlbum = null;
                           _sortKey = p.isSmart ? SortKey.artist : null;
                         }),
                       ),
@@ -1057,6 +1150,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         ? _emptyPlaylist(_playlist!)
                         : lib.tracks.isEmpty
                         ? _emptyState()
+                        : pageArtist != null
+                        ? _artistPageView(pageArtist, pageAlbums)
                         : _albumView
                         ? _albumLayout(all, albums)
                         : _tracksView
