@@ -73,28 +73,55 @@ class Track {
 
 enum SortKey { track, title, artist, album, genre, time, rating, plays, added, albumAverage, path }
 
-/// Albums this short count as singles and get no average rating.
-const kMinTracksForAlbumAverage = 4;
+/// How many "ghost" songs at your library-wide average each album's score is padded with (see [bayesianScore]).
+/// The bigger it is, the more a short album or EP has to prove before it ranks with long albums.
+const kDefaultScoreWeight = 5;
+const kMaxScoreWeight = 15;
+
+/// What every score is pulled toward: the average of every rated song in the library, and how hard
+/// (the number of ghost songs, [weight]).
+class RatingPrior {
+  const RatingPrior(this.mean, this.weight);
+
+  /// Builds the prior from the whole library. With nothing rated there's nothing to pull toward.
+  factory RatingPrior.of(Iterable<Track> library, {int weight = kDefaultScoreWeight}) {
+    var n = 0;
+    var sum = 0.0;
+    for (final t in library) {
+      if (t.rating != null) {
+        n++;
+        sum += t.rating!;
+      }
+    }
+    return RatingPrior(n == 0 ? 0 : sum / n, n == 0 ? 0 : weight);
+  }
+
+  /// No pull at all: scores are plain averages.
+  static const none = RatingPrior(0, 0);
+
+  final double mean;
+  final int weight;
+}
+
+/// The Bayesian average of [count] ratings adding up to [sum]: the album's own average, blended with
+/// [RatingPrior.weight] ghost songs rated at the library average. A 4-song EP averaging 9 moves a lot toward
+/// your average; a 12-song album averaging 9 barely moves. Null when nothing is rated.
+double? bayesianScore(double sum, int count, RatingPrior prior) =>
+    count == 0 ? null : (sum + prior.weight * prior.mean) / (count + prior.weight);
 
 /// Identifies an album: its artist and name.
 String albumKeyOf(Track t) => '${t.browseArtist}\u0000${t.browseAlbum}';
 
-/// The average rating of each album in [tracks], for albums that have one: more
-/// than half the songs rated, and at least [kMinTracksForAlbumAverage] songs.
-Map<String, double> albumAverages(Iterable<Track> tracks) {
-  final count = <String, int>{}, rated = <String, int>{}, sum = <String, double>{};
+/// The score of each album in [tracks] that has at least one rated song (see [bayesianScore]).
+Map<String, double> albumScores(Iterable<Track> tracks, RatingPrior prior) {
+  final rated = <String, int>{}, sum = <String, double>{};
   for (final t in tracks) {
+    if (t.rating == null) continue;
     final k = albumKeyOf(t);
-    count[k] = (count[k] ?? 0) + 1;
-    if (t.rating != null) {
-      rated[k] = (rated[k] ?? 0) + 1;
-      sum[k] = (sum[k] ?? 0) + t.rating!;
-    }
+    rated[k] = (rated[k] ?? 0) + 1;
+    sum[k] = (sum[k] ?? 0) + t.rating!;
   }
-  return {
-    for (final e in rated.entries)
-      if (e.value * 2 > count[e.key]! && count[e.key]! >= kMinTracksForAlbumAverage) e.key: sum[e.key]! / e.value,
-  };
+  return {for (final e in rated.entries) e.key: bayesianScore(sum[e.key]!, e.value, prior)!};
 }
 
 int _cmpStr(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
@@ -114,7 +141,7 @@ int _baseOrder(Track a, Track b) {
   return c != 0 ? c : _albumOrder(a, b);
 }
 
-/// [albumAverage] is needed to sort by album average (see [albumAverages]).
+/// [albumAverage] is needed to sort by album score (see [albumScores]).
 List<Track> sortTracks(List<Track> list, SortKey? key, bool ascending, {Map<String, double>? albumAverage}) {
   if (key == null) return List.of(list);
   int cmp(Track a, Track b) {
@@ -344,6 +371,18 @@ class LibraryStore extends ChangeNotifier {
   void setSetting(String key, String value) =>
       _db.execute('INSERT INTO settings(key, value) VALUES(?, ?) '
           'ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value]);
+
+  /// How many ghost songs pad each album's score (Settings > Ratings). 0 means plain averages.
+  int get scoreWeight =>
+      (int.tryParse(getSetting('score_weight') ?? '') ?? kDefaultScoreWeight).clamp(0, kMaxScoreWeight);
+
+  set scoreWeight(int v) {
+    setSetting('score_weight', '${v.clamp(0, kMaxScoreWeight)}');
+    notifyListeners();
+  }
+
+  /// What album and artist scores are pulled toward: the average of every rated song.
+  RatingPrior get ratingPrior => RatingPrior.of(tracks, weight: scoreWeight);
 
   void _setNewSince(int ms) {
     newSince = ms;

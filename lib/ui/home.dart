@@ -69,7 +69,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final Set<int> _selected = {};
   int? _anchor;
   List<Track> _view = const [];
-  Map<String, double> _albumAvg = const {}; // whole-library album averages
+  Map<String, double> _albumAvg = const {}; // whole-library album scores
   Section _section = Section.music;
 
   /// The library page (all music, or a playlist) that stays put while Soulseek, Downloads or Duplicates is open.
@@ -769,7 +769,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _artistHeader(Album a) {
     final facts = [
       artistSummary(a),
-      if (a.hasAverage) 'average rating ${a.averageRating.toStringAsFixed(1)}',
+      if (a.hasScore) 'score ${a.score.toStringAsFixed(1)}',
       if (a.plays > 0) '${a.plays} play${a.plays == 1 ? '' : 's'}',
     ].join(' · ');
     return Container(
@@ -919,10 +919,11 @@ class _HomeScreenState extends State<HomeScreen> {
             final inLibrary = _section == Section.music || _section == Section.playlist;
             final pl = _playlist;
             final all = _searchFilter(pl == null ? lib.tracks : lib.tracksFor(pl));
-            _albumAvg = albumAverages(lib.tracks);
+            final prior = lib.ratingPrior;
+            _albumAvg = albumScores(lib.tracks, prior);
             var albums = const <Album>[];
             if (_albumView) {
-              albums = groupAlbums(all, _albumSort, _albumAscending, group: _gridGroup);
+              albums = groupAlbums(all, _albumSort, _albumAscending, group: _gridGroup, prior: prior);
               final sel = _gridAlbum == null ? null : albums.where((a) => a.key == _gridAlbum).firstOrNull;
               if (sel == null) _gridAlbum = null;
               _view = sortTracks(sel?.tracks ?? all, _sortKey, _ascending, albumAverage: _albumAvg);

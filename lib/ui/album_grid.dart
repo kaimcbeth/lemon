@@ -32,22 +32,23 @@ class Album {
       if (t.rating != null) t.rating!
   ];
 
+  /// What the score is pulled toward (set by [groupAlbums]).
+  RatingPrior prior = RatingPrior.none;
+
   /// How many songs have a rating.
   int get ratedCount => _ratings.length;
 
   /// Sum of the song ratings (unrated songs count as nothing).
   double get totalRating => _ratings.fold(0.0, (a, r) => a + r);
 
-  /// Average of the rated songs, or -1 when none are rated.
-  double get averageRating => hasAverage ? totalRating / _ratings.length : -1;
+  /// Artists need this many rated songs before their score shows.
+  static const minRatedForArtistScore = 10;
 
-  /// Singles this short don't get an album average.
-  static const minTracksForAverage = kMinTracksForAlbumAverage;
+  /// Every album with a rated song has a score; an artist needs [minRatedForArtistScore] rated songs.
+  bool get hasScore => ratedCount > 0 && (!isArtist || ratedCount >= minRatedForArtistScore);
 
-  /// An average only means something once most of the songs are rated (more than half),
-  /// and, for albums, when it isn't a single (fewer than [minTracksForAverage] songs).
-  bool get hasAverage =>
-      _ratings.isNotEmpty && _ratings.length * 2 > tracks.length && (isArtist || tracks.length >= minTracksForAverage);
+  /// The Bayesian average of the rated songs (see [bayesianScore]), or -1 when there's no score.
+  late final double score = hasScore ? bayesianScore(totalRating, ratedCount, prior)! : -1;
 }
 
 String albumKey(Track t) => '${t.browseArtist}\u0000${t.browseAlbum}';
@@ -70,7 +71,7 @@ enum AlbumSort {
   year('Year'),
   added('Date Added'),
   plays('Plays'),
-  averageRating('Average Rating'),
+  averageRating('Score'),
   totalRating('Total Rating');
 
   const AlbumSort(this.label);
@@ -91,7 +92,10 @@ int _cmpStr(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
 /// Groups [tracks] into albums (or artists) and sorts them.
 /// Ties fall back to artist, then album title. When sorting by rating,
 /// anything with no rated songs goes last either way.
-List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending, {GridGroup group = GridGroup.albums}) {
+/// [prior] is what scores are pulled toward; pass the whole library's ([LibraryStore.ratingPrior]), not just
+/// the songs shown, so a search doesn't change the scores.
+List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending,
+    {GridGroup group = GridGroup.albums, RatingPrior prior = RatingPrior.none}) {
   final byArtist = group == GridGroup.artists;
   final byKey = <String, Album>{};
   for (final t in tracks) {
@@ -105,14 +109,17 @@ List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending, {Gri
         .tracks
         .add(t);
   }
+  for (final a in byKey.values) {
+    a.prior = prior;
+  }
   int base(Album a, Album b) {
     final c = _cmpStr(a.artist, b.artist);
     return c != 0 ? c : _cmpStr(a.title, b.title);
   }
 
   int cmp(Album a, Album b) {
-    // Nothing to rank by (no ratings, or for averages too few): last either way.
-    bool ranked(Album x) => sort == AlbumSort.averageRating ? x.hasAverage : x.ratedCount > 0;
+    // Nothing to rank by (no ratings, or an artist with too few for a score): last either way.
+    bool ranked(Album x) => sort == AlbumSort.averageRating ? x.hasScore : x.ratedCount > 0;
     if (sort.isRating && ranked(a) != ranked(b)) return ranked(a) ? -1 : 1;
     var c = switch (sort) {
       AlbumSort.artist => _cmpStr(a.artist, b.artist),
@@ -120,7 +127,7 @@ List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending, {Gri
       AlbumSort.year => a.year.compareTo(b.year),
       AlbumSort.added => a.dateAdded.compareTo(b.dateAdded),
       AlbumSort.plays => a.plays.compareTo(b.plays),
-      AlbumSort.averageRating => a.averageRating.compareTo(b.averageRating),
+      AlbumSort.averageRating => a.score.compareTo(b.score),
       AlbumSort.totalRating => a.totalRating.compareTo(b.totalRating),
     };
     if (!ascending) c = -c;
@@ -160,20 +167,19 @@ String artistSummary(Album a) {
 
 String _num(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
 
-/// The line under a tile's name when sorting by rating, e.g. "Total 98" or "Avg 8.4".
+/// The line under a tile's name when sorting by rating, e.g. "Total 98" or "Score 8.4".
 String ratingSummary(Album a, AlbumSort sort) {
   if (a.ratedCount == 0) return 'Not rated';
-  if (sort == AlbumSort.averageRating && !a.hasAverage) {
-    return !a.isArtist && a.tracks.length < Album.minTracksForAverage ? 'Single' : 'Too few rated';
-  }
-  return sort == AlbumSort.totalRating ? 'Total ${_num(a.totalRating)}' : 'Avg ${a.averageRating.toStringAsFixed(1)}';
+  if (sort == AlbumSort.totalRating) return 'Total ${_num(a.totalRating)}';
+  if (!a.hasScore) return '${a.ratedCount} of ${Album.minRatedForArtistScore} rated';
+  return 'Score ${a.score.toStringAsFixed(1)}';
 }
 
-/// The number in the corner of a cover: the total when sorting by total rating, otherwise the average (only
-/// when the album has one). Null shows nothing.
+/// The number in the corner of a cover: the total when sorting by total rating, otherwise the score
+/// (whatever the sort). Null shows nothing.
 String? ratingBadge(Album a, AlbumSort sort) {
   if (sort == AlbumSort.totalRating) return a.ratedCount == 0 ? null : _num(a.totalRating);
-  return a.hasAverage ? a.averageRating.toStringAsFixed(1) : null;
+  return a.hasScore ? a.score.toStringAsFixed(1) : null;
 }
 
 const kMinCoverSize = 90.0;

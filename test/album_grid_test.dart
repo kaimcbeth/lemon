@@ -42,53 +42,62 @@ void main() {
     final rated = [
       ...album('A', 'One', [10, 9, 10, 9]), // avg 9.5, total 38
       ...album('A', 'Two', [6, 6, 6, 6, null]), // avg 6, total 24
-      ...album('B', 'Three', [8, 8, 8, 8]), // avg 8, total 32
+      ...album('B', 'Three', [8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8]), // avg 8 over 12, total 96
       ...album('C', 'Four', [null]), // not rated
-      ...album('D', 'Five', [10, 10, null, null]), // only half rated: no average, total 20
-      ...album('E', 'Single', [10]), // a single: no album average, total 10
+      ...album('D', 'Five', [10, 10, null, null]), // avg 10 over 2, total 20
+      ...album('E', 'Single', [10]), // total 10
     ];
+    // Library average: (38 + 24 + 96 + 20 + 10) / 23 = 8.17
+    final prior = RatingPrior.of(rated);
+    List<Album> grouped(AlbumSort sort, bool asc, [GridGroup g = GridGroup.albums]) =>
+        groupAlbums(rated, sort, asc, group: g, prior: prior);
+    Map<String, Album> byTitle() => {for (final a in grouped(AlbumSort.averageRating, false)) a.title: a};
 
-    test('albums by average and total rating; unranked ones last', () {
-      expect(groupAlbums(rated, AlbumSort.averageRating, false).map((a) => a.title),
-          ['One', 'Three', 'Two', 'Four', 'Five', 'Single']);
-      expect(groupAlbums(rated, AlbumSort.totalRating, false).map((a) => a.title),
-          ['One', 'Three', 'Two', 'Five', 'Single', 'Four']);
-      expect(groupAlbums(rated, AlbumSort.averageRating, true).map((a) => a.title),
-          ['Two', 'Three', 'One', 'Four', 'Five', 'Single']);
+    test('albums by score and total rating; unrated ones last', () {
+      // Scores: One 8.84, Five 8.70, Single 8.48, Three 8.06, Two 7.20.
+      expect(grouped(AlbumSort.averageRating, false).map((a) => a.title),
+          ['One', 'Five', 'Single', 'Three', 'Two', 'Four']);
+      expect(grouped(AlbumSort.averageRating, true).map((a) => a.title),
+          ['Two', 'Three', 'Single', 'Five', 'One', 'Four']);
+      expect(grouped(AlbumSort.totalRating, false).map((a) => a.title),
+          ['Three', 'One', 'Two', 'Five', 'Single', 'Four']);
     });
 
-    test('an album average needs more than half the songs rated, and no singles', () {
-      final albums = {for (final a in groupAlbums(rated, AlbumSort.averageRating, false)) a.title: a};
-      expect(albums['Five']!.hasAverage, isFalse);
-      expect(ratingSummary(albums['Five']!, AlbumSort.averageRating), 'Too few rated');
-      expect(ratingSummary(albums['Five']!, AlbumSort.totalRating), 'Total 20');
-      expect(albums['Single']!.hasAverage, isFalse);
-      expect(ratingSummary(albums['Single']!, AlbumSort.averageRating), 'Single');
-      expect(ratingSummary(albums['One']!, AlbumSort.averageRating), 'Avg 9.5');
-      expect(ratingSummary(albums['Four']!, AlbumSort.averageRating), 'Not rated');
+    test('a short album needs more than a long one to rank high', () {
+      final a = byTitle();
+      expect(a['Five']!.score, lessThan(a['One']!.score)); // two 10s vs four songs averaging 9.5
+      expect(a['Single']!.score, lessThan(9)); // one 10 alone doesn't make a 10
     });
 
-    test('artists by average and total rating', () {
-      final byAvg = groupAlbums(rated, AlbumSort.averageRating, false, group: GridGroup.artists);
-      expect(byAvg.map((a) => a.title), ['E', 'B', 'A', 'C', 'D']); // A: 62/8 = 7.75
-      final a = byAvg[2];
-      expect(a.albumCount, 2);
-      expect(a.tracks.map((t) => t.album).toSet(), {'One', 'Two'});
-      expect(ratingSummary(a, AlbumSort.averageRating), 'Avg 7.8');
-      final byTotal = groupAlbums(rated, AlbumSort.totalRating, false, group: GridGroup.artists);
-      expect(byTotal.map((a) => a.title), ['A', 'B', 'D', 'E', 'C']);
-      expect(ratingSummary(byTotal.first, AlbumSort.totalRating), 'Total 62');
+    test('summaries and badges show the score whatever the sort', () {
+      final a = byTitle();
+      expect(ratingSummary(a['One']!, AlbumSort.averageRating), 'Score 8.8');
+      expect(ratingSummary(a['Five']!, AlbumSort.totalRating), 'Total 20');
+      expect(ratingSummary(a['Four']!, AlbumSort.averageRating), 'Not rated');
+      for (final sort in [AlbumSort.artist, AlbumSort.title, AlbumSort.year, AlbumSort.added, AlbumSort.plays]) {
+        expect(ratingBadge(a['One']!, sort), '8.8');
+        expect(ratingBadge(a['Single']!, sort), '8.5');
+      }
+      expect(ratingBadge(a['One']!, AlbumSort.totalRating), '38');
+      expect(ratingBadge(a['Four']!, AlbumSort.artist), isNull);
+      expect(ratingBadge(a['Four']!, AlbumSort.totalRating), isNull);
     });
 
-    test('the corner badge is just the number, and only when there is one to show', () {
-      final albums = {for (final a in groupAlbums(rated, AlbumSort.averageRating, false)) a.title: a};
-      expect(ratingBadge(albums['One']!, AlbumSort.artist), '9.5');
-      expect(ratingBadge(albums['One']!, AlbumSort.averageRating), '9.5');
-      expect(ratingBadge(albums['One']!, AlbumSort.totalRating), '38');
-      expect(ratingBadge(albums['Five']!, AlbumSort.averageRating), isNull); // too few rated
-      expect(ratingBadge(albums['Five']!, AlbumSort.totalRating), '20');
-      expect(ratingBadge(albums['Single']!, AlbumSort.averageRating), isNull);
-      expect(ratingBadge(albums['Four']!, AlbumSort.totalRating), isNull); // not rated
+    test('artists need 10 rated songs for a score', () {
+      final artists = {for (final a in grouped(AlbumSort.artist, true, GridGroup.artists)) a.title: a};
+      expect(artists['A']!.ratedCount, 8);
+      expect(artists['A']!.hasScore, isFalse);
+      expect(ratingBadge(artists['A']!, AlbumSort.artist), isNull);
+      expect(ratingSummary(artists['A']!, AlbumSort.averageRating), '8 of 10 rated');
+      expect(artists['B']!.hasScore, isTrue);
+      expect(ratingBadge(artists['B']!, AlbumSort.plays), '8.1'); // (96 + 5 * 8.17) / 17
+      // By score, only B is ranked; the rest follow by name.
+      expect(grouped(AlbumSort.averageRating, false, GridGroup.artists).map((a) => a.title),
+          ['B', 'A', 'C', 'D', 'E']);
+      final byTotal = grouped(AlbumSort.totalRating, false, GridGroup.artists);
+      expect(byTotal.map((a) => a.title), ['B', 'A', 'D', 'E', 'C']);
+      expect(ratingSummary(byTotal[1], AlbumSort.totalRating), 'Total 62');
+      expect(byTotal[1].albumCount, 2);
     });
   });
 }

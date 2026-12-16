@@ -938,6 +938,34 @@ class _SettingsDialogState extends State<_SettingsDialog> {
               ),
               Text('${widget.client.shares.fileCount} files shared', style: note),
               const SizedBox(height: 20),
+              const Text('ALBUM SCORES', style: h),
+              const SizedBox(height: 4),
+              const Text(
+                  'An album\'s score is the average of its rated songs, padded with a few pretend songs rated at your '
+                  'overall average. Short EPs get pulled toward your average more than long albums, so they have to '
+                  'earn a high score. Artists need 10 rated songs before they get one.',
+                  style: note),
+              Row(children: [
+                const Text('Pretend songs', style: TextStyle(fontSize: 13)),
+                Expanded(
+                  child: Slider(
+                    key: const ValueKey('score-weight'),
+                    value: widget.library.scoreWeight.toDouble(),
+                    min: 0,
+                    max: kMaxScoreWeight.toDouble(),
+                    divisions: kMaxScoreWeight,
+                    label: '${widget.library.scoreWeight}',
+                    onChanged: (v) => setState(() => widget.library.scoreWeight = v.round()),
+                  ),
+                ),
+                SizedBox(
+                  width: 92,
+                  child: Text(
+                      widget.library.scoreWeight == 0 ? 'Off' : '${widget.library.scoreWeight}',
+                      style: note),
+                ),
+              ]),
+              const SizedBox(height: 20),
               const Text('PICTURES', style: h),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
