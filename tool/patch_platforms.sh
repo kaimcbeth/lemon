@@ -22,7 +22,11 @@ if [[ "$OSTYPE" == darwin* ]] && [ -d macos ]; then
   for kv in "SUFeedURL string https://lemonmusic.app/appcast.xml" \
             "SUPublicEDKey string ST1f8TIlTrXXWOmrG0puKXVNtu2e6LEty8Uprxblpnw=" \
             "SUEnableAutomaticChecks bool true" \
-            "SUScheduledCheckInterval integer 3600"; do
+            "SUScheduledCheckInterval integer 3600" \
+            "SUAllowsAutomaticUpdates bool false"; do
+    # SUAllowsAutomaticUpdates=false: never download and wait silently for the
+    # next quit. That left Check for Updates with no answer; Sparkle now always
+    # shows its "Install and Relaunch" window instead.
     set -- $kv
     /usr/libexec/PlistBuddy -c "Delete :$1" "$plist" 2>/dev/null || true
     /usr/libexec/PlistBuddy -c "Add :$1 $2 $3" "$plist"
