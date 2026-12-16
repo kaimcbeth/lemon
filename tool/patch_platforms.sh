@@ -22,7 +22,11 @@ if [[ "$OSTYPE" == darwin* ]] && [ -d macos ]; then
   for kv in "SUFeedURL string https://lemonmusic.app/appcast.xml" \
             "SUPublicEDKey string ST1f8TIlTrXXWOmrG0puKXVNtu2e6LEty8Uprxblpnw=" \
             "SUEnableAutomaticChecks bool true" \
-            "SUScheduledCheckInterval integer 3600"; do
+            "SUScheduledCheckInterval integer 3600" \
+            "SUAllowsAutomaticUpdates bool false"; do
+    # SUAllowsAutomaticUpdates=false: never download and wait silently for the
+    # next quit. That left Check for Updates with no answer; Sparkle now always
+    # shows its "Install and Relaunch" window instead.
     set -- $kv
     /usr/libexec/PlistBuddy -c "Delete :$1" "$plist" 2>/dev/null || true
     /usr/libexec/PlistBuddy -c "Add :$1 $2 $3" "$plist"
@@ -68,4 +72,13 @@ PY
   else
     echo "::warning::Android release key secrets not set: signing with a debug key (in-app updates won't install over it)"
   fi
+fi
+if [ -f windows/runner/main.cpp ]; then
+  # The program is Lemon.exe, its window says "Lemon" and opens at a comfortable
+  # size for a library app.
+  sed -i 's/^set(BINARY_NAME "lemon")/set(BINARY_NAME "Lemon")/' windows/CMakeLists.txt
+  sed -i 's/window.Create(L"lemon"/window.Create(L"Lemon"/; s/Win32Window::Size size(1280, 720)/Win32Window::Size size(1280, 800)/' windows/runner/main.cpp
+  sed -i -E 's/VALUE "(FileDescription|InternalName|ProductName)", "lemon"/VALUE "\1", "Lemon"/; s/"lemon\.exe"/"Lemon.exe"/; s/VALUE "CompanyName", "com\.kaimcbeth"/VALUE "CompanyName", "Lemon"/' windows/runner/Runner.rc
+  grep -q 'BINARY_NAME "Lemon"' windows/CMakeLists.txt || echo "::warning::Windows program name patch did not apply"
+  grep -q 'size(1280, 800)' windows/runner/main.cpp || echo "::warning::Windows window size patch did not apply"
 fi

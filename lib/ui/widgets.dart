@@ -355,8 +355,10 @@ enum TrackColumns {
   double get rowHeight => this == tracks ? kBigRowHeight : kRowHeight;
 }
 
-/// Row height in the Tracks view (room for a small cover).
+/// Row height in the Tracks view (room for a small cover), and how far its Size slider goes.
 const kBigRowHeight = 40.0;
+const kMinTrackRowHeight = 28.0;
+const kMaxTrackRowHeight = 120.0;
 
 const _standardCols = [
   _Col(SortKey.track, '#', width: 34, right: true),
@@ -366,7 +368,7 @@ const _standardCols = [
   _Col(SortKey.genre, 'Genre', flex: 2),
   _Col(SortKey.time, 'Time', width: 52, right: true),
   _Col(SortKey.rating, 'Rating', width: 56, right: true),
-  _Col(SortKey.albumAverage, 'Album Avg', width: 86, right: true),
+  _Col(SortKey.albumAverage, 'Album Score', width: 92, right: true),
   _Col(SortKey.plays, 'Plays', width: 48, right: true),
   _Col(SortKey.path, 'File Path', flex: 4),
 ];
@@ -401,7 +403,7 @@ const _tracksCols = [
   _Col(SortKey.time, 'Time', width: 52, right: true),
   _Col(SortKey.plays, 'Plays', width: 48, right: true),
   _Col(SortKey.rating, 'Rating', width: 56, right: true),
-  _Col(SortKey.albumAverage, 'Album Avg', width: 86, right: true),
+  _Col(SortKey.albumAverage, 'Album Score', width: 92, right: true),
   _Col(SortKey.added, 'Date Added', width: 130),
   _Col(SortKey.path, 'File Path', flex: 4),
 ];
@@ -531,9 +533,13 @@ class TrackTable extends StatelessWidget {
     this.onLayout,
     this.horizontalScroll,
     this.albumAverages = const {},
+    this.rowHeight,
   });
 
-  /// Album averages by [albumKeyOf], for the Album Avg column (see [albumAverages]).
+  /// Row height; null uses [TrackColumns.rowHeight]. The Tracks view's Size slider sets it.
+  final double? rowHeight;
+
+  /// Album scores by [albumKeyOf], for the Album Score column (see [albumScores]).
   final Map<String, double> albumAverages;
 
   final void Function(Track track, double? rating) onRate;
@@ -671,7 +677,7 @@ class TrackTable extends StatelessWidget {
       Expanded(
         child: ListView.builder(
           controller: scroll,
-          itemExtent: columns.rowHeight,
+          itemExtent: rowHeight ?? columns.rowHeight,
           itemCount: tracks.length,
           itemBuilder: (context, i) {
             final t = tracks[i];
@@ -691,7 +697,7 @@ class TrackTable extends StatelessWidget {
                       ? DragRating(rating: t.rating, onCommit: (v) => onRate(t, v))
                       : columns == TrackColumns.tracks && c.key == SortKey.title
                       ? Row(children: [
-                          ArtworkThumb(path: t.path, size: kBigRowHeight - 8, radius: 3),
+                          ArtworkThumb(path: t.path, size: (rowHeight ?? kBigRowHeight) - 8, radius: 3),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(t.title,

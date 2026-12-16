@@ -12,6 +12,7 @@ import '../player.dart';
 import '../playlists.dart';
 import '../soulseek/client.dart';
 import '../visualizer.dart';
+import 'album_grid.dart';
 import 'artist_photo.dart';
 import 'musicbrainz_dialog.dart';
 import 'playlists_ui.dart';
@@ -275,24 +276,23 @@ class _MobileHomeState extends State<MobileHome> {
     } else if (_libraryView == 0) {
       body = _songList(sortTracks(all, SortKey.artist, true));
     } else if (_libraryView == 1) {
-      final artists = <String, int>{};
-      final covers = <String, String>{};
-      for (final t in all) {
-        artists[t.browseArtist] = (artists[t.browseArtist] ?? 0) + 1;
-        covers.putIfAbsent(t.browseArtist, () => t.path);
-      }
-      final names = artists.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+      final artists = groupAlbums(all, AlbumSort.artist, true, group: GridGroup.artists, prior: lib.ratingPrior);
       body = ListView.builder(
-        itemCount: names.length,
-        itemBuilder: (context, i) => ListTile(
-          leading: ArtistPhoto(artist: names[i], size: 44, coverPath: covers[names[i]]),
-          title: Text(names[i]),
-          subtitle: Text('${artists[names[i]]} songs', style: const TextStyle(fontSize: 12, color: Colors.white54)),
-          onTap: () => _pushSongs(names[i],
-              () => sortTracks(lib.tracks.where((t) => t.browseArtist == names[i]).toList(), SortKey.album, true)),
-        ),
+        itemCount: artists.length,
+        itemBuilder: (context, i) {
+          final a = artists[i];
+          return ListTile(
+            leading: ArtistPhoto(artist: a.title, size: 44, coverPath: a.coverPath),
+            title: Text(a.title),
+            subtitle: Text('${a.tracks.length} songs', style: const TextStyle(fontSize: 12, color: Colors.white54)),
+            trailing: a.hasScore ? _ScoreText(a.score) : null,
+            onTap: () => _pushSongs(a.title,
+                () => sortTracks(lib.tracks.where((t) => t.browseArtist == a.title).toList(), SortKey.album, true)),
+          );
+        },
       );
     } else {
+      final scores = albumScores(lib.tracks, lib.ratingPrior);
       final albums = <String, Track>{};
       for (final t in all) {
         albums.putIfAbsent('${t.browseArtist}\u0000${t.browseAlbum}', () => t);
@@ -316,8 +316,13 @@ class _MobileHomeState extends State<MobileHome> {
               AspectRatio(aspectRatio: 1, child: LayoutBuilder(builder: (_, c) => ArtworkThumb(path: t.path, size: c.maxWidth))),
               const SizedBox(height: 6),
               Text(t.browseAlbum, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-              Text(t.browseArtist,
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.white54)),
+              Row(children: [
+                Expanded(
+                  child: Text(t.browseArtist,
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.white54)),
+                ),
+                if (scores[albumKeyOf(t)] != null) _ScoreText(scores[albumKeyOf(t)]!),
+              ]),
             ]),
           );
         },
@@ -579,4 +584,14 @@ class _NowPlaying extends StatelessWidget {
       },
     );
   }
+}
+
+/// An album's or artist's score, in lemon.
+class _ScoreText extends StatelessWidget {
+  const _ScoreText(this.score);
+  final double score;
+
+  @override
+  Widget build(BuildContext context) => Text(score.toStringAsFixed(1),
+      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: kLemonColor));
 }

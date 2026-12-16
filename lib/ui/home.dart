@@ -69,7 +69,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final Set<int> _selected = {};
   int? _anchor;
   List<Track> _view = const [];
-  Map<String, double> _albumAvg = const {}; // whole-library album averages
+  Map<String, double> _albumAvg = const {}; // whole-library album scores
   Section _section = Section.music;
 
   /// The library page (all music, or a playlist) that stays put while Soulseek, Downloads or Duplicates is open.
@@ -84,6 +84,9 @@ class _HomeScreenState extends State<HomeScreen> {
   GridGroup _gridGroup = GridGroup.albums;
   bool _albumAscending = true;
   double _coverSize = kDefaultCoverSize;
+
+  /// Row height in the Tracks view (its Size slider): the covers are this minus a little.
+  double _trackRowHeight = kBigRowHeight;
   double _gridShare = 0.62; // how much of the height the grid gets
   final _columnLayout = <TrackColumns, ColumnLayout>{}; // column order and hidden columns, per table
   final _hScroll = <TrackColumns, ScrollController>{};
@@ -116,6 +119,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _albumAscending = lib.getSetting('album_ascending') != 'false';
     _coverSize = (double.tryParse(lib.getSetting('album_cover_size') ?? '') ?? kDefaultCoverSize)
         .clamp(kMinCoverSize, kMaxCoverSize);
+    _trackRowHeight = (double.tryParse(lib.getSetting('tracks_row_height') ?? '') ?? kBigRowHeight)
+        .clamp(kMinTrackRowHeight, kMaxTrackRowHeight);
     _gridShare = (double.tryParse(lib.getSetting('album_grid_share') ?? '') ?? _gridShare).clamp(0.2, 0.85);
     for (final c in TrackColumns.values) {
       _columnLayout[c] = ColumnLayout.parse(c, lib.getSetting(columnOrderSettingKey(c)));
@@ -382,10 +387,11 @@ class _HomeScreenState extends State<HomeScreen> {
           const PopupMenuItem(value: 'rmpl', child: Text('Remove from Playlist')),
         const PopupMenuDivider(),
         if (Platform.isMacOS) const PopupMenuItem(value: 'reveal', child: Text('Show in Finder')),
+        if (Platform.isWindows) const PopupMenuItem(value: 'reveal', child: Text('Show in File Explorer')),
         PopupMenuItem(
           value: 'trash',
           child: Row(children: [
-            Expanded(child: Text(targets.length > 1 ? 'Move ${targets.length} Songs to Trash…' : 'Move to Trash…')),
+            Expanded(child: Text(targets.length > 1 ? 'Move ${targets.length} Songs to $trashName…' : 'Move to $trashName…')),
             Text(Platform.isMacOS ? '⌫' : 'Del', style: const TextStyle(color: Colors.white38)),
           ]),
         ),
@@ -410,7 +416,11 @@ class _HomeScreenState extends State<HomeScreen> {
       case 'clear':
         await _rate(targets, null);
       case 'reveal':
-        await Process.run('open', ['-R', targets.first.path]);
+        if (Platform.isWindows) {
+          await Process.run('explorer.exe', ['/select,${targets.first.path}']);
+        } else {
+          await Process.run('open', ['-R', targets.first.path]);
+        }
       case 'edit':
         await showTagEditor(context, lib, targets);
       case 'mb':
@@ -457,10 +467,10 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(_selected.clear);
     final moved = targets.length - failed;
     if (failed > 0) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Couldn't move $failed file(s) to the Trash.")));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Couldn't move $failed file(s) to the $trashName.")));
     } else if (!ask && moved > 0) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(moved == 1 ? 'Moved “${targets.first.title}” to the Trash.' : 'Moved $moved songs to the Trash.')));
+          content: Text(moved == 1 ? 'Moved “${targets.first.title}” to the $trashName.' : 'Moved $moved songs to the $trashName.')));
     }
   }
 
@@ -468,13 +478,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(targets.length == 1 ? 'Move “${targets.first.title}” to the Trash?' : 'Move ${targets.length} songs to the Trash?'),
-        content: Text(Platform.isMacOS
-            ? 'The files go to the Trash, so you can still get them back from there. A folder left with no music in it goes too.'
+        title: Text(targets.length == 1 ? 'Move “${targets.first.title}” to the $trashName?' : 'Move ${targets.length} songs to the $trashName?'),
+        content: Text(Platform.isMacOS || Platform.isWindows
+            ? 'The files go to the $trashName, so you can still get them back from there. A folder left with no music in it goes too.'
             : 'The files are deleted from this device. A folder left with no music in it is deleted too.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Move to Trash')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Move to $trashName')),
         ],
       ),
     );
@@ -564,8 +574,15 @@ class _HomeScreenState extends State<HomeScreen> {
       if (s.isNotEmpty) _trash(s, ask: !quick);
       return KeyEventResult.handled;
     }
+    // Space plays the selected song straight away. When that song is already
+    // the one playing (or nothing is selected), it pauses and resumes instead.
     if (k == LogicalKeyboardKey.space) {
-      player.toggle();
+      final s = library ? _selectedTracks : const <Track>[];
+      if (s.isNotEmpty && player.current?.id != s.first.id) {
+        _playFrom(_view.indexOf(s.first));
+      } else {
+        player.toggle();
+      }
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter) {
@@ -648,6 +665,7 @@ class _HomeScreenState extends State<HomeScreen> {
       lib.setSetting('album_ascending', '$_albumAscending');
       lib.setSetting('album_cover_size', _coverSize.toStringAsFixed(0));
       lib.setSetting('album_grid_share', _gridShare.toStringAsFixed(3));
+      lib.setSetting('tracks_row_height', _trackRowHeight.toStringAsFixed(0));
     });
   }
 
@@ -676,7 +694,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _focus.requestFocus();
   }
 
-  double get _rowHeight => !_albumView && _tracksView ? kBigRowHeight : kRowHeight;
+  double get _rowHeight => !_albumView && _tracksView ? _trackRowHeight : kRowHeight;
 
   Widget _viewSwitch({bool compact = false}) => ViewSwitch(value: _libraryView, onChanged: _setView, compact: compact);
 
@@ -772,7 +790,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _artistHeader(Album a) {
     final facts = [
       artistSummary(a),
-      if (a.hasAverage) 'average rating ${a.averageRating.toStringAsFixed(1)}',
+      if (a.hasScore) 'score ${a.score.toStringAsFixed(1)}',
       if (a.plays > 0) '${a.plays} play${a.plays == 1 ? '' : 's'}',
     ].join(' · ');
     return Container(
@@ -872,6 +890,7 @@ class _HomeScreenState extends State<HomeScreen> {
               () => lib.setSetting(columnOrderSettingKey(columns), layout.serialize()));
         },
         albumAverages: _albumAvg,
+        rowHeight: columns == TrackColumns.tracks ? _trackRowHeight : null,
         onSort: (k) => setState(() {
           if (k == _sortKey) {
             _ascending = !_ascending;
@@ -925,10 +944,11 @@ class _HomeScreenState extends State<HomeScreen> {
             final inLibrary = _section == Section.music || _section == Section.playlist;
             final pl = _playlist;
             final all = _searchFilter(pl == null ? lib.tracks : lib.tracksFor(pl));
-            _albumAvg = albumAverages(lib.tracks);
+            final prior = lib.ratingPrior;
+            _albumAvg = albumScores(lib.tracks, prior);
             var albums = const <Album>[];
             if (_albumView) {
-              albums = groupAlbums(all, _albumSort, _albumAscending, group: _gridGroup);
+              albums = groupAlbums(all, _albumSort, _albumAscending, group: _gridGroup, prior: prior);
               final sel = _gridAlbum == null ? null : albums.where((a) => a.key == _gridAlbum).firstOrNull;
               if (sel == null) _gridAlbum = null;
               _view = sortTracks(sel?.tracks ?? all, _sortKey, _ascending, albumAverage: _albumAvg);
@@ -1110,18 +1130,67 @@ class _HomeScreenState extends State<HomeScreen> {
       color: const Color(0xFF232325),
       padding: const EdgeInsets.symmetric(horizontal: 6),
       alignment: Alignment.center,
-      child: Text('${_view.length} songs, $time',
-          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.white54)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Flexible(
+          child: Text('${_view.length} songs, $time',
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.white54)),
+        ),
+        if (musicBrainzMatch(_view) case final mb?) ...[
+          const Text('  ·  ', style: TextStyle(fontSize: 11, color: Colors.white24)),
+          Icon(mb.all ? Icons.verified : Icons.help_outline,
+              size: 12, color: mb.all ? kLemonColor : (mb.matched > 0 ? Colors.orangeAccent : Colors.white38)),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              mb.all
+                  ? 'Matched with MusicBrainz'
+                  : mb.matched == 0
+                      ? 'Not matched with MusicBrainz yet'
+                      : '${mb.matched} of ${mb.total} songs matched with MusicBrainz',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: mb.all ? kLemonColor : Colors.white54),
+            ),
+          ),
+        ],
+      ]),
     );
   }
 
-  /// Above the song list: the view switch (the album grid has it in its own toolbar).
+  /// Above the song list: the view switch (the album grid has it in its own toolbar), and in the Tracks view
+  /// a Size slider for the covers.
   Widget _songsToolbar() => Container(
         height: 36,
         color: const Color(0xFF262628),
         padding: const EdgeInsets.symmetric(horizontal: 10),
         alignment: Alignment.centerLeft,
-        child: _viewSwitch(),
+        child: Row(children: [
+          _viewSwitch(),
+          if (_tracksView) ...[
+            const Spacer(),
+            const Text('Size:', style: TextStyle(fontSize: 12, color: Colors.white70)),
+            SizedBox(
+              width: 110,
+              child: SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 3,
+                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                  overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+                ),
+                child: Slider(
+                  key: const ValueKey('tracks-size'),
+                  value: _trackRowHeight,
+                  min: kMinTrackRowHeight,
+                  max: kMaxTrackRowHeight,
+                  onChanged: (v) {
+                    setState(() => _trackRowHeight = v);
+                    _saveViewSettings();
+                  },
+                ),
+              ),
+            ),
+          ],
+        ]),
       );
 
   Widget _emptyState() {

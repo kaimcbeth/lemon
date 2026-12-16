@@ -32,22 +32,20 @@ class Album {
       if (t.rating != null) t.rating!
   ];
 
+  /// What the score is pulled toward (set by [groupAlbums]).
+  RatingPrior prior = RatingPrior.none;
+
   /// How many songs have a rating.
   int get ratedCount => _ratings.length;
 
-  /// Sum of the song ratings (unrated songs count as nothing).
-  double get totalRating => _ratings.fold(0.0, (a, r) => a + r);
+  /// Artists need this many rated songs before their score shows.
+  static const minRatedForArtistScore = 10;
 
-  /// Average of the rated songs, or -1 when none are rated.
-  double get averageRating => hasAverage ? totalRating / _ratings.length : -1;
+  /// Every album with a rated song has a score; an artist needs [minRatedForArtistScore] rated songs.
+  bool get hasScore => ratedCount > 0 && (!isArtist || ratedCount >= minRatedForArtistScore);
 
-  /// Singles this short don't get an album average.
-  static const minTracksForAverage = kMinTracksForAlbumAverage;
-
-  /// An average only means something once most of the songs are rated (more than half),
-  /// and, for albums, when it isn't a single (fewer than [minTracksForAverage] songs).
-  bool get hasAverage =>
-      _ratings.isNotEmpty && _ratings.length * 2 > tracks.length && (isArtist || tracks.length >= minTracksForAverage);
+  /// The Bayesian average of the rated songs (see [bayesianScore]), or -1 when there's no score.
+  late final double score = hasScore ? bayesianScore(_ratings.fold(0.0, (a, r) => a + r), ratedCount, prior)! : -1;
 }
 
 String albumKey(Track t) => '${t.browseArtist}\u0000${t.browseAlbum}';
@@ -70,28 +68,29 @@ enum AlbumSort {
   year('Year'),
   added('Date Added'),
   plays('Plays'),
-  averageRating('Average Rating'),
-  totalRating('Total Rating');
+  score('Score');
 
   const AlbumSort(this.label);
   final String label;
 
-  bool get isRating => this == averageRating || this == totalRating;
-
   /// Sorts that make sense for the grouping (artists have no album title or year).
-  static List<AlbumSort> forGroup(GridGroup g) =>
-      g == GridGroup.albums ? values : const [artist, added, plays, averageRating, totalRating];
+  static List<AlbumSort> forGroup(GridGroup g) => g == GridGroup.albums ? values : const [artist, added, plays, score];
 
   static AlbumSort parse(String? s) =>
-      values.where((v) => v.name == s).firstOrNull ?? (s == 'rating' ? averageRating : artist);
+      values.where((v) => v.name == s).firstOrNull ??
+      // Older versions saved these rating sorts; the score replaced them all.
+      (const {'rating', 'averageRating', 'totalRating'}.contains(s) ? score : artist);
 }
 
 int _cmpStr(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
 
 /// Groups [tracks] into albums (or artists) and sorts them.
-/// Ties fall back to artist, then album title. When sorting by rating,
-/// anything with no rated songs goes last either way.
-List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending, {GridGroup group = GridGroup.albums}) {
+/// Ties fall back to artist, then album title. When sorting by score,
+/// anything without one goes last either way.
+/// [prior] is what scores are pulled toward; pass the whole library's ([LibraryStore.ratingPrior]), not just
+/// the songs shown, so a search doesn't change the scores.
+List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending,
+    {GridGroup group = GridGroup.albums, RatingPrior prior = RatingPrior.none}) {
   final byArtist = group == GridGroup.artists;
   final byKey = <String, Album>{};
   for (final t in tracks) {
@@ -105,23 +104,24 @@ List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending, {Gri
         .tracks
         .add(t);
   }
+  for (final a in byKey.values) {
+    a.prior = prior;
+  }
   int base(Album a, Album b) {
     final c = _cmpStr(a.artist, b.artist);
     return c != 0 ? c : _cmpStr(a.title, b.title);
   }
 
   int cmp(Album a, Album b) {
-    // Nothing to rank by (no ratings, or for averages too few): last either way.
-    bool ranked(Album x) => sort == AlbumSort.averageRating ? x.hasAverage : x.ratedCount > 0;
-    if (sort.isRating && ranked(a) != ranked(b)) return ranked(a) ? -1 : 1;
+    // Nothing to rank by (no ratings, or an artist with too few for a score): last either way.
+    if (sort == AlbumSort.score && a.hasScore != b.hasScore) return a.hasScore ? -1 : 1;
     var c = switch (sort) {
       AlbumSort.artist => _cmpStr(a.artist, b.artist),
       AlbumSort.title => _cmpStr(a.title, b.title),
       AlbumSort.year => a.year.compareTo(b.year),
       AlbumSort.added => a.dateAdded.compareTo(b.dateAdded),
       AlbumSort.plays => a.plays.compareTo(b.plays),
-      AlbumSort.averageRating => a.averageRating.compareTo(b.averageRating),
-      AlbumSort.totalRating => a.totalRating.compareTo(b.totalRating),
+      AlbumSort.score => a.score.compareTo(b.score),
     };
     if (!ascending) c = -c;
     return c != 0 ? c : base(a, b);
@@ -158,16 +158,15 @@ String artistSummary(Album a) {
   return '${a.albumCount} album${a.albumCount == 1 ? '' : 's'} · $n song${n == 1 ? '' : 's'}';
 }
 
-String _num(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
-
-/// The line under a tile's name when sorting by rating, e.g. "Total 98" or "Avg 8.4".
-String ratingSummary(Album a, AlbumSort sort) {
+/// The line describing a tile's score, e.g. "Score 8.4".
+String ratingSummary(Album a) {
   if (a.ratedCount == 0) return 'Not rated';
-  if (sort == AlbumSort.averageRating && !a.hasAverage) {
-    return !a.isArtist && a.tracks.length < Album.minTracksForAverage ? 'Single' : 'Too few rated';
-  }
-  return sort == AlbumSort.totalRating ? 'Total ${_num(a.totalRating)}' : 'Avg ${a.averageRating.toStringAsFixed(1)}';
+  if (!a.hasScore) return '${a.ratedCount} of ${Album.minRatedForArtistScore} rated';
+  return 'Score ${a.score.toStringAsFixed(1)}';
 }
+
+/// The number in the corner of a cover: the score, whatever the sort. Null shows nothing.
+String? ratingBadge(Album a) => a.hasScore ? a.score.toStringAsFixed(1) : null;
 
 const kMinCoverSize = 90.0;
 const kMaxCoverSize = 320.0;
@@ -311,7 +310,8 @@ class _AlbumGridState extends State<AlbumGrid> {
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: columns,
                       // Room for a second line: the rating, the artist's counts, or an album's average.
-                      mainAxisExtent: widget.coverSize + 62,
+                      mainAxisExtent:
+                          widget.coverSize + (widget.group == GridGroup.artists ? 62 : 46), // artists have a count line
                       mainAxisSpacing: 2,
                     ),
                     itemCount: shown.length,
@@ -325,14 +325,9 @@ class _AlbumGridState extends State<AlbumGrid> {
                           size: widget.coverSize,
                           selected: a.key == widget.selected,
                           isNew: !a.isArtist && widget.newSince != null && a.isNewSince(widget.newSince!),
-                          detail: widget.sort.isRating
-                              ? ratingSummary(a, widget.sort)
-                              : a.isArtist
-                                  ? artistSummary(a)
-                                  : a.hasAverage
-                                  ? 'Avg ${a.averageRating.toStringAsFixed(1)}'
-                                  : null,
-                          detailMuted: !widget.sort.isRating,
+                          rating: ratingBadge(a),
+                          detail: a.isArtist ? artistSummary(a) : null,
+                          detailMuted: true,
                         ),
                       );
                     },
@@ -359,7 +354,8 @@ class _AlbumGridState extends State<AlbumGrid> {
             value: widget.sort,
             items: {for (final s in AlbumSort.forGroup(widget.group)) s: s.label},
             // Ratings read best highest first.
-            onChanged: (s) => widget.onSort(s, s.isRating && !widget.sort.isRating ? false : widget.ascending),
+            onChanged: (s) =>
+                widget.onSort(s, s == AlbumSort.score && widget.sort != AlbumSort.score ? false : widget.ascending),
           ),
           const SizedBox(width: 6),
           Tooltip(
@@ -483,7 +479,8 @@ class AlbumTile extends StatefulWidget {
       required this.selected,
       this.detail,
       this.detailMuted = false,
-      this.isNew = false});
+      this.isNew = false,
+      this.rating});
   final Album album;
   final double size;
   final bool selected;
@@ -491,7 +488,10 @@ class AlbumTile extends StatefulWidget {
   /// New to the library and not played yet: a small lemon dot in the cover's corner.
   final bool isNew;
 
-  /// An extra line under the name (the rating when sorting by rating).
+  /// The rating number shown small in the cover's bottom-right corner (see [ratingBadge]).
+  final String? rating;
+
+  /// An extra line under the name (an artist's album and song count).
   final String? detail;
 
   /// Grey instead of lemon (for counts rather than ratings).
@@ -513,77 +513,98 @@ class _AlbumTileState extends State<AlbumTile> {
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: Column(children: [
-        if (a.isArtist)
-          // Artists are round, like a person's photo.
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: widget.selected ? kLemonColor : (_hover ? Colors.white24 : Colors.transparent),
-            ),
-            child: Container(
-              decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: [
-                BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 2)),
-              ]),
-              child: ArtistPhoto(artist: a.title, size: s, coverPath: a.coverPath),
-            ),
-          )
-        else
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(6),
-              color: widget.selected ? kLemonColor : Colors.transparent,
-            ),
-            child: Container(
-              decoration: const BoxDecoration(boxShadow: [
-                BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 2)),
-              ]),
-              child: Stack(children: [
-                ArtworkThumb(path: a.coverPath, size: s, radius: 3, placeholder: _Placeholder(album: a, size: s)),
-                if (widget.isNew)
-                  Positioned(
-                    top: 6,
-                    right: 6,
-                    child: Tooltip(
-                      message: 'New, not played yet',
-                      child: Container(
-                        key: const ValueKey('new-dot'),
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: kLemonColor,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.black54, width: 1.5),
+        Stack(children: [
+          if (a.isArtist)
+            // Artists are round, like a person's photo.
+            Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: widget.selected ? kLemonColor : (_hover ? Colors.white24 : Colors.transparent),
+              ),
+              child: Container(
+                decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: [
+                  BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 2)),
+                ]),
+                child: ArtistPhoto(artist: a.title, size: s, coverPath: a.coverPath),
+              ),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(6),
+                color: widget.selected ? kLemonColor : Colors.transparent,
+              ),
+              child: Container(
+                decoration: const BoxDecoration(boxShadow: [
+                  BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 2)),
+                ]),
+                child: Stack(children: [
+                  ArtworkThumb(path: a.coverPath, size: s, radius: 3, placeholder: _Placeholder(album: a, size: s)),
+                  if (widget.isNew)
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Tooltip(
+                        message: 'New, not played yet',
+                        child: Container(
+                          key: const ValueKey('new-dot'),
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: kLemonColor,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.black54, width: 1.5),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                if (_hover)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: ClipRRect(
-                      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(3)),
-                      child: Container(
-                        color: Colors.black.withValues(alpha: 0.6),
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                        child: Column(children: [
-                          Text(a.isArtist ? '${a.albumCount} album${a.albumCount == 1 ? '' : 's'}' : a.artist,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: s < 120 ? 11 : 13, fontWeight: FontWeight.w500)),
-                          const SizedBox(height: 2),
-                          Text('$n track${n == 1 ? '' : 's'}',
-                              style: TextStyle(fontSize: s < 120 ? 10 : 12, color: Colors.white70)),
-                        ]),
+                  if (_hover)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: ClipRRect(
+                        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(3)),
+                        child: Container(
+                          color: Colors.black.withValues(alpha: 0.6),
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                          child: Column(children: [
+                            Text(a.isArtist ? '${a.albumCount} album${a.albumCount == 1 ? '' : 's'}' : a.artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: s < 120 ? 11 : 13, fontWeight: FontWeight.w500)),
+                            const SizedBox(height: 2),
+                            Text('$n track${n == 1 ? '' : 's'}',
+                                style: TextStyle(fontSize: s < 120 ? 10 : 12, color: Colors.white70)),
+                          ]),
+                        ),
                       ),
                     ),
-                  ),
-              ]),
+                ]),
+              ),
             ),
-          ),
+          if (widget.rating != null && (a.isArtist || !_hover))
+            Positioned(
+              right: a.isArtist ? s * 0.08 : 8,
+              bottom: a.isArtist ? s * 0.08 : 8,
+              child: Container(
+                key: const ValueKey('rating-badge'),
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.star_rounded, key: ValueKey('rating-star'), size: 11, color: kLemonColor),
+                  const SizedBox(width: 2),
+                  Text(widget.rating!,
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Colors.white70)),
+                ]),
+              ),
+            ),
+        ]),
         const SizedBox(height: 6),
         SizedBox(
           width: s + 8,

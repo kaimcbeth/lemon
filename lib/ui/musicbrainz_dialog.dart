@@ -1,4 +1,3 @@
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -121,7 +120,8 @@ class _MbDialogState extends State<_MbDialog> {
         _step = _Step.review;
         _coverLoading = true;
       });
-      final art = await _mb.coverArt(r.id);
+      final groupId = r.releaseGroupId.isNotEmpty ? r.releaseGroupId : d.release.releaseGroupId;
+      final art = await _mb.coverArt(r.id) ?? (groupId.isEmpty ? null : await _mb.coverArt(groupId, group: true));
       if (mounted) {
         setState(() {
           _cover = art;
@@ -157,6 +157,8 @@ class _MbDialogState extends State<_MbDialog> {
       if (_doYear && rel.year.isNotEmpty) 'year': rel.year,
       if (_doNumbers) 'track_no': '${t.number}',
       if (_doNumbers && d.discCount > 1) 'disc_no': '${t.disc}',
+      // Remember which release this was matched to (shown when the album is selected).
+      'mb_album_id': rel.id,
     };
   }
 
@@ -173,17 +175,7 @@ class _MbDialogState extends State<_MbDialog> {
     final art = _doCover ? _cover : null;
     final int failed;
     try {
-      failed = await Isolate.run(() {
-        var n = 0;
-        for (final (path, fields) in jobs) {
-          try {
-            if (!writeFieldsAny(path, fields, picture: art)) n++;
-          } catch (_) {
-            n++; // A file that's gone or unreadable shouldn't stop the rest.
-          }
-        }
-        return n;
-      });
+      failed = await writeFieldsInBackground(jobs, picture: art);
       await widget.library.addFiles(widget.tracks.map((t) => t.path).toList());
     } catch (e) {
       // Never leave the dialog stuck on "Saving…".
@@ -251,8 +243,7 @@ class _MbDialogState extends State<_MbDialog> {
                       final sameCount = !_single && r.trackCount == widget.tracks.length;
                       return ListTile(
                         dense: true,
-                        leading: Icon(sameCount ? Icons.check_circle : Icons.album,
-                            color: sameCount ? kLemonColor : Colors.white38),
+                        leading: _Thumb(future: _mb.thumbnail(r), sameCount: sameCount),
                         title: Text(
                           _single && r.matchedTrack != null ? '${r.matchedTrack!.title} — on “${r.title}”' : r.title,
                           maxLines: 1,
@@ -401,6 +392,53 @@ class _MbDialogState extends State<_MbDialog> {
             child: const Text('Apply'),
           ),
       ],
+    );
+  }
+}
+
+/// A release's cover in the results list: a disc while it loads or if there's
+/// none, with a lemon tick when the track count matches your songs.
+class _Thumb extends StatelessWidget {
+  const _Thumb({required this.future, required this.sameCount});
+  final Future<Uint8List?> future;
+  final bool sameCount;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 48,
+      height: 48,
+      child: Stack(clipBehavior: Clip.none, children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: Container(
+            width: 48,
+            height: 48,
+            color: Colors.white10,
+            child: FutureBuilder<Uint8List?>(
+              future: future,
+              builder: (context, snap) {
+                final bytes = snap.data;
+                if (bytes == null) return const Icon(Icons.album, color: Colors.white24, size: 28);
+                return Image.memory(bytes,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    cacheWidth: 144,
+                    errorBuilder: (_, __, ___) => const Icon(Icons.album, color: Colors.white24, size: 28));
+              },
+            ),
+          ),
+        ),
+        if (sameCount)
+          const Positioned(
+            right: -4,
+            bottom: -4,
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: Color(0xFF2B2A26), shape: BoxShape.circle),
+              child: Icon(Icons.check_circle, color: kLemonColor, size: 18),
+            ),
+          ),
+      ]),
     );
   }
 }

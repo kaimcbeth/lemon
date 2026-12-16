@@ -13,6 +13,11 @@
       "permanent": false
     },
     {
+      "source": "/download/windows",
+      "destination": "https://github.com/kaimcbeth/lemon/releases/download/latest/Lemon-windows-setup.exe",
+      "permanent": false
+    },
+    {
       "source": "/appcast.xml",
       "destination": "https://github.com/kaimcbeth/lemon/releases/download/latest/appcast.xml",
       "permanent": false
@@ -20,6 +25,11 @@
     {
       "source": "/update/android.json",
       "destination": "https://github.com/kaimcbeth/lemon/releases/download/latest/android.json",
+      "permanent": false
+    },
+    {
+      "source": "/update/windows.json",
+      "destination": "https://github.com/kaimcbeth/lemon/releases/download/latest/windows.json",
       "permanent": false
     }
   ],

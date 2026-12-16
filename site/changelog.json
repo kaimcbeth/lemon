@@ -1,5 +1,100 @@
 [
   {
+    "version": "0.24",
+    "date": "2026-12-16",
+    "title": "YouTube MP3s work on Mac and Windows",
+    "changes": [
+      "Get MP3 failed with \"YouTube didn't answer as expected\". On Mac and Windows, Lemon now uses yt-dlp, the YouTube downloader that keeps up with YouTube's changes fastest. The first YouTube download sets it up (it says so in the list and takes a minute); after that it keeps itself up to date.",
+      "A YouTube download can no longer sit on \"Looking up the video…\" forever: if YouTube stops answering, Lemon gives up after a couple of minutes and says so.",
+      "When a video can't be downloaded, the list now gives YouTube's actual reason (private, age limit, removed and so on)."
+    ]
+  },
+  {
+    "version": "0.23",
+    "date": "2026-12-16",
+    "title": "Safe to keep your music on a NAS",
+    "changes": [
+      "If the music folder can't be reached (for example your NAS is off, or your Mac is away from home), Lemon now leaves your library alone and tells you, instead of forgetting every song along with its play count and playlist places.",
+      "When you move your music to a new folder (like copying it onto a NAS) and choose that folder in Lemon, your songs keep their play counts, last played dates and places in playlists.",
+      "Once the folder is back, press Rescan and everything carries on as before."
+    ]
+  },
+  {
+    "version": "0.22",
+    "date": "2026-12-16",
+    "title": "Fairer album scores",
+    "changes": [
+      "Albums now get a score instead of a plain average. It's the average of the rated songs padded with five pretend songs rated at your overall average, so a short EP with a few great songs no longer beats a long album that's great all the way through. This is called a Bayesian average.",
+      "The score is now the one album rating. It shows with a small star in the corner of every cover whatever you sort by, and singles and part-rated albums get one too.",
+      "The Average Rating and Total Rating sorts are gone; sort by Score instead.",
+      "Artists get a score once they have at least 10 rated songs.",
+      "The Album Avg column is now Album Score.",
+      "Settings has a new Album Scores slider for how many pretend songs to add. More means short releases have to work harder; 0 turns it off.",
+      "On Android, scores show in the Artists list and under each album."
+    ]
+  },
+  {
+    "version": "0.21",
+    "date": "2026-12-16",
+    "title": "Lemon for Windows",
+    "changes": [
+      "Lemon now runs on Windows 10 and 11, with everything the Mac version has: the library, ratings, Soulseek downloads, playlists, the tag editor and the visualiser.",
+      "Download the installer from the website. It installs just for you and puts Lemon in the Start menu.",
+      "Deleting songs sends them to the Recycle Bin, and Show in File Explorer finds a song's file.",
+      "Lemon on Windows checks for new versions when it opens and updates itself after you say yes."
+    ]
+  },
+  {
+    "version": "0.20",
+    "date": "2026-12-16",
+    "title": "See which albums are matched with MusicBrainz",
+    "changes": [
+      "Select an album and the line under its songs says Matched with MusicBrainz (with a lemon tick), Not matched with MusicBrainz yet, or how many of its songs are matched.",
+      "Match with MusicBrainz now remembers which release you picked, inside each song file, the same way MusicBrainz Picard does. Albums you tagged with Picard before count as matched too.",
+      "The first time this version opens, it reads your songs' tags once more to find matches already there."
+    ]
+  },
+  {
+    "version": "0.19",
+    "date": "2026-12-16",
+    "title": "Space plays the song you picked",
+    "changes": [
+      "Select a song and press Space to play it straight away. Before, Space only paused and resumed whatever was already playing.",
+      "Press Space again to pause, and once more to carry on. With nothing selected, Space pauses and resumes as before."
+    ]
+  },
+  {
+    "version": "0.18",
+    "date": "2026-12-16",
+    "title": "Get MP3s from YouTube",
+    "changes": [
+      "Downloads has a new box at the top: paste a YouTube link and press Get MP3. Lemon fetches just the sound, turns it into an MP3 at your chosen quality and adds it to your library.",
+      "Paste a playlist link to get every song in it, one after another.",
+      "Songs land in your music folder under YouTube, then the artist. Lemon fills in the artist and title from the video (\"Artist - Song (Official Video)\" becomes Artist / Song) and uses the video's picture as the cover.",
+      "If a video can't be downloaded (private, removed, age-limited), the list says why, and you can try again."
+    ]
+  },
+  {
+    "version": "0.17",
+    "date": "2026-12-15",
+    "title": "Match with MusicBrainz saves again",
+    "changes": [
+      "Pressing Apply in Match with MusicBrainz now saves the new titles, album, year, track numbers and cover to your files. Before, it couldn't start saving at all and said \"Couldn't finish saving the changes\".",
+      "Edit Info saved the same way, so it gets the same fix.",
+      "If a song's file has gone missing, Lemon skips it instead of making an empty file in its place."
+    ]
+  },
+  {
+    "version": "0.16",
+    "date": "2026-12-15",
+    "title": "See the covers when matching with MusicBrainz",
+    "changes": [
+      "Each release in Match with MusicBrainz now shows its cover, so it's easier to pick the right edition. If that exact release has no picture, Lemon shows the album's usual cover instead; a disc means there's none.",
+      "The review screen uses the album's usual cover too when the release you picked has none of its own.",
+      "Covers load in the background and never hold up the list."
+    ]
+  },
+  {
     "version": "0.15",
     "date": "2026-12-15",
     "title": "Match with MusicBrainz never gets stuck",

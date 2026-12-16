@@ -7,23 +7,42 @@ void main() {
         for (final r in ratings)
           Track(id: ++id, path: '/${id}.mp3', title: 'T$id', artist: artist, album: title, trackNo: id, rating: r)
       ];
-  final tracks = [
-    ...album('A', 'Good', [8, 8, 9, 9]), // 8.5
-    ...album('A', 'Okay', [6, 6, 6, null, 6]), // 6.0
-    ...album('B', 'Half', [10, 10, null, null]), // only half rated: none
-    ...album('C', 'Single', [10, 10]), // a single: none
-  ];
 
-  test('album averages follow the more-than-half and no-singles rule', () {
-    final avg = albumAverages(tracks);
-    expect(avg[albumKeyOf(tracks.first)], 8.5);
-    expect(avg[albumKeyOf(tracks[4])], 6.0);
-    expect(avg.length, 2);
+  test('the Bayesian score pulls short albums toward the library average more than long ones', () {
+    const prior = RatingPrior(7.4, 5);
+    final ep = bayesianScore(4 * 9, 4, prior)!; // 4 songs averaging 9
+    final lp = bayesianScore(12 * 9, 12, prior)!; // 12 songs averaging 9
+    expect(ep, closeTo(8.11, 0.01));
+    expect(lp, closeTo(8.53, 0.01));
+    expect(bayesianScore(0, 0, prior), isNull);
+    expect(bayesianScore(36, 4, RatingPrior.none), 9); // no pull: plain average
   });
 
-  test('songs sort by their album average; albums without one go last', () {
-    final avg = albumAverages(tracks);
-    final sorted = sortTracks(tracks, SortKey.albumAverage, false, albumAverage: avg);
-    expect(sorted.map((t) => t.album).toSet().toList(), ['Good', 'Okay', 'Half', 'Single']);
+  test('the prior is the average of every rated song', () {
+    final p = RatingPrior.of(album('A', 'X', [6, 8, null]), weight: 3);
+    expect(p.mean, 7);
+    expect(p.weight, 3);
+    expect(RatingPrior.of(album('A', 'Y', [null])).weight, 0); // nothing rated: nothing to pull toward
+  });
+
+  final tracks = [
+    ...album('A', 'Good', [8, 8, 9, 9]), // avg 8.5
+    ...album('A', 'Okay', [6, 6, 6, null, 6]), // avg 6.0
+    ...album('B', 'Half', [10, 10, null, null]), // avg 10, only 2 rated
+    ...album('C', 'Unrated', [null, null]),
+  ];
+
+  test('every album with a rated song gets a score', () {
+    final prior = RatingPrior.of(tracks); // mean 7.8 over 10 songs
+    final s = albumScores(tracks, prior);
+    expect(s.length, 3);
+    expect(s[albumKeyOf(tracks.first)], closeTo((34 + 5 * 7.8) / 9, 1e-9));
+    expect(s[albumKeyOf(tracks[9])], closeTo((20 + 5 * 7.8) / 7, 1e-9)); // 8.43 vs 8.11: two 10s are less sure than four songs averaging 8.5
+  });
+
+  test('songs sort by their album score; albums without one go last', () {
+    final s = albumScores(tracks, RatingPrior.of(tracks));
+    final sorted = sortTracks(tracks, SortKey.albumAverage, false, albumAverage: s);
+    expect(sorted.map((t) => t.album).toSet().toList(), ['Half', 'Good', 'Okay', 'Unrated']);
   });
 }

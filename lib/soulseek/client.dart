@@ -3,7 +3,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
@@ -752,13 +751,13 @@ class SoulseekClient extends ChangeNotifier {
       var local = u.file.localPath;
       if (isTaggable(local)) {
         final path = local;
-        final hasRating = await Isolate.run(() => readTrackInfo(path)?['rating'] != null);
+        final hasRating = await hasRatingInBackground(path);
         if (hasRating) {
           // Your ratings stay private: send a copy without them.
           temp = File(p.join(Directory.systemTemp.path, 'lemon-upload-${nextToken()}${p.extension(local)}'));
           await File(local).copy(temp.path);
           final tp = temp.path;
-          await Isolate.run(() => writeRatingAny(tp, null));
+          await clearRatingInBackground(tp);
           local = temp.path;
         }
       }

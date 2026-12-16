@@ -10,7 +10,11 @@ import 'package:sqlite3/sqlite3.dart';
 
 import 'id3.dart';
 import 'playlists.dart';
+
 import 'tags.dart';
+
+/// What the system calls the place deleted files go: "the Trash" or "the Recycle Bin".
+String get trashName => Platform.isWindows ? 'Recycle Bin' : 'Trash';
 
 class Track {
   Track({
@@ -30,6 +34,7 @@ class Track {
     this.playCount = 0,
     this.lastPlayed,
     this.dateAdded = 0,
+    this.mbAlbumId = '',
   });
 
   factory Track.fromRow(Row r) => Track(
@@ -49,6 +54,7 @@ class Track {
         playCount: (r['play_count'] as int?) ?? 0,
         lastPlayed: r['last_played'] as int?,
         dateAdded: (r['date_added'] as int?) ?? 0,
+        mbAlbumId: (r['mb_album_id'] as String?) ?? '',
       );
 
   final int id;
@@ -56,6 +62,9 @@ class Track {
   final String title, artist, album, albumArtist, genre, year;
   final int? trackNo, discNo;
   final int durationMs, bitrate, dateAdded;
+
+  /// The MusicBrainz release this song was matched to ('' if never matched).
+  final String mbAlbumId;
   double? rating;
   int playCount;
   int? lastPlayed;
@@ -73,28 +82,65 @@ class Track {
 
 enum SortKey { track, title, artist, album, genre, time, rating, plays, added, albumAverage, path }
 
-/// Albums this short count as singles and get no average rating.
-const kMinTracksForAlbumAverage = 4;
+/// How many "ghost" songs at your library-wide average each album's score is padded with (see [bayesianScore]).
+/// The bigger it is, the more a short album or EP has to prove before it ranks with long albums.
+const kDefaultScoreWeight = 5;
+const kMaxScoreWeight = 15;
+
+/// What every score is pulled toward: the average of every rated song in the library, and how hard
+/// (the number of ghost songs, [weight]).
+class RatingPrior {
+  const RatingPrior(this.mean, this.weight);
+
+  /// Builds the prior from the whole library. With nothing rated there's nothing to pull toward.
+  factory RatingPrior.of(Iterable<Track> library, {int weight = kDefaultScoreWeight}) {
+    var n = 0;
+    var sum = 0.0;
+    for (final t in library) {
+      if (t.rating != null) {
+        n++;
+        sum += t.rating!;
+      }
+    }
+    return RatingPrior(n == 0 ? 0 : sum / n, n == 0 ? 0 : weight);
+  }
+
+  /// No pull at all: scores are plain averages.
+  static const none = RatingPrior(0, 0);
+
+  final double mean;
+  final int weight;
+}
+
+/// The Bayesian average of [count] ratings adding up to [sum]: the album's own average, blended with
+/// [RatingPrior.weight] ghost songs rated at the library average. A 4-song EP averaging 9 moves a lot toward
+/// your average; a 12-song album averaging 9 barely moves. Null when nothing is rated.
+double? bayesianScore(double sum, int count, RatingPrior prior) =>
+    count == 0 ? null : (sum + prior.weight * prior.mean) / (count + prior.weight);
 
 /// Identifies an album: its artist and name.
 String albumKeyOf(Track t) => '${t.browseArtist}\u0000${t.browseAlbum}';
 
-/// The average rating of each album in [tracks], for albums that have one: more
-/// than half the songs rated, and at least [kMinTracksForAlbumAverage] songs.
-Map<String, double> albumAverages(Iterable<Track> tracks) {
-  final count = <String, int>{}, rated = <String, int>{}, sum = <String, double>{};
+/// Whether the songs shown are one album that's been matched with MusicBrainz,
+/// for the line under the song list. Null when they aren't a single album.
+({bool all, int matched, int total})? musicBrainzMatch(List<Track> songs) {
+  if (songs.isEmpty) return null;
+  final key = albumKeyOf(songs.first);
+  if (songs.first.album.isEmpty || songs.any((t) => albumKeyOf(t) != key)) return null;
+  final matched = songs.where((t) => t.mbAlbumId.isNotEmpty).length;
+  return (all: matched == songs.length, matched: matched, total: songs.length);
+}
+
+/// The score of each album in [tracks] that has at least one rated song (see [bayesianScore]).
+Map<String, double> albumScores(Iterable<Track> tracks, RatingPrior prior) {
+  final rated = <String, int>{}, sum = <String, double>{};
   for (final t in tracks) {
+    if (t.rating == null) continue;
     final k = albumKeyOf(t);
-    count[k] = (count[k] ?? 0) + 1;
-    if (t.rating != null) {
-      rated[k] = (rated[k] ?? 0) + 1;
-      sum[k] = (sum[k] ?? 0) + t.rating!;
-    }
+    rated[k] = (rated[k] ?? 0) + 1;
+    sum[k] = (sum[k] ?? 0) + t.rating!;
   }
-  return {
-    for (final e in rated.entries)
-      if (e.value * 2 > count[e.key]! && count[e.key]! >= kMinTracksForAlbumAverage) e.key: sum[e.key]! / e.value,
-  };
+  return {for (final e in rated.entries) e.key: bayesianScore(sum[e.key]!, e.value, prior)!};
 }
 
 int _cmpStr(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
@@ -114,7 +160,7 @@ int _baseOrder(Track a, Track b) {
   return c != 0 ? c : _albumOrder(a, b);
 }
 
-/// [albumAverage] is needed to sort by album average (see [albumAverages]).
+/// [albumAverage] is needed to sort by album score (see [albumScores]).
 List<Track> sortTracks(List<Track> list, SortKey? key, bool ascending, {Map<String, double>? albumAverage}) {
   if (key == null) return List.of(list);
   int cmp(Track a, Track b) {
@@ -322,6 +368,13 @@ class LibraryStore extends ChangeNotifier {
         date_added INTEGER, mtime INTEGER, size INTEGER
       )''');
     _db.execute('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)');
+    final cols = _db.select('PRAGMA table_info(tracks)').map((r) => r['name'] as String).toSet();
+    if (!cols.contains('mb_album_id')) {
+      _db.execute('ALTER TABLE tracks ADD COLUMN mb_album_id TEXT');
+      // Read every file's tags once more on the next scan, to pick up matches
+      // already in them (from Lemon or from other taggers like Picard).
+      _db.execute('UPDATE tracks SET mtime = NULL');
+    }
     _db.execute('CREATE TABLE IF NOT EXISTS playlists(id INTEGER PRIMARY KEY, name TEXT NOT NULL, rules TEXT)');
     _db.execute('CREATE TABLE IF NOT EXISTS playlist_tracks(playlist_id INTEGER NOT NULL, track_id INTEGER NOT NULL, '
         'position INTEGER NOT NULL)');
@@ -344,6 +397,18 @@ class LibraryStore extends ChangeNotifier {
   void setSetting(String key, String value) =>
       _db.execute('INSERT INTO settings(key, value) VALUES(?, ?) '
           'ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value]);
+
+  /// How many ghost songs pad each album's score (Settings > Ratings). 0 means plain averages.
+  int get scoreWeight =>
+      (int.tryParse(getSetting('score_weight') ?? '') ?? kDefaultScoreWeight).clamp(0, kMaxScoreWeight);
+
+  set scoreWeight(int v) {
+    setSetting('score_weight', '${v.clamp(0, kMaxScoreWeight)}');
+    notifyListeners();
+  }
+
+  /// What album and artist scores are pulled toward: the average of every rated song.
+  RatingPrior get ratingPrior => RatingPrior.of(tracks, weight: scoreWeight);
 
   void _setNewSince(int ms) {
     newSince = ms;
@@ -428,7 +493,8 @@ class LibraryStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Moves songs' files to the Trash (deleted for good on Android) and forgets them.
+  /// Moves songs' files to the Trash (the Recycle Bin on Windows; deleted for
+  /// good on Android) and forgets them.
   /// A folder left with no music in it (only cover art and the like) goes too.
   /// Returns how many files could not be removed.
   Future<int> trashTracks(List<Track> list) async {
@@ -458,7 +524,21 @@ class LibraryStore extends ChangeNotifier {
     return failed;
   }
 
+  /// Where screenshot mode pretends the music lives.
+  static String get demoMusicFolder => Platform.isWindows ? r'C:\Users\you\Music\Lemon' : '/Users/you/Music/Lemon';
+
   static Future<void> _removeFromDisk(String path) async {
+    if (Platform.isWindows) {
+      // The Recycle Bin, through the same call File Explorer's Delete uses.
+      // The path goes in as an environment variable so no quoting can break it.
+      final r = await Process.run(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', _recycleScript],
+        environment: {'LEMON_TRASH': path},
+      );
+      if (r.exitCode == 0) return;
+      throw Exception(r.stderr);
+    }
     if (Platform.isMacOS) {
       // Ask macOS itself for a Trash move (with Put Back), without going through
       // Finder, which needs an extra permission and can be slow to answer.
@@ -473,6 +553,16 @@ class LibraryStore extends ChangeNotifier {
       await File(path).delete();
     }
   }
+
+  static const _recycleScript = r'''
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName Microsoft.VisualBasic
+$p = $env:LEMON_TRASH
+if (Test-Path -LiteralPath $p -PathType Container) {
+  [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p, 'OnlyErrorDialogs', 'SendToRecycleBin')
+} else {
+  [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, 'OnlyErrorDialogs', 'SendToRecycleBin')
+}''';
 
   static const _trashScript = r"""
 function run(argv) {
@@ -518,16 +608,41 @@ function run(argv) {
     tracks
       ..clear()
       ..addAll(demo);
-    musicFolder = '/Users/you/Music/Lemon';
+    musicFolder = demoMusicFolder;
     notifyListeners();
   }
 
   Future<void> setMusicFolder(String folder) async {
+    final old = musicFolder;
+    if (old != null && old.isNotEmpty && !p.equals(old, folder)) await _followMovedSongs(old, folder);
     musicFolder = folder;
     setSetting('music_folder', folder);
     _freshFolder = true;
     notifyListeners();
     await scan();
+  }
+
+  /// When the music folder moves (say, copied onto a NAS), points each song at
+  /// its copy in the new folder, so play counts, last played and playlist
+  /// places come along instead of starting again.
+  Future<void> _followMovedSongs(String oldFolder, String newFolder) async {
+    final moves = <String, String>{};
+    for (final r in _db.select('SELECT path FROM tracks')) {
+      final path = r['path'] as String;
+      if (p.isWithin(oldFolder, path)) moves[path] = p.join(newFolder, p.relative(path, from: oldFolder));
+    }
+    if (moves.isEmpty) return;
+    final found = await Isolate.run(() => {
+          for (final e in moves.entries)
+            if (File(e.value).existsSync()) e.key: e.value,
+        });
+    if (found.isEmpty) return;
+    _db.execute('BEGIN');
+    final stmt = _db.prepare('UPDATE OR IGNORE tracks SET path = ? WHERE path = ?');
+    found.forEach((from, to) => stmt.execute([to, from]));
+    stmt.dispose();
+    _db.execute('COMMIT');
+    _load();
   }
 
   /// Finds new, changed and removed MP3s in the music folder.
@@ -540,10 +655,22 @@ function run(argv) {
     lastError = null;
     notifyListeners();
     try {
+      // A music folder on a NAS vanishes when the NAS is off or the Mac is away
+      // from home. Scanning then would find nothing and forget every song, with
+      // its play count and playlist places, so wait until it is back instead.
+      if (!await Directory(folder).exists()) {
+        lastError = "Can't reach the music folder. If it's on your NAS, connect to it in Finder, then press Rescan.";
+        return;
+      }
       final found = await _listInBackground(folder);
       final existing = <String, Row>{
         for (final r in _db.select('SELECT path, mtime, size FROM tracks')) r['path'] as String: r,
       };
+      if (found.isEmpty && existing.isNotEmpty) {
+        lastError = 'No songs found in the music folder, so the library was left as it was. '
+            "If it's on your NAS, check it's connected, then press Rescan.";
+        return;
+      }
       final toRead = <String>[];
       found.forEach((path, st) {
         final e = existing[path];
@@ -587,20 +714,21 @@ function run(argv) {
     _db.execute('BEGIN');
     final stmt = _db.prepare('''
       INSERT INTO tracks(path, title, artist, album, album_artist, genre, track_no, disc_no, year,
-                         duration_ms, bitrate, rating, mtime, size, date_added)
-      VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         duration_ms, bitrate, rating, mtime, size, date_added, mb_album_id)
+      VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(path) DO UPDATE SET
         title = excluded.title, artist = excluded.artist, album = excluded.album,
         album_artist = excluded.album_artist, genre = excluded.genre,
         track_no = excluded.track_no, disc_no = excluded.disc_no, year = excluded.year,
         duration_ms = excluded.duration_ms, bitrate = excluded.bitrate,
-        rating = excluded.rating, mtime = excluded.mtime, size = excluded.size''');
+        rating = excluded.rating, mtime = excluded.mtime, size = excluded.size,
+        mb_album_id = excluded.mb_album_id''');
     for (final m in infos) {
       final st = stats[m['path']] ?? [0, 0];
       stmt.execute([
         m['path'], m['title'], m['artist'], m['album'], m['album_artist'], m['genre'],
         m['track_no'], m['disc_no'], m['year'], m['duration_ms'], m['bitrate'], m['rating'],
-        st[0], st[1], now,
+        st[0], st[1], now, m['mb_album_id'] ?? '',
       ]);
     }
     stmt.dispose();
