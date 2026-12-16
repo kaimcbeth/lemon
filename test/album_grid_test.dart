@@ -51,7 +51,7 @@ void main() {
       ...album('A', 'Two', [6, 6, 6, 6, null]), // avg 6, total 24
       ...album('B', 'Three', [8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8]), // avg 8 over 12, total 96
       ...album('C', 'Four', [null]), // not rated
-      ...album('D', 'Five', [10, 10, null, null]), // avg 10 over 2, total 20
+      ...album('D', 'Five', [10, 10, null, null]), // only half rated: no score
       ...album('E', 'Single', [10]), // total 10
     ];
     // Library average: (38 + 24 + 96 + 20 + 10) / 23 = 8.17
@@ -61,9 +61,9 @@ void main() {
     Map<String, Album> byTitle() => {for (final a in grouped(AlbumSort.score, false)) a.title: a};
 
     test('albums by score; unrated ones last either way', () {
-      // Scores: One 8.84, Five 8.70, Single 8.48, Three 8.06, Two 7.20.
-      expect(grouped(AlbumSort.score, false).map((a) => a.title), ['One', 'Five', 'Single', 'Three', 'Two', 'Four']);
-      expect(grouped(AlbumSort.score, true).map((a) => a.title), ['Two', 'Three', 'Single', 'Five', 'One', 'Four']);
+      // Scores: One 8.76, Single 8.48, Three 8.05, Two 7.21; Five has only half its songs rated.
+      expect(grouped(AlbumSort.score, false).map((a) => a.title), ['One', 'Single', 'Three', 'Two', 'Four', 'Five']);
+      expect(grouped(AlbumSort.score, true).map((a) => a.title), ['Two', 'Three', 'Single', 'One', 'Four', 'Five']);
     });
 
     test('the score is the only rating sort; old saved rating sorts become it', () {
@@ -75,7 +75,7 @@ void main() {
 
     test('a short album needs more than a long one to rank high', () {
       final a = byTitle();
-      expect(a['Five']!.score, lessThan(a['One']!.score)); // two 10s vs four songs averaging 9.5
+      expect(a['Single']!.score, lessThan(a['One']!.score)); // one 10 vs four songs averaging 9.5
       expect(a['Single']!.score, lessThan(9)); // one 10 alone doesn't make a 10
     });
 
@@ -83,6 +83,10 @@ void main() {
       final a = byTitle();
       expect(ratingSummary(a['One']!), 'Score 8.8');
       expect(ratingSummary(a['Four']!), 'Not rated');
+      expect(a['Five']!.hasScore, isFalse); // 2 of 4 rated isn't most of them
+      expect(ratingSummary(a['Five']!), 'Too few rated');
+      expect(ratingBadge(a['Five']!), isNull);
+      expect(a['Two']!.hasScore, isTrue); // 4 of 5 is
       expect(ratingBadge(a['One']!), '8.8');
       expect(ratingBadge(a['Single']!), '8.5');
       expect(ratingBadge(a['Four']!), isNull);

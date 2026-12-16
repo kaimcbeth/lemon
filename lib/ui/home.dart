@@ -90,6 +90,8 @@ class _HomeScreenState extends State<HomeScreen> {
   double _trackRowHeight = kBigRowHeight;
   double _gridShare = 0.62; // how much of the height the grid gets
   final _columnLayout = <TrackColumns, ColumnLayout>{}; // column order and hidden columns, per table
+  final _hScroll = <TrackColumns, ScrollController>{};
+  final _saveColumns = <TrackColumns, Timer>{};
   String? _gridAlbum;
   Timer? _saveViewTimer;
 
@@ -202,6 +204,13 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _saveViewTimer?.cancel();
+    for (final e in _saveColumns.entries) {
+      if (e.value.isActive) lib.setSetting(columnOrderSettingKey(e.key), _columnLayout[e.key]!.serialize());
+      e.value.cancel();
+    }
+    for (final c in _hScroll.values) {
+      c.dispose();
+    }
     _focus.dispose();
     _searchFocus.dispose();
     _search.dispose();
@@ -875,9 +884,13 @@ class _HomeScreenState extends State<HomeScreen> {
         scroll: _scroll,
         columns: columns,
         layout: _columnLayout[columns],
+        horizontalScroll: _hScroll[columns] ??= ScrollController(),
         onLayout: (layout) {
-          lib.setSetting(columnOrderSettingKey(columns), layout.serialize());
           setState(() => _columnLayout[columns] = layout);
+          // Resizing calls this on every mouse move: save once it settles.
+          _saveColumns[columns]?.cancel();
+          _saveColumns[columns] = Timer(const Duration(milliseconds: 300),
+              () => lib.setSetting(columnOrderSettingKey(columns), layout.serialize()));
         },
         albumAverages: _albumAvg,
         rowHeight: columns == TrackColumns.tracks ? _trackRowHeight : null,
