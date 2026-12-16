@@ -69,3 +69,12 @@ PY
     echo "::warning::Android release key secrets not set: signing with a debug key (in-app updates won't install over it)"
   fi
 fi
+if [ -f windows/runner/main.cpp ]; then
+  # The program is Lemon.exe, its window says "Lemon" and opens at a comfortable
+  # size for a library app.
+  sed -i 's/^set(BINARY_NAME "lemon")/set(BINARY_NAME "Lemon")/' windows/CMakeLists.txt
+  sed -i 's/window.Create(L"lemon"/window.Create(L"Lemon"/; s/Win32Window::Size size(1280, 720)/Win32Window::Size size(1280, 800)/' windows/runner/main.cpp
+  sed -i -E 's/VALUE "(FileDescription|InternalName|ProductName)", "lemon"/VALUE "\1", "Lemon"/; s/"lemon\.exe"/"Lemon.exe"/; s/VALUE "CompanyName", "com\.kaimcbeth"/VALUE "CompanyName", "Lemon"/' windows/runner/Runner.rc
+  grep -q 'BINARY_NAME "Lemon"' windows/CMakeLists.txt || echo "::warning::Windows program name patch did not apply"
+  grep -q 'size(1280, 800)' windows/runner/main.cpp || echo "::warning::Windows window size patch did not apply"
+fi
