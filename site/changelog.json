@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.25",
+    "date": "2026-12-16",
+    "title": "A page for every artist",
+    "changes": [
+      "Double-click an artist in the Artists view to open a full page for them: a big photo, their score, how many albums, songs, hours and plays, and Play and Shuffle buttons.",
+      "Their albums sit in a row, oldest first. Click one to list just its songs, click it again to see everything, or double-click to play it.",
+      "Press Esc or the Artists button at the top to go back."
+    ]
+  },
+  {
     "version": "0.24",
     "date": "2026-12-16",
     "title": "YouTube MP3s work on Mac and Windows",
