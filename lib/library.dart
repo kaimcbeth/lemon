@@ -34,6 +34,7 @@ class Track {
     this.playCount = 0,
     this.lastPlayed,
     this.dateAdded = 0,
+    this.mbAlbumId = '',
   });
 
   factory Track.fromRow(Row r) => Track(
@@ -53,6 +54,7 @@ class Track {
         playCount: (r['play_count'] as int?) ?? 0,
         lastPlayed: r['last_played'] as int?,
         dateAdded: (r['date_added'] as int?) ?? 0,
+        mbAlbumId: (r['mb_album_id'] as String?) ?? '',
       );
 
   final int id;
@@ -60,6 +62,9 @@ class Track {
   final String title, artist, album, albumArtist, genre, year;
   final int? trackNo, discNo;
   final int durationMs, bitrate, dateAdded;
+
+  /// The MusicBrainz release this song was matched to ('' if never matched).
+  final String mbAlbumId;
   double? rating;
   int playCount;
   int? lastPlayed;
@@ -82,6 +87,16 @@ const kMinTracksForAlbumAverage = 4;
 
 /// Identifies an album: its artist and name.
 String albumKeyOf(Track t) => '${t.browseArtist}\u0000${t.browseAlbum}';
+
+/// Whether the songs shown are one album that's been matched with MusicBrainz,
+/// for the line under the song list. Null when they aren't a single album.
+({bool all, int matched, int total})? musicBrainzMatch(List<Track> songs) {
+  if (songs.isEmpty) return null;
+  final key = albumKeyOf(songs.first);
+  if (songs.first.album.isEmpty || songs.any((t) => albumKeyOf(t) != key)) return null;
+  final matched = songs.where((t) => t.mbAlbumId.isNotEmpty).length;
+  return (all: matched == songs.length, matched: matched, total: songs.length);
+}
 
 /// The average rating of each album in [tracks], for albums that have one: more
 /// than half the songs rated, and at least [kMinTracksForAlbumAverage] songs.
@@ -326,6 +341,13 @@ class LibraryStore extends ChangeNotifier {
         date_added INTEGER, mtime INTEGER, size INTEGER
       )''');
     _db.execute('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)');
+    final cols = _db.select('PRAGMA table_info(tracks)').map((r) => r['name'] as String).toSet();
+    if (!cols.contains('mb_album_id')) {
+      _db.execute('ALTER TABLE tracks ADD COLUMN mb_album_id TEXT');
+      // Read every file's tags once more on the next scan, to pick up matches
+      // already in them (from Lemon or from other taggers like Picard).
+      _db.execute('UPDATE tracks SET mtime = NULL');
+    }
     _db.execute('CREATE TABLE IF NOT EXISTS playlists(id INTEGER PRIMARY KEY, name TEXT NOT NULL, rules TEXT)');
     _db.execute('CREATE TABLE IF NOT EXISTS playlist_tracks(playlist_id INTEGER NOT NULL, track_id INTEGER NOT NULL, '
         'position INTEGER NOT NULL)');
@@ -616,20 +638,21 @@ function run(argv) {
     _db.execute('BEGIN');
     final stmt = _db.prepare('''
       INSERT INTO tracks(path, title, artist, album, album_artist, genre, track_no, disc_no, year,
-                         duration_ms, bitrate, rating, mtime, size, date_added)
-      VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         duration_ms, bitrate, rating, mtime, size, date_added, mb_album_id)
+      VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(path) DO UPDATE SET
         title = excluded.title, artist = excluded.artist, album = excluded.album,
         album_artist = excluded.album_artist, genre = excluded.genre,
         track_no = excluded.track_no, disc_no = excluded.disc_no, year = excluded.year,
         duration_ms = excluded.duration_ms, bitrate = excluded.bitrate,
-        rating = excluded.rating, mtime = excluded.mtime, size = excluded.size''');
+        rating = excluded.rating, mtime = excluded.mtime, size = excluded.size,
+        mb_album_id = excluded.mb_album_id''');
     for (final m in infos) {
       final st = stats[m['path']] ?? [0, 0];
       stmt.execute([
         m['path'], m['title'], m['artist'], m['album'], m['album_artist'], m['genre'],
         m['track_no'], m['disc_no'], m['year'], m['duration_ms'], m['bitrate'], m['rating'],
-        st[0], st[1], now,
+        st[0], st[1], now, m['mb_album_id'] ?? '',
       ]);
     }
     stmt.dispose();

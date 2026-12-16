@@ -157,6 +157,8 @@ class _MbDialogState extends State<_MbDialog> {
       if (_doYear && rel.year.isNotEmpty) 'year': rel.year,
       if (_doNumbers) 'track_no': '${t.number}',
       if (_doNumbers && d.discCount > 1) 'disc_no': '${t.disc}',
+      // Remember which release this was matched to (shown when the album is selected).
+      'mb_album_id': rel.id,
     };
   }
 
