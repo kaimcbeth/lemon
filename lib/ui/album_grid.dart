@@ -38,9 +38,6 @@ class Album {
   /// How many songs have a rating.
   int get ratedCount => _ratings.length;
 
-  /// Sum of the song ratings (unrated songs count as nothing).
-  double get totalRating => _ratings.fold(0.0, (a, r) => a + r);
-
   /// Artists need this many rated songs before their score shows.
   static const minRatedForArtistScore = 10;
 
@@ -48,7 +45,7 @@ class Album {
   bool get hasScore => ratedCount > 0 && (!isArtist || ratedCount >= minRatedForArtistScore);
 
   /// The Bayesian average of the rated songs (see [bayesianScore]), or -1 when there's no score.
-  late final double score = hasScore ? bayesianScore(totalRating, ratedCount, prior)! : -1;
+  late final double score = hasScore ? bayesianScore(_ratings.fold(0.0, (a, r) => a + r), ratedCount, prior)! : -1;
 }
 
 String albumKey(Track t) => '${t.browseArtist}\u0000${t.browseAlbum}';
@@ -71,27 +68,25 @@ enum AlbumSort {
   year('Year'),
   added('Date Added'),
   plays('Plays'),
-  averageRating('Score'),
-  totalRating('Total Rating');
+  score('Score');
 
   const AlbumSort(this.label);
   final String label;
 
-  bool get isRating => this == averageRating || this == totalRating;
-
   /// Sorts that make sense for the grouping (artists have no album title or year).
-  static List<AlbumSort> forGroup(GridGroup g) =>
-      g == GridGroup.albums ? values : const [artist, added, plays, averageRating, totalRating];
+  static List<AlbumSort> forGroup(GridGroup g) => g == GridGroup.albums ? values : const [artist, added, plays, score];
 
   static AlbumSort parse(String? s) =>
-      values.where((v) => v.name == s).firstOrNull ?? (s == 'rating' ? averageRating : artist);
+      values.where((v) => v.name == s).firstOrNull ??
+      // Older versions saved these rating sorts; the score replaced them all.
+      (const {'rating', 'averageRating', 'totalRating'}.contains(s) ? score : artist);
 }
 
 int _cmpStr(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
 
 /// Groups [tracks] into albums (or artists) and sorts them.
-/// Ties fall back to artist, then album title. When sorting by rating,
-/// anything with no rated songs goes last either way.
+/// Ties fall back to artist, then album title. When sorting by score,
+/// anything without one goes last either way.
 /// [prior] is what scores are pulled toward; pass the whole library's ([LibraryStore.ratingPrior]), not just
 /// the songs shown, so a search doesn't change the scores.
 List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending,
@@ -119,16 +114,14 @@ List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending,
 
   int cmp(Album a, Album b) {
     // Nothing to rank by (no ratings, or an artist with too few for a score): last either way.
-    bool ranked(Album x) => sort == AlbumSort.averageRating ? x.hasScore : x.ratedCount > 0;
-    if (sort.isRating && ranked(a) != ranked(b)) return ranked(a) ? -1 : 1;
+    if (sort == AlbumSort.score && a.hasScore != b.hasScore) return a.hasScore ? -1 : 1;
     var c = switch (sort) {
       AlbumSort.artist => _cmpStr(a.artist, b.artist),
       AlbumSort.title => _cmpStr(a.title, b.title),
       AlbumSort.year => a.year.compareTo(b.year),
       AlbumSort.added => a.dateAdded.compareTo(b.dateAdded),
       AlbumSort.plays => a.plays.compareTo(b.plays),
-      AlbumSort.averageRating => a.score.compareTo(b.score),
-      AlbumSort.totalRating => a.totalRating.compareTo(b.totalRating),
+      AlbumSort.score => a.score.compareTo(b.score),
     };
     if (!ascending) c = -c;
     return c != 0 ? c : base(a, b);
@@ -165,22 +158,15 @@ String artistSummary(Album a) {
   return '${a.albumCount} album${a.albumCount == 1 ? '' : 's'} · $n song${n == 1 ? '' : 's'}';
 }
 
-String _num(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
-
-/// The line under a tile's name when sorting by rating, e.g. "Total 98" or "Score 8.4".
-String ratingSummary(Album a, AlbumSort sort) {
+/// The line describing a tile's score, e.g. "Score 8.4".
+String ratingSummary(Album a) {
   if (a.ratedCount == 0) return 'Not rated';
-  if (sort == AlbumSort.totalRating) return 'Total ${_num(a.totalRating)}';
   if (!a.hasScore) return '${a.ratedCount} of ${Album.minRatedForArtistScore} rated';
   return 'Score ${a.score.toStringAsFixed(1)}';
 }
 
-/// The number in the corner of a cover: the total when sorting by total rating, otherwise the score
-/// (whatever the sort). Null shows nothing.
-String? ratingBadge(Album a, AlbumSort sort) {
-  if (sort == AlbumSort.totalRating) return a.ratedCount == 0 ? null : _num(a.totalRating);
-  return a.hasScore ? a.score.toStringAsFixed(1) : null;
-}
+/// The number in the corner of a cover: the score, whatever the sort. Null shows nothing.
+String? ratingBadge(Album a) => a.hasScore ? a.score.toStringAsFixed(1) : null;
 
 const kMinCoverSize = 90.0;
 const kMaxCoverSize = 320.0;
@@ -324,7 +310,8 @@ class _AlbumGridState extends State<AlbumGrid> {
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: columns,
                       // Room for a second line: the rating, the artist's counts, or an album's average.
-                      mainAxisExtent: widget.coverSize + (widget.group == GridGroup.artists ? 62 : 46), // artists have a count line
+                      mainAxisExtent:
+                          widget.coverSize + (widget.group == GridGroup.artists ? 62 : 46), // artists have a count line
                       mainAxisSpacing: 2,
                     ),
                     itemCount: shown.length,
@@ -338,7 +325,7 @@ class _AlbumGridState extends State<AlbumGrid> {
                           size: widget.coverSize,
                           selected: a.key == widget.selected,
                           isNew: !a.isArtist && widget.newSince != null && a.isNewSince(widget.newSince!),
-                          rating: ratingBadge(a, widget.sort),
+                          rating: ratingBadge(a),
                           detail: a.isArtist ? artistSummary(a) : null,
                           detailMuted: true,
                         ),
@@ -367,7 +354,8 @@ class _AlbumGridState extends State<AlbumGrid> {
             value: widget.sort,
             items: {for (final s in AlbumSort.forGroup(widget.group)) s: s.label},
             // Ratings read best highest first.
-            onChanged: (s) => widget.onSort(s, s.isRating && !widget.sort.isRating ? false : widget.ascending),
+            onChanged: (s) =>
+                widget.onSort(s, s == AlbumSort.score && widget.sort != AlbumSort.score ? false : widget.ascending),
           ),
           const SizedBox(width: 6),
           Tooltip(
