@@ -84,6 +84,9 @@ class _HomeScreenState extends State<HomeScreen> {
   GridGroup _gridGroup = GridGroup.albums;
   bool _albumAscending = true;
   double _coverSize = kDefaultCoverSize;
+
+  /// Row height in the Tracks view (its Size slider): the covers are this minus a little.
+  double _trackRowHeight = kBigRowHeight;
   double _gridShare = 0.62; // how much of the height the grid gets
   final _columnLayout = <TrackColumns, ColumnLayout>{}; // column order and hidden columns, per table
   String? _gridAlbum;
@@ -114,6 +117,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _albumAscending = lib.getSetting('album_ascending') != 'false';
     _coverSize = (double.tryParse(lib.getSetting('album_cover_size') ?? '') ?? kDefaultCoverSize)
         .clamp(kMinCoverSize, kMaxCoverSize);
+    _trackRowHeight = (double.tryParse(lib.getSetting('tracks_row_height') ?? '') ?? kBigRowHeight)
+        .clamp(kMinTrackRowHeight, kMaxTrackRowHeight);
     _gridShare = (double.tryParse(lib.getSetting('album_grid_share') ?? '') ?? _gridShare).clamp(0.2, 0.85);
     for (final c in TrackColumns.values) {
       _columnLayout[c] = ColumnLayout.parse(c, lib.getSetting(columnOrderSettingKey(c)));
@@ -644,6 +649,7 @@ class _HomeScreenState extends State<HomeScreen> {
       lib.setSetting('album_ascending', '$_albumAscending');
       lib.setSetting('album_cover_size', _coverSize.toStringAsFixed(0));
       lib.setSetting('album_grid_share', _gridShare.toStringAsFixed(3));
+      lib.setSetting('tracks_row_height', _trackRowHeight.toStringAsFixed(0));
     });
   }
 
@@ -672,7 +678,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _focus.requestFocus();
   }
 
-  double get _rowHeight => !_albumView && _tracksView ? kBigRowHeight : kRowHeight;
+  double get _rowHeight => !_albumView && _tracksView ? _trackRowHeight : kRowHeight;
 
   Widget _viewSwitch({bool compact = false}) => ViewSwitch(value: _libraryView, onChanged: _setView, compact: compact);
 
@@ -864,6 +870,7 @@ class _HomeScreenState extends State<HomeScreen> {
           setState(() => _columnLayout[columns] = layout);
         },
         albumAverages: _albumAvg,
+        rowHeight: columns == TrackColumns.tracks ? _trackRowHeight : null,
         onSort: (k) => setState(() {
           if (k == _sortKey) {
             _ascending = !_ascending;
@@ -1107,13 +1114,40 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// Above the song list: the view switch (the album grid has it in its own toolbar).
+  /// Above the song list: the view switch (the album grid has it in its own toolbar), and in the Tracks view
+  /// a Size slider for the covers.
   Widget _songsToolbar() => Container(
         height: 36,
         color: const Color(0xFF262628),
         padding: const EdgeInsets.symmetric(horizontal: 10),
         alignment: Alignment.centerLeft,
-        child: _viewSwitch(),
+        child: Row(children: [
+          _viewSwitch(),
+          if (_tracksView) ...[
+            const Spacer(),
+            const Text('Size:', style: TextStyle(fontSize: 12, color: Colors.white70)),
+            SizedBox(
+              width: 110,
+              child: SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 3,
+                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                  overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+                ),
+                child: Slider(
+                  key: const ValueKey('tracks-size'),
+                  value: _trackRowHeight,
+                  min: kMinTrackRowHeight,
+                  max: kMaxTrackRowHeight,
+                  onChanged: (v) {
+                    setState(() => _trackRowHeight = v);
+                    _saveViewSettings();
+                  },
+                ),
+              ),
+            ),
+          ],
+        ]),
       );
 
   Widget _emptyState() {
