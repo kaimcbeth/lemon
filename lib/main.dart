@@ -8,6 +8,7 @@ import 'artist_photos.dart';
 import 'demo.dart';
 import 'downloads.dart';
 import 'library.dart';
+import 'party/party.dart';
 import 'player.dart';
 import 'soulseek/client.dart';
 import 'soulseek/shares.dart';
@@ -29,6 +30,7 @@ Future<void> main() async {
   final shares = ShareIndex();
   final client = SoulseekClient(shares)..preferredPort = int.tryParse(library.getSetting('slsk_port') ?? '') ?? 2234;
   final downloads = DownloadManager(client, library);
+  final party = LemonParty(library);
   Future<void> rebuildShares() async {
     await shares.rebuild(library.sharedFolders);
     client.announceShares();
@@ -51,6 +53,7 @@ Future<void> main() async {
     player: player,
     client: client,
     downloads: downloads,
+    party: party,
     onSharesChanged: rebuildShares,
     analyzer: AudioAnalyzer(),
     demo: demo,
@@ -69,6 +72,8 @@ Future<void> main() async {
     return;
   }
   rebuildShares();
+  // Sign back in to Lemon Party, if signed in last time.
+  unawaited(party.start());
   final user = library.getSetting('slsk_user');
   final pass = library.getSetting('slsk_pass');
   if (user != null && user.isNotEmpty && pass != null && pass.isNotEmpty) client.connect(user, pass);
@@ -85,6 +90,7 @@ class LemonApp extends StatelessWidget {
     required this.player,
     required this.client,
     required this.downloads,
+    required this.party,
     required this.onSharesChanged,
     required this.analyzer,
     this.demo,
@@ -95,6 +101,7 @@ class LemonApp extends StatelessWidget {
   final PlayerController player;
   final SoulseekClient client;
   final DownloadManager downloads;
+  final LemonParty party;
   final Future<void> Function() onSharesChanged;
   final String? demo;
 
@@ -121,6 +128,7 @@ class LemonApp extends StatelessWidget {
                 player: player,
                 client: client,
                 downloads: downloads,
+                party: party,
                 onSharesChanged: onSharesChanged,
                 analyzer: analyzer,
                 demo: demo,
@@ -130,6 +138,7 @@ class LemonApp extends StatelessWidget {
                 player: player,
                 client: client,
                 downloads: downloads,
+                party: party,
                 onSharesChanged: onSharesChanged,
                 analyzer: analyzer,
                 demo: demo,

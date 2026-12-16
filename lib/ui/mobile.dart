@@ -8,6 +8,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../downloads.dart';
 import '../library.dart';
+import '../party/party.dart';
 import '../player.dart';
 import '../playlists.dart';
 import '../soulseek/client.dart';
@@ -15,6 +16,7 @@ import '../visualizer.dart';
 import 'album_grid.dart';
 import 'artist_photo.dart';
 import 'musicbrainz_dialog.dart';
+import 'party_view.dart';
 import 'playlists_ui.dart';
 import 'soulseek_view.dart';
 import 'tag_editor.dart';
@@ -41,6 +43,7 @@ class MobileHome extends StatefulWidget {
     required this.player,
     required this.client,
     required this.downloads,
+    required this.party,
     required this.onSharesChanged,
     required this.analyzer,
     this.demo,
@@ -50,6 +53,7 @@ class MobileHome extends StatefulWidget {
   final PlayerController player;
   final SoulseekClient client;
   final DownloadManager downloads;
+  final LemonParty party;
   final Future<void> Function() onSharesChanged;
   final AudioAnalyzer analyzer;
   final String? demo;
@@ -145,6 +149,7 @@ class _MobileHomeState extends State<MobileHome> {
             ('next', Icons.playlist_play, 'Play next'),
             ('queue', Icons.queue_music, 'Add to queue'),
             ('addpl', Icons.playlist_add, 'Add to playlist'),
+            ('party', Icons.celebration, 'Send to a friend'),
             ('rate', Icons.star_rounded, 'Rate…'),
             ('edit', Icons.edit, 'Edit info'),
             ('mb', Icons.auto_fix_high, 'Match with MusicBrainz'),
@@ -180,6 +185,8 @@ class _MobileHomeState extends State<MobileHome> {
         } else {
           lib.addToPlaylist(normal.firstWhere((p) => p.id == pick), [t]);
         }
+      case 'party':
+        await showSendDialog(context, widget.party, [File(t.path)]);
       case 'rate':
         final v = await showRatingDialog(context, t.rating, subtitle: '${t.title} — ${t.artist}');
         if (v != null) await _rate([t], v < 0 ? null : v);
@@ -400,9 +407,9 @@ class _MobileHomeState extends State<MobileHome> {
 
   @override
   Widget build(BuildContext context) {
-    const titles = ['Library', 'Playlists', 'Soulseek', 'Downloads'];
+    const titles = ['Library', 'Playlists', 'Soulseek', 'Downloads', 'Lemon Party'];
     return ListenableBuilder(
-      listenable: Listenable.merge([lib, player, widget.client, widget.downloads]),
+      listenable: Listenable.merge([lib, player, widget.client, widget.downloads, widget.party]),
       builder: (context, _) => Scaffold(
         appBar: AppBar(
           title: Row(children: [
@@ -420,7 +427,8 @@ class _MobileHomeState extends State<MobileHome> {
           0 => _libraryTab(),
           1 => _playlistsTab(),
           2 => SoulseekView(client: widget.client, library: widget.library, downloads: widget.downloads, onOpenSettings: _openSettings),
-          _ => DownloadsView(downloads: widget.downloads, client: widget.client),
+          3 => DownloadsView(downloads: widget.downloads, client: widget.client),
+          _ => PartyView(party: widget.party),
         },
         bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
           _MiniPlayer(player: player, onOpen: _openNowPlaying),
@@ -446,6 +454,14 @@ class _MobileHomeState extends State<MobileHome> {
                   child: const Icon(Icons.download),
                 ),
                 label: 'Downloads',
+              ),
+              NavigationDestination(
+                icon: Badge(
+                  isLabelVisible: widget.party.newCount + widget.party.requestCount > 0,
+                  label: Text('${widget.party.newCount + widget.party.requestCount}'),
+                  child: const Icon(Icons.celebration),
+                ),
+                label: 'Party',
               ),
             ],
           ),

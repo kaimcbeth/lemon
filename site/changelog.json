@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.24",
+    "date": "2026-12-16",
+    "title": "Lemon Party: send music to friends",
+    "changes": [
+      "New Lemon Party page in the sidebar (and a Party tab on Android). Make a Lemon account with your email, a password and a username.",
+      "Add friends by their username. They say yes from their own Lemon Party page.",
+      "Send songs to friends: right-click songs and choose Send to a Friend, or click Send Files to pick any file. Add a short message if you like. Up to 50 MB a file.",
+      "Files friends send you show up under Received. Songs go straight into your library with Add to Library (in a Lemon Party folder inside your music folder); other files save to Downloads.",
+      "Change your mind? Take a file back from the Sent list and your friend can no longer download it."
+    ]
+  },
+  {
     "version": "0.23",
     "date": "2026-12-16",
     "title": "Safe to keep your music on a NAS",

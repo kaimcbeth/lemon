@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../id3.dart';
 import '../library.dart';
+import '../party/party.dart';
 import '../player.dart';
 import 'confetti.dart';
 
@@ -742,7 +743,7 @@ bool isSecondaryClick(PointerDownEvent e) => (e.buttons & kSecondaryMouseButton)
 
 // ---------------------------------------------------------------- sidebar
 
-enum Section { music, playlist, duplicates, soulseek, downloads }
+enum Section { music, playlist, duplicates, soulseek, downloads, party }
 
 class Sidebar extends StatelessWidget {
   const Sidebar({
@@ -755,6 +756,7 @@ class Sidebar extends StatelessWidget {
     this.downloadsActive = 0,
     this.soulseekConnected = false,
     this.playlists,
+    this.party,
   });
   final LibraryStore library;
   final VoidCallback onChooseFolder;
@@ -764,6 +766,7 @@ class Sidebar extends StatelessWidget {
   final int downloadsActive;
   final bool soulseekConnected;
   final Widget? playlists;
+  final LemonParty? party;
 
   Widget _item(IconData icon, String label, Section s, {String? trailing, Color? dot}) {
     final sel = s == section;
@@ -803,6 +806,19 @@ class Sidebar extends StatelessWidget {
             dot: soulseekConnected ? Colors.greenAccent : Colors.white24),
         _item(Icons.download, 'Downloads', Section.downloads,
             trailing: downloadsActive > 0 ? '$downloadsActive' : null),
+        if (party != null) ...[
+          const SizedBox(height: 14),
+          const Text('FRIENDS', style: header),
+          const SizedBox(height: 6),
+          ListenableBuilder(
+            listenable: party!,
+            builder: (context, _) {
+              final n = party!.newCount + party!.requestCount;
+              return _item(Icons.celebration, 'Lemon Party', Section.party,
+                  trailing: n > 0 ? '$n' : null, dot: party!.signedIn ? null : Colors.white24);
+            },
+          ),
+        ],
         const SizedBox(height: 14),
         Expanded(child: playlists ?? const SizedBox()),
         if (library.scanning) ...[

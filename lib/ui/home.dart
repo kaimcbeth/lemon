@@ -11,6 +11,7 @@ import '../artist_photos.dart';
 import '../downloads.dart';
 import '../id3.dart';
 import '../library.dart';
+import '../party/party.dart';
 import '../player.dart';
 import '../playlists.dart';
 import '../soulseek/client.dart';
@@ -20,6 +21,7 @@ import 'artist_photo.dart';
 import 'playlists_ui.dart';
 import 'soulseek_view.dart';
 import 'musicbrainz_dialog.dart';
+import 'party_view.dart';
 import 'tag_editor.dart';
 import 'view_switch.dart';
 import 'walkthrough.dart';
@@ -32,11 +34,13 @@ class HomeScreen extends StatefulWidget {
     required this.player,
     required this.client,
     required this.downloads,
+    required this.party,
     required this.onSharesChanged,
     required this.analyzer,
     this.demo,
   });
   final AudioAnalyzer analyzer;
+  final LemonParty party;
   final LibraryStore library;
   final PlayerController player;
   final SoulseekClient client;
@@ -374,6 +378,7 @@ class _HomeScreenState extends State<HomeScreen> {
         PopupMenuItem(value: 'edit', child: Text(targets.length > 1 ? 'Edit Info for ${targets.length} Songs…' : 'Edit Info…')),
         const PopupMenuItem(value: 'mb', child: Text('Match with MusicBrainz…')),
         const PopupMenuItem(value: 'addpl', child: Text('Add to Playlist…')),
+        PopupMenuItem(value: 'party', child: Text(targets.length > 1 ? 'Send ${targets.length} Songs to a Friend…' : 'Send to a Friend…')),
         if (_playlist != null && !_playlist!.isSmart)
           const PopupMenuItem(value: 'rmpl', child: Text('Remove from Playlist')),
         const PopupMenuDivider(),
@@ -418,6 +423,8 @@ class _HomeScreenState extends State<HomeScreen> {
         await showMusicBrainzDialog(context, lib, targets);
       case 'addpl':
         await _addToPlaylist(targets, position);
+      case 'party':
+        await showSendDialog(context, widget.party, [for (final t in targets) File(t.path)]);
       case 'rmpl':
         lib.removeFromPlaylist(_playlist!, targets);
         setState(_selected.clear);
@@ -998,6 +1005,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       onSettings: _openSettings,
                       downloadsActive: widget.downloads.activeCount,
                       soulseekConnected: widget.client.isConnected,
+                      party: widget.party,
                     ),
                   ),
                   const VerticalDivider(width: 1),
@@ -1082,7 +1090,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       else if (_section == Section.downloads)
                         DownloadsView(downloads: widget.downloads, client: widget.client, onReveal: _revealInLibrary)
                       else if (_section == Section.duplicates)
-                        DuplicatesView(library: lib, onTrash: _trash),
+                        DuplicatesView(library: lib, onTrash: _trash)
+                      else if (_section == Section.party)
+                        PartyView(party: widget.party, onReveal: _revealInLibrary),
                     ]),
                   ),
                 ]),
