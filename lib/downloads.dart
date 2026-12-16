@@ -16,6 +16,7 @@ import 'library.dart';
 import 'soulseek/client.dart';
 import 'soulseek/protocol.dart';
 import 'tags.dart';
+import 'youtube.dart';
 
 enum DlState { requesting, queued, transferring, converting, done, failed }
 
@@ -23,7 +24,7 @@ class DownloadItem {
   DownloadItem(this.user, this.file, this.albumFolder);
   final String user;
   final SlskFile file;
-  final String albumFolder;
+  String albumFolder;
   DlState state = DlState.requesting;
   int size = 0;
   int received = 0;
@@ -33,13 +34,21 @@ class DownloadItem {
   String? error;
   String? output;
 
+  /// Set for a YouTube download: the video it comes from.
+  String? youtubeId;
+
+  /// The song's name once known (YouTube downloads learn it after starting).
+  String? title;
+
+  bool get isYouTube => youtubeId != null;
   String get remotePath => file.path;
-  String get name => file.name;
+  String get name => title ?? file.name;
   double get progress => size <= 0 ? 0 : (received / size).clamp(0.0, 1.0);
   bool get finished => state == DlState.done || state == DlState.failed;
 
   String get statusText => switch (state) {
-        DlState.requesting => 'Asking $user…',
+        DlState.requesting => isYouTube ? 'Looking up the video…' : 'Asking $user…',
+        DlState.queued when isYouTube => 'Waiting its turn',
         DlState.queued => place == null || place == 0 ? 'Queued by $user' : 'Queued (#$place in $user\'s line)',
         DlState.transferring => '${(progress * 100).round()}%',
         DlState.converting => 'Adding to library…',
@@ -133,7 +142,143 @@ class DownloadManager extends ChangeNotifier implements DownloadHooks {
     item
       ..attempts = 0
       ..received = 0;
-    _request(item);
+    if (item.isYouTube) {
+      _queueYouTube(item);
+    } else {
+      _request(item);
+    }
+  }
+
+  // ---------------------------------------------------------------- YouTube
+
+  YouTubeFetcher? _yt;
+  YouTubeFetcher get youtube => _yt ??= YouTubeFetcher();
+  final List<DownloadItem> _ytQueue = [];
+  bool _ytBusy = false;
+
+  /// Downloads the MP3 of a YouTube video, or of every video in a playlist.
+  /// Returns how many songs were added to the list. Throws [FormatException]
+  /// if [link] isn't a YouTube link.
+  Future<int> addYouTube(String link) async {
+    final parsed = YouTubeLink.parse(link);
+    final List<String> ids;
+    switch (parsed) {
+      case null:
+        throw const FormatException("That doesn't look like a YouTube link");
+      case YouTubeVideoLink(:final id):
+        ids = [id];
+      case YouTubePlaylistLink(:final id):
+        ids = await youtube.playlistVideos(id);
+    }
+    var added = 0;
+    for (final id in ids) {
+      if (items.any((i) => i.youtubeId == id && i.state != DlState.failed)) continue;
+      final item = DownloadItem('YouTube', SlskFile('youtube\\$id', 0), 'YouTube')
+        ..youtubeId = id
+        ..title = 'YouTube video $id';
+      items.add(item);
+      _queueYouTube(item);
+      added++;
+    }
+    notifyListeners();
+    return added;
+  }
+
+  void _queueYouTube(DownloadItem item) {
+    item
+      ..state = DlState.queued
+      ..error = null;
+    if (!_ytQueue.contains(item)) _ytQueue.add(item);
+    notifyListeners();
+    _runYouTube();
+  }
+
+  /// One video at a time, so a long playlist doesn't hammer YouTube.
+  Future<void> _runYouTube() async {
+    if (_ytBusy) return;
+    _ytBusy = true;
+    try {
+      while (_ytQueue.isNotEmpty) {
+        final item = _ytQueue.removeAt(0);
+        if (!items.contains(item)) continue;
+        await _downloadYouTube(item);
+      }
+    } finally {
+      _ytBusy = false;
+    }
+  }
+
+  Future<void> _downloadYouTube(DownloadItem it) async {
+    final folder = library.musicFolder;
+    if (folder == null) {
+      _fail(it, 'choose a music folder first');
+      return;
+    }
+    final id = it.youtubeId!;
+    it
+      ..state = DlState.requesting
+      ..attempts += 1;
+    notifyListeners();
+    final incoming = Directory(p.join((await getApplicationSupportDirectory()).path, 'incoming'));
+    await incoming.create(recursive: true);
+    File? audioFile;
+    File? cover;
+    try {
+      final (info, stream) = await youtube.lookUp(id);
+      it
+        ..title = '${info.artist} - ${info.title}'
+        ..albumFolder = info.artist
+        ..size = info.size
+        ..received = 0
+        ..state = DlState.transferring;
+      notifyListeners();
+      audioFile = File(p.join(incoming.path, 'yt_$id.${info.extension}'));
+      await youtube.download(stream, audioFile, (n) {
+        it.received = n;
+        final now = DateTime.now();
+        if (now.difference(_lastNotify) > const Duration(milliseconds: 250)) {
+          _lastNotify = now;
+          notifyListeners();
+        }
+      });
+      it.state = DlState.converting;
+      notifyListeners();
+      cover = await youtube.thumbnail(id, File(p.join(incoming.path, 'yt_$id.jpg')));
+      final dir = p.join(folder, 'YouTube', _safeName(info.artist));
+      var out = p.join(dir, '${_safeName(info.title)}.mp3');
+      var n = 2;
+      while (await File(out).exists()) {
+        out = p.join(dir, '${_safeName(info.title)} ($n).mp3');
+        n++;
+      }
+      final q = library.quality;
+      await convertYouTubeAudio(
+        input: audioFile.path,
+        output: out,
+        kbps: q == Quality.original ? 320 : q.kbps,
+        info: info,
+        cover: cover?.path,
+      );
+      it
+        ..state = DlState.done
+        ..output = out;
+      notifyListeners();
+      _toImport.add(out);
+      _importTimer?.cancel();
+      _importTimer = Timer(const Duration(seconds: 2), () {
+        final batch = List.of(_toImport);
+        _toImport.clear();
+        library.addFiles(batch);
+      });
+    } catch (e) {
+      _fail(it, youTubeErrorText(e));
+    } finally {
+      for (final f in [audioFile, cover]) {
+        try {
+          await f?.delete();
+        } catch (_) {}
+      }
+    }
   }
 
   void clearFinished() {

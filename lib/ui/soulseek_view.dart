@@ -2,9 +2,11 @@ import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../artist_photos.dart';
 import '../downloads.dart';
+import '../youtube.dart';
 import '../library.dart';
 import '../soulseek/client.dart';
 import '../soulseek/protocol.dart';
@@ -619,11 +621,16 @@ class DownloadsView extends StatelessWidget {
               TextButton(onPressed: downloads.clearFinished, child: const Text('Clear finished')),
             ]),
           ),
+          YouTubeBox(downloads: downloads),
           const Divider(height: 1),
           Expanded(
             child: items.isEmpty
                 ? const Center(
-                    child: Text('Nothing downloading. Find music in Soulseek.', style: TextStyle(color: Colors.white38)))
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text('Nothing downloading. Find music in Soulseek, or paste a YouTube link above.',
+                          textAlign: TextAlign.center, style: TextStyle(color: Colors.white38)),
+                    ))
                 : ListView.separated(
                     itemCount: items.length,
                     separatorBuilder: (_, __) => const Divider(height: 1),
@@ -647,7 +654,10 @@ class DownloadsView extends StatelessWidget {
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               Text(it.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                              Text('${it.albumFolder}  ·  ${it.user}  ·  ${formatSize(it.size)}',
+                              Text(
+                                  it.isYouTube
+                                      ? 'YouTube${it.size > 0 ? '  ·  ${formatSize(it.size)}' : ''}'
+                                      : '${it.albumFolder}  ·  ${it.user}  ·  ${formatSize(it.size)}',
                                   style: const TextStyle(fontSize: 11, color: Colors.white38),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis),
@@ -690,6 +700,118 @@ class DownloadsView extends StatelessWidget {
           ),
         ]);
       },
+    );
+  }
+}
+
+// ------------------------------------------------------------------ YouTube
+
+/// "Paste a YouTube link" box at the top of Downloads.
+class YouTubeBox extends StatefulWidget {
+  const YouTubeBox({super.key, required this.downloads});
+  final DownloadManager downloads;
+
+  @override
+  State<YouTubeBox> createState() => _YouTubeBoxState();
+}
+
+class _YouTubeBoxState extends State<YouTubeBox> {
+  final _link = TextEditingController();
+  bool _busy = false;
+  String? _message;
+  bool _error = false;
+
+  @override
+  void dispose() {
+    _link.dispose();
+    super.dispose();
+  }
+
+  Future<void> _paste() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim() ?? '';
+    if (text.isEmpty) return;
+    _link.text = text;
+    await _go();
+  }
+
+  Future<void> _go() async {
+    final text = _link.text.trim();
+    if (text.isEmpty || _busy) return;
+    if (YouTubeLink.parse(text) == null) {
+      setState(() {
+        _message = "That doesn't look like a YouTube link.";
+        _error = true;
+      });
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final n = await widget.downloads.addYouTube(text);
+      if (!mounted) return;
+      _link.clear();
+      setState(() {
+        _error = false;
+        _message = switch (n) {
+          0 => 'Already in the list.',
+          1 => 'Downloading the MP3. It goes into your music folder under YouTube.',
+          _ => 'Downloading $n MP3s, one after another. They go into your music folder under YouTube.',
+        };
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = true;
+        _message = e is FormatException ? '${e.message}.' : "Couldn't open that link: ${youTubeErrorText(e)}.";
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 12, 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(
+            child: TextField(
+              controller: _link,
+              onSubmitted: (_) => _go(),
+              style: const TextStyle(fontSize: 13),
+              decoration: InputDecoration(
+                isDense: true,
+                prefixIcon: const Icon(Icons.smart_display, size: 18, color: Colors.redAccent),
+                hintText: 'Paste a YouTube link (a video or a playlist)',
+                border: const OutlineInputBorder(),
+                suffixIcon: IconButton(
+                  tooltip: 'Paste',
+                  icon: const Icon(Icons.content_paste, size: 16),
+                  onPressed: _busy ? null : _paste,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton.icon(
+            onPressed: _busy ? null : _go,
+            icon: _busy
+                ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.download, size: 16),
+            label: const Text('Get MP3'),
+          ),
+        ]),
+        if (_message != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(_message!,
+                style: TextStyle(fontSize: 12, color: _error ? Colors.redAccent : Colors.white54)),
+          ),
+      ]),
     );
   }
 }
