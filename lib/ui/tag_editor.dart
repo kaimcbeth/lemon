@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../id3.dart';
 import '../tags.dart';
 import '../library.dart';
+import 'genre_dialog.dart';
 import 'widgets.dart';
 
 /// Edits tags for one or many songs. Only fields you change are written.
@@ -42,6 +43,7 @@ class _TagEditorState extends State<_TagEditor> {
   Uint8List? _newArt;
   String _newArtMime = 'image/jpeg';
   bool _removeArt = false;
+  late final List<String> _genres = libraryGenres(widget.library.tracks);
   bool _saving = false;
   String? _error;
 
@@ -124,6 +126,13 @@ class _TagEditorState extends State<_TagEditor> {
     }
   }
 
+  InputDecoration _decoration(String key, String label) => InputDecoration(
+        labelText: label,
+        isDense: true,
+        hintText: _mixed.contains(key) ? 'Mixed — leave empty to keep each song\'s own' : null,
+        floatingLabelBehavior: _mixed.contains(key) ? FloatingLabelBehavior.always : null,
+      );
+
   @override
   Widget build(BuildContext context) {
     final shownArt = _removeArt ? null : (_newArt ?? _art);
@@ -163,15 +172,9 @@ class _TagEditorState extends State<_TagEditor> {
               for (final (key, label) in _fields)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
-                  child: TextField(
-                    controller: _c[key],
-                    decoration: InputDecoration(
-                      labelText: label,
-                      isDense: true,
-                      hintText: _mixed.contains(key) ? 'Mixed — leave empty to keep each song\'s own' : null,
-                      floatingLabelBehavior: _mixed.contains(key) ? FloatingLabelBehavior.always : null,
-                    ),
-                  ),
+                  child: key == 'genre'
+                      ? GenreField(controller: _c[key]!, genres: _genres, decoration: _decoration(key, label))
+                      : TextField(controller: _c[key], decoration: _decoration(key, label)),
                 ),
               if (_error != null) Text(_error!, style: const TextStyle(color: Colors.redAccent)),
             ]),

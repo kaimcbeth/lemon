@@ -285,12 +285,16 @@ class BrowserColumn extends StatelessWidget {
     required this.items,
     required this.selected,
     required this.onSelect,
+    this.onContextMenu,
   });
 
   final String title, plural;
   final List<String> items;
   final String? selected;
   final ValueChanged<String?> onSelect;
+
+  /// Right-click on an item (not "All"): selects it, then gets the item and where to open a menu.
+  final void Function(String value, Offset position)? onContextMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -311,7 +315,12 @@ class BrowserColumn extends StatelessWidget {
             final label = i == 0 ? 'All (${items.length} $plural)' : value!;
             final sel = value == selected;
             return Listener(
-              onPointerDown: (_) => onSelect(value),
+              onPointerDown: (e) {
+                onSelect(value);
+                if (value != null && onContextMenu != null && isSecondaryClick(e)) {
+                  onContextMenu!(value, e.position);
+                }
+              },
               child: Container(
                 color: sel ? kLemonColor.withValues(alpha: 0.28) : null,
                 padding: const EdgeInsets.symmetric(horizontal: 8),
