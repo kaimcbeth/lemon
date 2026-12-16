@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.18",
+    "version": "0.20",
     "date": "2026-12-16",
     "title": "Lemon for Windows",
     "changes": [
@@ -8,6 +8,26 @@
       "Download the installer from the website. It installs just for you and puts Lemon in the Start menu.",
       "Deleting songs sends them to the Recycle Bin, and Show in File Explorer finds a song's file.",
       "Lemon on Windows checks for new versions when it opens and updates itself after you say yes."
+    ]
+  },
+  {
+    "version": "0.19",
+    "date": "2026-12-16",
+    "title": "Space plays the song you picked",
+    "changes": [
+      "Select a song and press Space to play it straight away. Before, Space only paused and resumed whatever was already playing.",
+      "Press Space again to pause, and once more to carry on. With nothing selected, Space pauses and resumes as before."
+    ]
+  },
+  {
+    "version": "0.18",
+    "date": "2026-12-16",
+    "title": "Get MP3s from YouTube",
+    "changes": [
+      "Downloads has a new box at the top: paste a YouTube link and press Get MP3. Lemon fetches just the sound, turns it into an MP3 at your chosen quality and adds it to your library.",
+      "Paste a playlist link to get every song in it, one after another.",
+      "Songs land in your music folder under YouTube, then the artist. Lemon fills in the artist and title from the video (\"Artist - Song (Official Video)\" becomes Artist / Song) and uses the video's picture as the cover.",
+      "If a video can't be downloaded (private, removed, age-limited), the list says why, and you can try again."
     ]
   },
   {

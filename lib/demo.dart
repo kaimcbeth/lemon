@@ -78,4 +78,10 @@ void showDemoSoulseek(SoulseekClient client, DownloadManager downloads) {
   downloads.items.last
     ..state = DlState.failed
     ..error = 'refused by tapehiss';
+  downloads.items.add(DownloadItem('YouTube', SlskFile('youtube\\demo', 0), 'Velvet Harbor')
+    ..youtubeId = 'demo0000000'
+    ..title = 'Velvet Harbor - Half Light'
+    ..size = 3900000
+    ..received = 3900000
+    ..state = DlState.done);
 }
