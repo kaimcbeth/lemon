@@ -37,6 +37,9 @@ class DownloadItem {
   /// Set for a YouTube download: the video it comes from.
   String? youtubeId;
 
+  /// A passing status line that replaces the usual one (e.g. one-time setup).
+  String? note;
+
   /// The song's name once known (YouTube downloads learn it after starting).
   String? title;
 
@@ -46,7 +49,7 @@ class DownloadItem {
   double get progress => size <= 0 ? 0 : (received / size).clamp(0.0, 1.0);
   bool get finished => state == DlState.done || state == DlState.failed;
 
-  String get statusText => switch (state) {
+  String get statusText => note ?? switch (state) {
         DlState.requesting => isYouTube ? 'Looking up the video…' : 'Asking $user…',
         DlState.queued when isYouTube => 'Waiting its turn',
         DlState.queued => place == null || place == 0 ? 'Queued by $user' : 'Queued (#$place in $user\'s line)',
@@ -168,7 +171,7 @@ class DownloadManager extends ChangeNotifier implements DownloadHooks {
       case YouTubeVideoLink(:final id):
         ids = [id];
       case YouTubePlaylistLink(:final id):
-        ids = await youtube.playlistVideos(id);
+        ids = await youtube.source.playlistVideos(id);
     }
     var added = 0;
     for (final id in ids) {
@@ -224,23 +227,34 @@ class DownloadManager extends ChangeNotifier implements DownloadHooks {
     File? audioFile;
     File? cover;
     try {
-      final (info, stream) = await youtube.lookUp(id);
-      it
-        ..title = '${info.artist} - ${info.title}'
-        ..albumFolder = info.artist
-        ..size = info.size
-        ..received = 0
-        ..state = DlState.transferring;
-      notifyListeners();
-      audioFile = File(p.join(incoming.path, 'yt_$id.${info.extension}'));
-      await youtube.download(stream, audioFile, (n) {
-        it.received = n;
-        final now = DateTime.now();
-        if (now.difference(_lastNotify) > const Duration(milliseconds: 250)) {
-          _lastNotify = now;
+      final (info, file) = await youtube.source.fetch(
+        id,
+        incoming,
+        onStatus: (s) {
+          it.note = s;
           notifyListeners();
-        }
-      });
+        },
+        onInfo: (info) {
+          it
+            ..note = null
+            ..title = '${info.artist} - ${info.title}'
+            ..albumFolder = info.artist
+            ..size = info.size
+            ..received = 0
+            ..state = DlState.transferring;
+          notifyListeners();
+        },
+        onProgress: (got, total) {
+          it.received = got;
+          if (total > 0) it.size = total;
+          final now = DateTime.now();
+          if (now.difference(_lastNotify) > const Duration(milliseconds: 250)) {
+            _lastNotify = now;
+            notifyListeners();
+          }
+        },
+      );
+      audioFile = file;
       it.state = DlState.converting;
       notifyListeners();
       cover = await youtube.thumbnail(id, File(p.join(incoming.path, 'yt_$id.jpg')));
@@ -271,13 +285,15 @@ class DownloadManager extends ChangeNotifier implements DownloadHooks {
         library.addFiles(batch);
       });
     } catch (e) {
+      it.note = null;
       _fail(it, youTubeErrorText(e));
     } finally {
-      for (final f in [audioFile, cover]) {
-        try {
-          await f?.delete();
-        } catch (_) {}
-      }
+      // Clear away this video's leftovers (also from a failed try).
+      try {
+        await for (final f in incoming.list()) {
+          if (p.basename(f.path).startsWith('yt_$id.')) await f.delete();
+        }
+      } catch (_) {}
     }
   }
 
