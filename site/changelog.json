@@ -1,12 +1,21 @@
 [
   {
-    "version": "0.25",
+    "version": "0.26",
     "date": "2026-12-16",
     "title": "A page for every artist",
     "changes": [
       "Double-click an artist in the Artists view to open a full page for them: a big photo, their score, how many albums, songs, hours and plays, and Play and Shuffle buttons.",
       "Their albums sit in a row, oldest first. Click one to list just its songs, click it again to see everything, or double-click to play it.",
       "Press Esc or the Artists button at the top to go back."
+    ]
+  },
+  {
+    "version": "0.25",
+    "date": "2026-12-16",
+    "title": "Albums need most songs rated for a score again",
+    "changes": [
+      "An album gets a score only once more than half its songs are rated, as before the new scores. Albums with fewer rated show no number on the cover and go to the end when sorting by Score.",
+      "Artists still need 10 rated songs."
     ]
   },
   {
