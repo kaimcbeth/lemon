@@ -1,6 +1,6 @@
 # 🍋 Lemon
 
-A Swinsian-style music player for Mac and Android that downloads from Soulseek (or grabs MP3s from YouTube links), converts to 128 kbps MP3, and rates songs out of 10 (with half points).
+A Swinsian-style music player for Mac, Windows and Android that downloads from Soulseek (or grabs MP3s from YouTube links), converts to 128 kbps MP3, and rates songs out of 10 (with half points).
 
 ## Get the app
 
@@ -8,6 +8,7 @@ Every change pushed to `main` is built automatically. Download the newest build 
 
 - **Mac:** `Lemon-mac.zip`. Unzip it and drag Lemon into Applications. The first time you open it, right-click → Open (it isn't signed by Apple yet).
 - **Android:** `Lemon-android.apk`
+- **Windows:** `Lemon-windows-setup.exe`. If Windows says it protected your PC, click More info → Run anyway (it isn't signed yet).
 
 ## Ratings
 

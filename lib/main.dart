@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 
 import 'artist_photos.dart';
 import 'demo.dart';
@@ -20,6 +21,8 @@ const kLemon = Color(0xFFF5D90A);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // On Windows songs play through media_kit; Mac and Android keep their own players.
+  JustAudioMediaKit.ensureInitialized(linux: false, windows: true);
   final library = LibraryStore();
   await library.open();
   final player = PlayerController(library);
@@ -57,7 +60,7 @@ Future<void> main() async {
       library.scanning = true;
       library.scanTotal = 4210;
       library.scanDone = 1830;
-      library.musicFolder = '/Users/you/Music/Lemon';
+      library.musicFolder = LibraryStore.demoMusicFolder;
     } else if (demo != 'welcome') {
       library.loadDemo(demoTracks());
       player.showDemo(library.tracks, 2);

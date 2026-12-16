@@ -10,7 +10,11 @@ import 'package:sqlite3/sqlite3.dart';
 
 import 'id3.dart';
 import 'playlists.dart';
+
 import 'tags.dart';
+
+/// What the system calls the place deleted files go: "the Trash" or "the Recycle Bin".
+String get trashName => Platform.isWindows ? 'Recycle Bin' : 'Trash';
 
 class Track {
   Track({
@@ -450,7 +454,8 @@ class LibraryStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Moves songs' files to the Trash (deleted for good on Android) and forgets them.
+  /// Moves songs' files to the Trash (the Recycle Bin on Windows; deleted for
+  /// good on Android) and forgets them.
   /// A folder left with no music in it (only cover art and the like) goes too.
   /// Returns how many files could not be removed.
   Future<int> trashTracks(List<Track> list) async {
@@ -480,7 +485,21 @@ class LibraryStore extends ChangeNotifier {
     return failed;
   }
 
+  /// Where screenshot mode pretends the music lives.
+  static String get demoMusicFolder => Platform.isWindows ? r'C:\Users\you\Music\Lemon' : '/Users/you/Music/Lemon';
+
   static Future<void> _removeFromDisk(String path) async {
+    if (Platform.isWindows) {
+      // The Recycle Bin, through the same call File Explorer's Delete uses.
+      // The path goes in as an environment variable so no quoting can break it.
+      final r = await Process.run(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', _recycleScript],
+        environment: {'LEMON_TRASH': path},
+      );
+      if (r.exitCode == 0) return;
+      throw Exception(r.stderr);
+    }
     if (Platform.isMacOS) {
       // Ask macOS itself for a Trash move (with Put Back), without going through
       // Finder, which needs an extra permission and can be slow to answer.
@@ -495,6 +514,16 @@ class LibraryStore extends ChangeNotifier {
       await File(path).delete();
     }
   }
+
+  static const _recycleScript = r'''
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName Microsoft.VisualBasic
+$p = $env:LEMON_TRASH
+if (Test-Path -LiteralPath $p -PathType Container) {
+  [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p, 'OnlyErrorDialogs', 'SendToRecycleBin')
+} else {
+  [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, 'OnlyErrorDialogs', 'SendToRecycleBin')
+}''';
 
   static const _trashScript = r"""
 function run(argv) {
@@ -540,7 +569,7 @@ function run(argv) {
     tracks
       ..clear()
       ..addAll(demo);
-    musicFolder = '/Users/you/Music/Lemon';
+    musicFolder = demoMusicFolder;
     notifyListeners();
   }
 
