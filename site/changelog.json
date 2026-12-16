@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.19",
+    "version": "0.20",
     "date": "2026-12-16",
     "title": "Fairer album scores",
     "changes": [
@@ -11,6 +11,15 @@
       "The Album Avg column is now Album Score.",
       "Settings has a new Album Scores slider for how many pretend songs to add. More means short releases have to work harder; 0 turns it off.",
       "On Android, scores show in the Artists list and under each album."
+    ]
+  },
+  {
+    "version": "0.19",
+    "date": "2026-12-16",
+    "title": "Space plays the song you picked",
+    "changes": [
+      "Select a song and press Space to play it straight away. Before, Space only paused and resumed whatever was already playing.",
+      "Press Space again to pause, and once more to carry on. With nothing selected, Space pauses and resumes as before."
     ]
   },
   {

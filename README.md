@@ -13,7 +13,7 @@ Every change pushed to `main` is built automatically. Download the newest build 
 
 Ratings are stored **inside each MP3**, in a custom ID3v2 field: `TXXX:RATING10`, for example `7.5`. They travel with the file. No standard star rating is written.
 
-Keyboard: select a song, press `1`–`9` (`0` = 10), then `.` straight after for a half point. `-` clears the rating.
+Keyboard: select a song, press `1`–`9` (`0` = 10), then `.` straight after for a half point. `-` clears the rating. `Space` plays the selected song (press again to pause).
 
 ## Build plan
 
