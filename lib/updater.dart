@@ -65,6 +65,11 @@ class Updater {
     try {
       if (Platform.isMacOS) {
         if (!_started) await start();
+        final waiting = _mac?.readyOnQuit;
+        if (waiting != null) {
+          _toast('Lemon $waiting has downloaded. Quit Lemon (⌘Q) and open it again to finish updating.');
+          return;
+        }
         _toast('Checking for updates…');
         _mac?.waitForAnswer();
         await autoUpdater.checkForUpdates(inBackground: false); // Sparkle shows its own window.
@@ -165,6 +170,11 @@ class Updater {
 class _MacListener implements UpdaterListener {
   Timer? _timer;
 
+  /// Set when Sparkle has an update downloaded that installs when Lemon quits
+  /// (older builds allowed silent automatic updates). Sparkle shows nothing more
+  /// until then, so Lemon says it.
+  String? readyOnQuit;
+
   void waitForAnswer() {
     _timer?.cancel();
     _timer = Timer(const Duration(seconds: 10), () {
@@ -198,7 +208,12 @@ class _MacListener implements UpdaterListener {
   void onUpdaterUpdateDownloaded(AppcastItem? appcastItem) => _answered();
 
   @override
-  void onUpdaterBeforeQuitForUpdate(AppcastItem? appcastItem) {}
+  void onUpdaterBeforeQuitForUpdate(AppcastItem? appcastItem) {
+    // auto_updater forwards Sparkle's willInstallUpdateOnQuit here.
+    _answered();
+    readyOnQuit = appcastItem?.displayVersionString ?? appcastItem?.versionString ?? 'A new version';
+    Updater._toast('Lemon $readyOnQuit is ready. Quit Lemon (⌘Q) and open it again to finish updating.');
+  }
 }
 
 /// The Android and Windows feeds: {"version": "0.8", "build": 123, "url": "...apk or .exe", "notes": ["..."]}
