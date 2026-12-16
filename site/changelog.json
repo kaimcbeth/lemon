@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.20",
+    "date": "2026-12-16",
+    "title": "See which albums are matched with MusicBrainz",
+    "changes": [
+      "Select an album and the line under its songs says Matched with MusicBrainz (with a lemon tick), Not matched with MusicBrainz yet, or how many of its songs are matched.",
+      "Match with MusicBrainz now remembers which release you picked, inside each song file, the same way MusicBrainz Picard does. Albums you tagged with Picard before count as matched too.",
+      "The first time this version opens, it reads your songs' tags once more to find matches already there."
+    ]
+  },
+  {
     "version": "0.19",
     "date": "2026-12-16",
     "title": "Space plays the song you picked",

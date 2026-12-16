@@ -231,6 +231,7 @@ class FlacFile {
     'year': 'DATE',
     'track_no': 'TRACKNUMBER',
     'disc_no': 'DISCNUMBER',
+    'mb_album_id': 'MUSICBRAINZ_ALBUMID',
   };
 
   static bool writeRating(String path, double? rating) => rewrite(path, (f) {
@@ -281,6 +282,7 @@ Map<String, Object?>? readFlacFile(String path) {
       'duration_ms': ms,
       'bitrate': ms > 0 ? ((len - f.audioOffset) * 8 / ms).round() : 0,
       'rating': f.rating,
+      'mb_album_id': f.tag('MUSICBRAINZ_ALBUMID'),
     };
   } catch (_) {
     return null;
