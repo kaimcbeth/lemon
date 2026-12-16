@@ -1,6 +1,6 @@
 # 🍋 Lemon
 
-A Swinsian-style music player for Mac and Android that downloads from Soulseek, converts to 128 kbps MP3, and rates songs out of 10 (with half points).
+A Swinsian-style music player for Mac and Android that downloads from Soulseek (or grabs MP3s from YouTube links), converts to 128 kbps MP3, and rates songs out of 10 (with half points).
 
 ## Get the app
 
