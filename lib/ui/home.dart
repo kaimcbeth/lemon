@@ -560,8 +560,15 @@ class _HomeScreenState extends State<HomeScreen> {
       if (s.isNotEmpty) _trash(s, ask: !quick);
       return KeyEventResult.handled;
     }
+    // Space plays the selected song straight away. When that song is already
+    // the one playing (or nothing is selected), it pauses and resumes instead.
     if (k == LogicalKeyboardKey.space) {
-      player.toggle();
+      final s = library ? _selectedTracks : const <Track>[];
+      if (s.isNotEmpty && player.current?.id != s.first.id) {
+        _playFrom(_view.indexOf(s.first));
+      } else {
+        player.toggle();
+      }
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter) {

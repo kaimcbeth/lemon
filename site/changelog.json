@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.19",
+    "date": "2026-12-16",
+    "title": "Space plays the song you picked",
+    "changes": [
+      "Select a song and press Space to play it straight away. Before, Space only paused and resumed whatever was already playing.",
+      "Press Space again to pause, and once more to carry on. With nothing selected, Space pauses and resumes as before."
+    ]
+  },
+  {
     "version": "0.18",
     "date": "2026-12-16",
     "title": "Get MP3s from YouTube",
