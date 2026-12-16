@@ -1112,8 +1112,30 @@ class _HomeScreenState extends State<HomeScreen> {
       color: const Color(0xFF232325),
       padding: const EdgeInsets.symmetric(horizontal: 6),
       alignment: Alignment.center,
-      child: Text('${_view.length} songs, $time',
-          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.white54)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Flexible(
+          child: Text('${_view.length} songs, $time',
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.white54)),
+        ),
+        if (musicBrainzMatch(_view) case final mb?) ...[
+          const Text('  ·  ', style: TextStyle(fontSize: 11, color: Colors.white24)),
+          Icon(mb.all ? Icons.verified : Icons.help_outline,
+              size: 12, color: mb.all ? kLemonColor : (mb.matched > 0 ? Colors.orangeAccent : Colors.white38)),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              mb.all
+                  ? 'Matched with MusicBrainz'
+                  : mb.matched == 0
+                      ? 'Not matched with MusicBrainz yet'
+                      : '${mb.matched} of ${mb.total} songs matched with MusicBrainz',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: mb.all ? kLemonColor : Colors.white54),
+            ),
+          ),
+        ],
+      ]),
     );
   }
 

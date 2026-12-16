@@ -10,6 +10,10 @@ import 'dart:typed_data';
 
 const String kRatingField = 'RATING10';
 
+/// The MusicBrainz release a song was matched to, as MusicBrainz Picard and
+/// other taggers write it (TXXX "MusicBrainz Album Id"; FLAC MUSICBRAINZ_ALBUMID).
+const String kMbAlbumIdField = 'MusicBrainz Album Id';
+
 /// Rounds to the nearest half point between 0.5 and 10.
 double normalizeRating(double r) => ((r * 2).round() / 2).clamp(0.5, 10.0);
 
@@ -224,6 +228,21 @@ class Id3Tag {
     return null;
   }
 
+  /// Value of the first TXXX frame whose description is [desc] (any case).
+  String txxx(String desc) {
+    final want = desc.toUpperCase();
+    for (final f in frames) {
+      if (f.id != 'TXXX' && f.id != 'TXX') continue;
+      final c = content(f);
+      if (c == null) continue;
+      final t = decodeTxxx(c);
+      if (t != null && t.$1.trim().toUpperCase() == want) return t.$2.trim();
+    }
+    return '';
+  }
+
+  String get mbAlbumId => txxx(kMbAlbumIdField);
+
   String get title => text(['TIT2', 'TT2']);
   String get artist => text(['TPE1', 'TP1']);
   String get album => text(['TALB', 'TAL']);
@@ -346,6 +365,15 @@ class Id3Tag {
         final id = key == 'year' ? (version == 4 ? 'TDRC' : 'TYER') : ids.first;
         frames.add(Id3Frame(id, 0, textData(version, value.trim())));
       });
+      final mb = fields['mb_album_id'];
+      if (mb != null) {
+        frames.removeWhere((f) {
+          if (f.id != 'TXXX') return false;
+          final t = tag.content(f) == null ? null : decodeTxxx(tag.content(f)!);
+          return t != null && t.$1.trim().toUpperCase() == kMbAlbumIdField.toUpperCase();
+        });
+        if (mb.trim().isNotEmpty) frames.add(Id3Frame('TXXX', 0, txxxData(kMbAlbumIdField, mb.trim())));
+      }
       if (picture != null || removePicture) frames.removeWhere((f) => f.id == 'APIC');
       if (picture != null) {
         frames.add(Id3Frame('APIC', 0,
@@ -566,6 +594,7 @@ Map<String, Object?>? readTrackFile(String path) {
       'duration_ms': info.durationMs,
       'bitrate': info.bitrateKbps,
       'rating': tag?.rating,
+      'mb_album_id': tag?.mbAlbumId ?? '',
     };
   } catch (_) {
     return null;

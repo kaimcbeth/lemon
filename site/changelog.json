@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.20",
+    "version": "0.21",
     "date": "2026-12-16",
     "title": "Fairer album scores",
     "changes": [
@@ -11,6 +11,16 @@
       "The Album Avg column is now Album Score.",
       "Settings has a new Album Scores slider for how many pretend songs to add. More means short releases have to work harder; 0 turns it off.",
       "On Android, scores show in the Artists list and under each album."
+    ]
+  },
+  {
+    "version": "0.20",
+    "date": "2026-12-16",
+    "title": "See which albums are matched with MusicBrainz",
+    "changes": [
+      "Select an album and the line under its songs says Matched with MusicBrainz (with a lemon tick), Not matched with MusicBrainz yet, or how many of its songs are matched.",
+      "Match with MusicBrainz now remembers which release you picked, inside each song file, the same way MusicBrainz Picard does. Albums you tagged with Picard before count as matched too.",
+      "The first time this version opens, it reads your songs' tags once more to find matches already there."
     ]
   },
   {
