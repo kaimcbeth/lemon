@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.32",
+    "date": "2026-12-17",
+    "title": "Drag to 10 from the top of the window",
+    "changes": [
+      "The rating next to the song playing, at the top right, can now be dragged all the way up to 10. When a rating sits close to the edge of the window, each half-point takes a shorter drag so there's always room to reach 10, or to clear it."
+    ]
+  },
+  {
     "version": "0.31",
     "date": "2026-12-17",
     "title": "Album unlocks and library completion",
