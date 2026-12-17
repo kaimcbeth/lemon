@@ -98,5 +98,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('genre-page-back')));
     await tester.pumpAndSettle();
     expect(find.byType(AlbumGrid), findsOneWidget);
+
+    // In the Tracks view, double-clicking a song's cover opens its album's page too.
+    await tester.tap(find.byKey(const ValueKey('view-tracks')));
+    await tester.pumpAndSettle();
+    final first = tester.widget<TrackTable>(find.byType(TrackTable)).tracks.first;
+    await doubleClick(find.descendant(of: find.byType(TrackTable), matching: find.byType(ArtworkThumb)).first);
+    expect(shown('album-page-name'), first.album);
   });
 }

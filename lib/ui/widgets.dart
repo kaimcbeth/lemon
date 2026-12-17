@@ -597,7 +597,8 @@ class TrackTable extends StatelessWidget {
   /// The columns whose names open a page when double-clicked.
   static const pageColumns = {SortKey.artist, SortKey.album, SortKey.genre};
 
-  /// The last press on an artist, album or genre cell, so the row under it knows which one was clicked.
+  /// The last press on an artist, album or genre cell (or a song's cover in the Tracks view, which counts as its
+  /// album), so the row under it knows which one was clicked.
   static (int, Duration, SortKey)? _lastCellDown;
 
   /// Which of [pageColumns] the press [e] landed on, or null for anywhere else in the row.
@@ -726,7 +727,9 @@ class TrackTable extends StatelessWidget {
                       ? DragRating(rating: t.rating, onCommit: (v) => onRate(t, v))
                       : columns == TrackColumns.tracks && c.key == SortKey.title
                       ? Row(children: [
-                          ArtworkThumb(path: t.path, size: (rowHeight ?? kBigRowHeight) - 8, radius: 3),
+                          // The cover counts as the album: double-click it for the album's page.
+                          _pageCell(SortKey.album,
+                              ArtworkThumb(path: t.path, size: (rowHeight ?? kBigRowHeight) - 8, radius: 3)),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(t.title,

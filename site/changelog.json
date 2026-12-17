@@ -15,6 +15,7 @@
     "title": "Pages for albums and genres, and a Genres view",
     "changes": [
       "Double-click an artist, album or genre name in any song list to open its own page. Double-clicking anywhere else on a song still plays it.",
+      "In the Tracks view, double-click a song's cover to open its album's page.",
       "An album's page has its cover, artist, year, score, Play and Shuffle, and its songs in album order. Click the artist's name to go to their page.",
       "A genre's page shows four of its covers, how many artists, albums and songs it has, and a row of its albums. Click one to list just its songs, or double-click it to play it.",
       "New Genres view next to Browse, Tracks, Albums and Artists (Cmd+5 on Mac, Ctrl+5 on Windows): a tile for every genre. Double-click one to open its page.",
