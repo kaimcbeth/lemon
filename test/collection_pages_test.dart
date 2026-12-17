@@ -12,6 +12,7 @@ import 'package:lemon/soulseek/shares.dart';
 import 'package:lemon/ui/album_grid.dart';
 import 'package:lemon/ui/artist_page.dart';
 import 'package:lemon/ui/home.dart';
+import 'package:lemon/ui/soulseek_view.dart';
 import 'package:lemon/ui/widgets.dart';
 import 'package:lemon/visualizer.dart';
 
@@ -105,5 +106,70 @@ void main() {
     final first = tester.widget<TrackTable>(find.byType(TrackTable)).tracks.first;
     await doubleClick(find.descendant(of: find.byType(TrackTable), matching: find.byType(ArtworkThumb)).first);
     expect(shown('album-page-name'), first.album);
+  });
+
+  testWidgets('double-clicking the now playing bar opens the album page, or the artist page for the name',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final dir = Directory.systemTemp.createTempSync('lemon-nowplaying');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'), (_) async => dir.path);
+    final lib = LibraryStore();
+    await tester.runAsync(lib.open);
+    lib.loadDemo(demoTracks());
+    lib.setSetting('onboarded', '1');
+    final client = SoulseekClient(ShareIndex());
+    final player = PlayerController(lib);
+    await tester.pumpWidget(MaterialApp(
+      home: HomeScreen(
+        library: lib,
+        player: player,
+        client: client,
+        downloads: DownloadManager(client, lib),
+        onSharesChanged: () async {},
+        analyzer: AudioAnalyzer(),
+      ),
+    ));
+    await tester.pump();
+    final song = lib.tracks.firstWhere((t) => t.album == 'Golden Hour Tapes');
+    player.showDemo([song], 0);
+    await tester.pump();
+
+    Future<void> doubleClickAt(Offset at) async {
+      await tester.tapAt(at);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(at);
+      await tester.pumpAndSettle();
+    }
+
+    String shown(String key) => tester.widget<Text>(find.byKey(ValueKey(key))).data!;
+    final bar = find.byType(PlayerBar);
+    final subtitle = find.byKey(const ValueKey('now-playing-subtitle'));
+
+    // The song's title opens its album's page.
+    await doubleClickAt(tester.getCenter(find.descendant(of: bar, matching: find.text(song.title))));
+    expect(shown('album-page-name'), 'Golden Hour Tapes');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    // So does the album's name (the end of "Artist — Album") and the cover.
+    await doubleClickAt(tester.getTopRight(subtitle) + const Offset(-4, 6));
+    expect(shown('album-page-name'), 'Golden Hour Tapes');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await doubleClickAt(tester.getCenter(find.byKey(const ValueKey('now-playing-cover'))));
+    expect(shown('album-page-name'), 'Golden Hour Tapes');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    // The artist's name (the start of the line) opens the artist's page instead, even from the Search section.
+    await tester.tap(find.byIcon(Icons.travel_explore));
+    await tester.pumpAndSettle();
+    expect(find.byType(SoulseekView), findsOneWidget);
+    await doubleClickAt(tester.getTopLeft(subtitle) + const Offset(4, 6));
+    expect(shown('artist-page-name'), song.artist);
+    expect(find.byType(SoulseekView), findsNothing);
   });
 }

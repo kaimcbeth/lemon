@@ -920,6 +920,15 @@ class _HomeScreenState extends State<HomeScreen> {
     return true;
   }
 
+  /// Double-click in the now playing bar: opens the playing song's album page, or its artist's for the name.
+  void _openNowPlaying(SortKey column) {
+    final t = player.current;
+    if (t == null) return;
+    // Pages open over the song list, so come back to it from Search, Downloads and the like first.
+    if (_section != Section.music && _section != Section.playlist) setState(() => _section = _libSection);
+    _openPageFor(t, column);
+  }
+
   void _openPage(PageKind kind, String key) {
     setState(() {
       _sortBeforePages ??= (_sortKey, _ascending);
@@ -1259,6 +1268,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   if (q.isNotEmpty) _clearPages();
                 }),
                 onVisualizer: () => openVisualizer(context, player, widget.analyzer),
+                onOpenAlbum: () => _openNowPlaying(SortKey.album),
+                onOpenArtist: () => _openNowPlaying(SortKey.artist),
                 onRateCurrent: (v) {
                   final c = player.current;
                   if (c != null) _rate([c], v);

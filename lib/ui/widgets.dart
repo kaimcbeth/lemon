@@ -82,7 +82,15 @@ class PlayerBar extends StatelessWidget {
     required this.onRateCurrent,
     required this.onVisualizer,
     this.searchFocus,
+    this.onOpenAlbum,
+    this.onOpenArtist,
   });
+
+  /// Double-click on the playing song's cover, title or album: opens its album page.
+  final VoidCallback? onOpenAlbum;
+
+  /// Double-click on the playing song's artist name: opens the artist's page.
+  final VoidCallback? onOpenArtist;
 
   final VoidCallback onVisualizer;
   final PlayerController player;
@@ -110,17 +118,28 @@ class PlayerBar extends StatelessWidget {
         IconButton(icon: const Icon(Icons.skip_next), onPressed: player.next, tooltip: 'Next'),
         ShuffleButton(player: player),
         const SizedBox(width: 12),
-        if (t != null) ArtworkThumb(path: t.path, size: 56),
+        if (t != null)
+          GestureDetector(
+            key: const ValueKey('now-playing-cover'),
+            onDoubleTap: onOpenAlbum,
+            child: ArtworkThumb(path: t.path, size: 56),
+          ),
         const SizedBox(width: 12),
         Expanded(
           child: t == null
               ? Center(
                   child: Text(player.error ?? 'Not playing', style: const TextStyle(color: Colors.white38)))
               : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text(t.title,
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  Text([t.artist, t.album].where((s) => s.isNotEmpty).join(' — '),
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                  // Double-click the title or album to open the album's page; the artist's name opens theirs.
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onDoubleTap: onOpenAlbum,
+                    child: Column(children: [
+                      Text(t.title,
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      _NowPlayingSubtitle(track: t, onOpenArtist: onOpenArtist),
+                    ]),
+                  ),
                   PositionSlider(player: player),
                 ]),
         ),
@@ -159,6 +178,43 @@ class PlayerBar extends StatelessWidget {
           ),
         ),
       ]),
+    );
+  }
+}
+
+/// "Artist — Album" under the playing song's title, with the artist's name as its own double-click target.
+class _NowPlayingSubtitle extends StatefulWidget {
+  const _NowPlayingSubtitle({required this.track, this.onOpenArtist});
+  final Track track;
+  final VoidCallback? onOpenArtist;
+
+  @override
+  State<_NowPlayingSubtitle> createState() => _NowPlayingSubtitleState();
+}
+
+class _NowPlayingSubtitleState extends State<_NowPlayingSubtitle> {
+  final _artistTap = DoubleTapGestureRecognizer();
+
+  @override
+  void dispose() {
+    _artistTap.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _artistTap.onDoubleTap = widget.onOpenArtist;
+    final artist = widget.track.artist, album = widget.track.album;
+    return Text.rich(
+      TextSpan(children: [
+        if (artist.isNotEmpty) TextSpan(text: artist, recognizer: _artistTap),
+        if (artist.isNotEmpty && album.isNotEmpty) const TextSpan(text: ' — '),
+        if (album.isNotEmpty) TextSpan(text: album),
+      ]),
+      key: const ValueKey('now-playing-subtitle'),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(color: Colors.white60, fontSize: 12),
     );
   }
 }
