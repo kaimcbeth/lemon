@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.32",
+    "version": "0.33",
     "date": "2026-12-17",
     "title": "Fetch genres",
     "changes": [
@@ -8,6 +8,14 @@
       "Lemon uses the genres MusicBrainz users voted for. When an album has none, it uses Last.fm's top tags, keeping only ones on MusicBrainz's official genre list so tags like \"seen live\" are left out. Discogs styles settle ties.",
       "You see what was found, where it came from, and the album's current genre before anything changes. Pick a different genre from the list, or untick albums to leave them alone.",
       "Add a free Last.fm API key and Discogs token in Settings → Genres to find genres for more albums. Without them only MusicBrainz is used."
+    ]
+  },
+  {
+    "version": "0.32",
+    "date": "2026-12-17",
+    "title": "Drag to 10 from the top of the window",
+    "changes": [
+      "The rating next to the song playing, at the top right, can now be dragged all the way up to 10. When a rating sits close to the edge of the window, each half-point takes a shorter drag so there's always room to reach 10, or to clear it."
     ]
   },
   {

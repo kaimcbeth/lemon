@@ -82,7 +82,15 @@ class PlayerBar extends StatelessWidget {
     required this.onRateCurrent,
     required this.onVisualizer,
     this.searchFocus,
+    this.onOpenAlbum,
+    this.onOpenArtist,
   });
+
+  /// Double-click on the playing song's cover, title or album: opens its album page.
+  final VoidCallback? onOpenAlbum;
+
+  /// Double-click on the playing song's artist name: opens the artist's page.
+  final VoidCallback? onOpenArtist;
 
   final VoidCallback onVisualizer;
   final PlayerController player;
@@ -110,17 +118,28 @@ class PlayerBar extends StatelessWidget {
         IconButton(icon: const Icon(Icons.skip_next), onPressed: player.next, tooltip: 'Next'),
         ShuffleButton(player: player),
         const SizedBox(width: 12),
-        if (t != null) ArtworkThumb(path: t.path, size: 56),
+        if (t != null)
+          GestureDetector(
+            key: const ValueKey('now-playing-cover'),
+            onDoubleTap: onOpenAlbum,
+            child: ArtworkThumb(path: t.path, size: 56),
+          ),
         const SizedBox(width: 12),
         Expanded(
           child: t == null
               ? Center(
                   child: Text(player.error ?? 'Not playing', style: const TextStyle(color: Colors.white38)))
               : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text(t.title,
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  Text([t.artist, t.album].where((s) => s.isNotEmpty).join(' — '),
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                  // Double-click the title or album to open the album's page; the artist's name opens theirs.
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onDoubleTap: onOpenAlbum,
+                    child: Column(children: [
+                      Text(t.title,
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      _NowPlayingSubtitle(track: t, onOpenArtist: onOpenArtist),
+                    ]),
+                  ),
                   PositionSlider(player: player),
                 ]),
         ),
@@ -159,6 +178,43 @@ class PlayerBar extends StatelessWidget {
           ),
         ),
       ]),
+    );
+  }
+}
+
+/// "Artist — Album" under the playing song's title, with the artist's name as its own double-click target.
+class _NowPlayingSubtitle extends StatefulWidget {
+  const _NowPlayingSubtitle({required this.track, this.onOpenArtist});
+  final Track track;
+  final VoidCallback? onOpenArtist;
+
+  @override
+  State<_NowPlayingSubtitle> createState() => _NowPlayingSubtitleState();
+}
+
+class _NowPlayingSubtitleState extends State<_NowPlayingSubtitle> {
+  final _artistTap = DoubleTapGestureRecognizer();
+
+  @override
+  void dispose() {
+    _artistTap.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _artistTap.onDoubleTap = widget.onOpenArtist;
+    final artist = widget.track.artist, album = widget.track.album;
+    return Text.rich(
+      TextSpan(children: [
+        if (artist.isNotEmpty) TextSpan(text: artist, recognizer: _artistTap),
+        if (artist.isNotEmpty && album.isNotEmpty) const TextSpan(text: ' — '),
+        if (album.isNotEmpty) TextSpan(text: album),
+      ]),
+      key: const ValueKey('now-playing-subtitle'),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(color: Colors.white60, fontSize: 12),
     );
   }
 }
@@ -1110,18 +1166,37 @@ class DragRating extends StatefulWidget {
   State<DragRating> createState() => _DragRatingState();
 }
 
+/// How far to drag per half-point.
+abstract final class DragRatingStep {
+  /// The pixels per half-point that fit [steps] steps into [room] pixels,
+  /// never looser than [normal] and never so tight it can't be steered.
+  static double fit(double normal, double room, double steps) {
+    if (steps <= 0) return normal;
+    return (room / steps).clamp(2.0, normal).toDouble();
+  }
+}
+
 class _DragRatingState extends State<DragRating> {
   double? _live; // 0 = cleared, while dragging
   double _startY = 0, _startValue = 0;
+  // Pixels per half-point going up and going down. Normally pixelsPerStep, but
+  // tighter when the window edge is too close to reach 10 (or clear) at that
+  // pace, e.g. the now-playing rating that sits right under the top of the screen.
+  double _upPx = 7, _downPx = 7;
 
   void _start(Offset global) {
     _startY = global.dy;
     _startValue = widget.rating ?? 5;
+    final height = MediaQuery.maybeSizeOf(context)?.height ?? double.infinity;
+    const margin = 6.0; // leave a little slack before the edge
+    _upPx = DragRatingStep.fit(widget.pixelsPerStep, global.dy - margin, (10 - _startValue) / 0.5);
+    _downPx = DragRatingStep.fit(widget.pixelsPerStep, height - global.dy - margin, _startValue / 0.5);
     setState(() => _live = _startValue);
   }
 
   void _update(Offset global) {
-    final steps = ((_startY - global.dy) / widget.pixelsPerStep).round();
+    final delta = _startY - global.dy;
+    final steps = (delta / (delta >= 0 ? _upPx : _downPx)).round();
     final v = (_startValue + steps * 0.5).clamp(0.0, 10.0);
     if (v != _live) setState(() => _live = v);
   }
