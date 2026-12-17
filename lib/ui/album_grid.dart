@@ -201,6 +201,29 @@ String ratingSummary(Album a) {
 /// The number in the corner of a cover: the score, whatever the sort. Null shows nothing.
 String? ratingBadge(Album a) => a.hasScore ? a.score.toStringAsFixed(1) : null;
 
+/// The selection after clicking the tile [key] in [shown], as in Finder: a plain click picks just that tile,
+/// Cmd (or Ctrl) adds or removes it, and Shift picks every tile from [anchor] to it.
+Set<String> selectionAfterClick(List<Album> shown, Set<String> selected, String key, String? anchor,
+    {bool toggle = false, bool range = false}) {
+  if (range && anchor != null) {
+    final from = shown.indexWhere((a) => a.key == anchor);
+    final to = shown.indexWhere((a) => a.key == key);
+    if (from >= 0 && to >= 0) {
+      final lo = from < to ? from : to, hi = from < to ? to : from;
+      return {
+        if (toggle) ...selected,
+        for (final a in shown.sublist(lo, hi + 1)) a.key,
+      };
+    }
+  }
+  if (toggle) {
+    final s = {...selected};
+    if (!s.remove(key)) s.add(key);
+    return s;
+  }
+  return {key};
+}
+
 const kMinCoverSize = 90.0;
 const kMaxCoverSize = 320.0;
 const kDefaultCoverSize = 150.0;
@@ -225,8 +248,10 @@ class AlbumGrid extends StatefulWidget {
   });
 
   final List<Album> albums;
-  final String? selected;
-  final ValueChanged<Album?> onSelect;
+
+  /// The keys of the selected tiles (Cmd-click picks more than one).
+  final Set<String> selected;
+  final ValueChanged<Set<String>> onSelect;
   final ValueChanged<Album> onPlay;
   final void Function(Album album, Offset position) onContextMenu;
   final AlbumSort sort;
@@ -250,6 +275,9 @@ class _AlbumGridState extends State<AlbumGrid> {
   final _scroll = ScrollController();
   DateTime _lastClick = DateTime(0);
   String? _lastClickKey;
+
+  /// Where a Shift-click range starts: the last tile clicked without Shift.
+  String? _anchorKey;
   bool _tileHit = false;
   final _find = TextEditingController();
   late final _findFocus = FocusNode(
@@ -287,26 +315,36 @@ class _AlbumGridState extends State<AlbumGrid> {
   /// Enter in the find box: pick the first match.
   void _pickFirst() {
     final shown = _shown;
-    if (shown.isNotEmpty) widget.onSelect(shown.first);
+    if (shown.isNotEmpty) {
+      _anchorKey = shown.first.key;
+      widget.onSelect({shown.first.key});
+    }
   }
 
   void _down(Album a, PointerDownEvent e) {
     _tileHit = true;
     if (isSecondaryClick(e)) {
-      if (widget.selected != a.key) widget.onSelect(a);
+      // Right-clicking one of several selected tiles keeps them all, so the menu acts on every one.
+      if (!widget.selected.contains(a.key)) {
+        _anchorKey = a.key;
+        widget.onSelect({a.key});
+      }
       widget.onContextMenu(a, e.position);
       return;
     }
+    final kb = HardwareKeyboard.instance;
+    final toggle = kb.isMetaPressed || kb.isControlPressed;
+    final range = kb.isShiftPressed;
     final now = DateTime.now();
-    if (_lastClickKey == a.key && now.difference(_lastClick) < const Duration(milliseconds: 400)) {
+    if (!toggle && !range && _lastClickKey == a.key && now.difference(_lastClick) < const Duration(milliseconds: 400)) {
       _lastClickKey = null;
       widget.onPlay(a);
       return;
     }
     _lastClick = now;
     _lastClickKey = a.key;
-    final toggle = HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isControlPressed;
-    widget.onSelect(toggle && widget.selected == a.key ? null : a);
+    widget.onSelect(selectionAfterClick(_shown, widget.selected, a.key, _anchorKey, toggle: toggle, range: range));
+    if (!range || _anchorKey == null) _anchorKey = a.key;
   }
 
   @override
@@ -331,8 +369,8 @@ class _AlbumGridState extends State<AlbumGrid> {
                     // Tiles see the click first; only clear when it landed between them
                     // (and not on the scroll bar at the right edge).
                     final onScrollBar = e.localPosition.dx > box.maxWidth - 16;
-                    if (!_tileHit && !onScrollBar && !isSecondaryClick(e) && widget.selected != null) {
-                      widget.onSelect(null);
+                    if (!_tileHit && !onScrollBar && !isSecondaryClick(e) && widget.selected.isNotEmpty) {
+                      widget.onSelect(const {});
                     }
                     _tileHit = false;
                   },
@@ -355,7 +393,7 @@ class _AlbumGridState extends State<AlbumGrid> {
                           key: ValueKey(a.key),
                           album: a,
                           size: widget.coverSize,
-                          selected: a.key == widget.selected,
+                          selected: widget.selected.contains(a.key),
                           isNew: !a.isGroup && widget.newSince != null && a.isNewSince(widget.newSince!),
                           rating: ratingBadge(a),
                           detail: a.isArtist ? artistSummary(a) : (a.isGenre ? genreSummary(a) : null),

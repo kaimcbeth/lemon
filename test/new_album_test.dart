@@ -32,7 +32,7 @@ void main() {
           home: Scaffold(
             body: AlbumGrid(
               albums: groupAlbums(tracks, AlbumSort.artist, true, group: group),
-              selected: null,
+              selected: const {},
               onSelect: (_) {},
               onPlay: (_) {},
               onContextMenu: (_, __) {},
