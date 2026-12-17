@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../library.dart';
 import 'artist_photo.dart';
+import 'confetti.dart';
 import 'widgets.dart';
 
 /// One tile in the grid: an album (every song sharing an album artist and album
@@ -36,7 +37,6 @@ class Album {
         if (seen.add(albumKeyOf(t))) t.path
     ].take(4).toList();
   }
-
 
   /// Added to the library after [since] (milliseconds) and not played yet.
   bool isNewSince(int since) => dateAdded > since && tracks.every((t) => t.playCount == 0);
@@ -196,6 +196,24 @@ String ratingSummary(Album a) {
     return a.isGroup ? '${a.ratedCount} of ${Album.minRatedForArtistScore} rated' : 'Too few rated';
   }
   return 'Score ${a.score.toStringAsFixed(1)}';
+}
+
+/// How far an album is toward showing its score, for the ring on its cover: (rated, songs, still needed).
+/// Null for artists and genres, and for albums with nothing rated yet.
+({int rated, int songs, int needed})? albumProgress(Album a) {
+  if (a.isGroup || a.ratedCount == 0) return null;
+  final n = a.tracks.length;
+  final needed = ratedNeededForScore(n) - a.ratedCount;
+  return (rated: a.ratedCount, songs: n, needed: needed < 0 ? 0 : needed);
+}
+
+/// The tooltip on an album's progress ring.
+String progressTooltip(Album a) {
+  final p = albumProgress(a);
+  if (p == null) return '';
+  if (p.needed > 0) return '${p.rated} of ${p.songs} rated · rate ${p.needed} more to reveal the score';
+  if (p.rated < p.songs) return '${p.rated} of ${p.songs} rated';
+  return 'Every song rated';
 }
 
 /// The number in the corner of a cover: the score, whatever the sort. Null shows nothing.
@@ -381,7 +399,7 @@ class _AlbumGridState extends State<AlbumGrid> {
                       crossAxisCount: columns,
                       // Room for a second line: the rating, the artist's counts, or an album's average.
                       mainAxisExtent: widget.coverSize +
-                          (widget.group == GridGroup.albums ? 46 : 62), // artists and genres have a count line
+                          (widget.group == GridGroup.albums ? 46 : 70), // artists and genres have a count line and a bar
                       mainAxisSpacing: 2,
                     ),
                     itemCount: shown.length,
@@ -574,8 +592,101 @@ class AlbumTile extends StatefulWidget {
   State<AlbumTile> createState() => _AlbumTileState();
 }
 
-class _AlbumTileState extends State<AlbumTile> {
+class _AlbumTileState extends State<AlbumTile> with SingleTickerProviderStateMixin {
   bool _hover = false;
+
+  /// Plays when rating songs reveals this album's score: the badge pops in and confetti puffs out of the cover.
+  late final _reveal = AnimationController(vsync: this, duration: const Duration(milliseconds: 900), value: 1);
+  final _coverKey = GlobalKey();
+
+  @override
+  void didUpdateWidget(AlbumTile old) {
+    super.didUpdateWidget(old);
+    final a = widget.album, b = old.album;
+    // Only a rating can unlock the score: same album, same songs, more of them rated.
+    final unlocked = !a.isGroup &&
+        a.key == b.key &&
+        a.hasScore &&
+        !b.hasScore &&
+        a.tracks.length == b.tracks.length &&
+        a.ratedCount > b.ratedCount;
+    if (!unlocked) return;
+    _reveal.forward(from: 0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final box = _coverKey.currentContext?.findRenderObject() as RenderBox?;
+      if (box != null && box.hasSize && box.attached) {
+        Confetti.burstAt(box.localToGlobal(box.size.center(Offset.zero)));
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _reveal.dispose();
+    super.dispose();
+  }
+
+  Widget _scoreBadge(Album a) {
+    final p = albumProgress(a);
+    final badge = Container(
+      key: const ValueKey('rating-badge'),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.star_rounded, key: ValueKey('rating-star'), size: 11, color: kLemonColor),
+        const SizedBox(width: 2),
+        Text(widget.rating!, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Colors.white70)),
+        // Keep filling the ring until every song is rated.
+        if (p != null && p.rated < p.songs) ...[
+          const SizedBox(width: 4),
+          ProgressRing(value: p.rated / p.songs, unlocked: true),
+        ],
+      ]),
+    );
+    return AnimatedBuilder(
+      animation: _reveal,
+      child: badge,
+      builder: (context, child) {
+        final t = _reveal.value;
+        if (t >= 1) return child!;
+        final glow = (1 - t) * 0.9;
+        return Transform.scale(
+          scale: 0.4 + 0.6 * Curves.elasticOut.transform(t),
+          child: DecoratedBox(
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(4), boxShadow: [
+              BoxShadow(color: kLemonColor.withValues(alpha: glow), blurRadius: 14, spreadRadius: 2),
+            ]),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _progressBadge(Album a) {
+    final p = albumProgress(a)!;
+    return Tooltip(
+      message: progressTooltip(a),
+      waitDuration: const Duration(milliseconds: 400),
+      child: Container(
+        key: const ValueKey('progress-badge'),
+        padding: const EdgeInsets.fromLTRB(4, 2, 5, 2),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          ProgressRing(value: p.rated / p.songs, unlocked: false),
+          const SizedBox(width: 4),
+          Text('${p.rated}/${p.songs}',
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Colors.white60)),
+        ]),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -613,7 +724,7 @@ class _AlbumTileState extends State<AlbumTile> {
                 decoration: const BoxDecoration(boxShadow: [
                   BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 2)),
                 ]),
-                child: Stack(children: [
+                child: Stack(key: _coverKey, children: [
                   if (a.isGenre)
                     CoverMosaic(album: a, size: s)
                   else
@@ -652,7 +763,9 @@ class _AlbumTileState extends State<AlbumTile> {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(fontSize: s < 120 ? 11 : 13, fontWeight: FontWeight.w500)),
                             const SizedBox(height: 2),
-                            Text('$n track${n == 1 ? '' : 's'}',
+                            Text(
+                                '$n track${n == 1 ? '' : 's'}'
+                                '${!a.isGroup && a.ratedCount > 0 ? ' · ${a.ratedCount} rated' : ''}',
                                 style: TextStyle(fontSize: s < 120 ? 10 : 12, color: Colors.white70)),
                           ]),
                         ),
@@ -665,21 +778,10 @@ class _AlbumTileState extends State<AlbumTile> {
             Positioned(
               right: a.isArtist ? s * 0.08 : 8,
               bottom: a.isArtist ? s * 0.08 : 8,
-              child: Container(
-                key: const ValueKey('rating-badge'),
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.star_rounded, key: ValueKey('rating-star'), size: 11, color: kLemonColor),
-                  const SizedBox(width: 2),
-                  Text(widget.rating!,
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Colors.white70)),
-                ]),
-              ),
-            ),
+              child: _scoreBadge(a),
+            )
+          else if (widget.rating == null && !_hover && albumProgress(a) != null)
+            Positioned(right: 8, bottom: 8, child: _progressBadge(a)),
         ]),
         const SizedBox(height: 6),
         SizedBox(
@@ -704,9 +806,97 @@ class _AlbumTileState extends State<AlbumTile> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 11, color: widget.detailMuted ? Colors.white38 : kLemonColor)),
           ),
+        if (a.isGroup)
+          Padding(
+            padding: const EdgeInsets.only(top: 5),
+            child: RatingCompletionBar(album: a, width: s * 0.6),
+          ),
       ]),
     );
   }
+}
+
+/// The tooltip on an artist's or genre's completion bar, e.g. "42 of 120 songs rated · 10 more for a score".
+String completionTooltip(Album a) {
+  final n = a.tracks.length;
+  final base = '${a.ratedCount} of $n song${n == 1 ? '' : 's'} rated';
+  final needed = Album.minRatedForArtistScore - a.ratedCount;
+  if (a.isGroup && !a.hasScore && needed > 0 && needed <= n - a.ratedCount) {
+    return '$base · $needed more for a score';
+  }
+  return base;
+}
+
+/// A thin bar showing how many of a collection's songs are rated (artists and genres, and their pages).
+class RatingCompletionBar extends StatelessWidget {
+  const RatingCompletionBar({super.key, required this.album, required this.width, this.height = 3});
+  final Album album;
+  final double width, height;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = album.tracks.length;
+    final value = n == 0 ? 0.0 : album.ratedCount / n;
+    return Tooltip(
+      message: completionTooltip(album),
+      waitDuration: const Duration(milliseconds: 400),
+      child: ClipRRect(
+        key: const ValueKey('completion-bar'),
+        borderRadius: BorderRadius.circular(height),
+        child: SizedBox(
+          width: width,
+          height: height,
+          child: LinearProgressIndicator(
+            value: value,
+            minHeight: height,
+            backgroundColor: Colors.white12,
+            // Lemon once the score shows, grey while it's still building up.
+            color: album.hasScore ? kLemonColor : Colors.white54,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A small ring that fills as an album's songs get rated: grey until its score shows, lemon after.
+class ProgressRing extends StatelessWidget {
+  const ProgressRing({super.key, required this.value, required this.unlocked, this.size = 11});
+
+  /// 0 to 1: the share of songs rated.
+  final double value;
+  final bool unlocked;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: size,
+        height: size,
+        child: CustomPaint(painter: _RingPainter(value.clamp(0.0, 1.0), unlocked)),
+      );
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.value, this.unlocked);
+  final double value;
+  final bool unlocked;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 2.0;
+    final rect = (Offset.zero & size).deflate(stroke / 2);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, 0, 6.2832, false, paint..color = Colors.white24);
+    if (value > 0) {
+      canvas.drawArc(rect, -1.5708, 6.2832 * value, false, paint..color = unlocked ? kLemonColor : Colors.white70);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) => old.value != value || old.unlocked != unlocked;
 }
 
 /// A genre's picture: four of its album covers in a square (or one, when it has fewer than four albums).

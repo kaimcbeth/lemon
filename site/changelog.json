@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.31",
+    "date": "2026-12-17",
+    "title": "Album unlocks and library completion",
+    "changes": [
+      "Each album cover gets a small ring that fills as you rate its songs, with how many are rated so far (hover it to see how many more you need).",
+      "Once more than half an album's songs are rated, its score pops onto the cover with a puff of confetti. The ring keeps filling until every song is rated.",
+      "Artists and genres get a thin bar under their name showing how many of their songs are rated, and their pages show it too.",
+      "A Rated meter at the bottom of the sidebar shows how much of your library you've rated and how far it is to the next milestone.",
+      "Passing 10%, 25%, 50%, 75%, 90% and 100% of your library rated sets off the confetti cannons and a note at the top of the window."
+    ]
+  },
+  {
     "version": "0.30",
     "date": "2026-12-17",
     "title": "Play and pause keys",
