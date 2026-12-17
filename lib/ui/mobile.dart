@@ -16,6 +16,7 @@ import 'album_grid.dart';
 import 'artist_photo.dart';
 import 'musicbrainz_dialog.dart';
 import 'playlists_ui.dart';
+import 'radio.dart';
 import 'soulseek_view.dart';
 import 'tag_editor.dart';
 import 'walkthrough.dart';
@@ -358,6 +359,17 @@ class _MobileHomeState extends State<MobileHome> {
   Widget _playlistsTab() {
     return ListView(children: [
       ListTile(
+        key: const ValueKey('mobile-unrated-radio'),
+        leading: const Icon(Icons.radio, color: kLemonColor),
+        title: const Text('Unrated Radio'),
+        subtitle: Text('Only songs you haven\'t rated · ${unratedCount(lib)} left',
+            style: const TextStyle(fontSize: 12, color: Colors.white54)),
+        onTap: () async {
+          await startUnratedRadio(context, player);
+          if (mounted && player.radio) _openNowPlaying();
+        },
+      ),
+      ListTile(
         leading: const Icon(Icons.add),
         title: const Text('New playlist'),
         onTap: () async {
@@ -534,7 +546,8 @@ class _NowPlaying extends StatelessWidget {
                     child: Column(children: [
                       const Spacer(),
                       LayoutBuilder(
-                          builder: (_, c) => ArtworkThumb(path: t.path, size: c.maxWidth.clamp(0, 340).toDouble())),
+                          builder: (_, c) =>
+                              ArtworkThumb(path: t.path, size: c.maxWidth.clamp(0, player.radio ? 220 : 340).toDouble())),
                       const SizedBox(height: 24),
                       Text(t.title,
                           textAlign: TextAlign.center,
@@ -560,6 +573,10 @@ class _NowPlaying extends StatelessWidget {
                       ]),
                       ShuffleButton(player: player, size: 28),
                       const SizedBox(height: 16),
+                      if (player.radio)
+                        RadioRatingPanel(
+                            player: player, library: library, compact: true, onRate: (t, v) => library.setRating([t], v))
+                      else ...[
                       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                         const Icon(Icons.star_rounded, color: kLemonColor, size: 34),
                         SizedBox(
@@ -576,6 +593,7 @@ class _NowPlaying extends StatelessWidget {
                       ]),
                       Text(t.rating == null ? 'Drag the number up or down to rate' : 'Drag to change',
                           style: const TextStyle(fontSize: 12, color: Colors.white38)),
+                      ],
                       const Spacer(),
                     ]),
                   ),
