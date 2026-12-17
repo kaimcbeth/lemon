@@ -14,6 +14,7 @@ import '../soulseek/client.dart';
 import '../visualizer.dart';
 import 'album_grid.dart';
 import 'artist_photo.dart';
+import 'fetch_genres_dialog.dart';
 import 'musicbrainz_dialog.dart';
 import 'playlists_ui.dart';
 import 'soulseek_view.dart';
@@ -149,6 +150,7 @@ class _MobileHomeState extends State<MobileHome> {
             ('edit', Icons.edit, 'Edit info'),
             ('mb', Icons.auto_fix_high, 'Match with MusicBrainz'),
             if (t.album.isNotEmpty) ('mbalbum', Icons.album, 'Match whole album with MusicBrainz'),
+            if (t.album.isNotEmpty) ('fetchgenre', Icons.sell_outlined, 'Fetch genre for album'),
             if (inPlaylist != null && !inPlaylist.isSmart) ('rmpl', Icons.playlist_remove, 'Remove from playlist'),
             ('trash', Icons.delete_outline, 'Delete file'),
           ])
@@ -190,6 +192,8 @@ class _MobileHomeState extends State<MobileHome> {
       case 'mbalbum':
         await showMusicBrainzDialog(
             context, lib, lib.tracks.where((x) => x.album == t.album && x.browseArtist == t.browseArtist).toList());
+      case 'fetchgenre':
+        await showFetchGenresDialog(context, lib, [t]);
       case 'rmpl':
         lib.removeFromPlaylist(inPlaylist!, [t]);
       case 'trash':

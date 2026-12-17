@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.32",
+    "date": "2026-12-17",
+    "title": "Fetch genres",
+    "changes": [
+      "Right-click songs or albums and choose Fetch Genres to look up one genre per album. It goes on every song on the album, so albums stay consistent.",
+      "Lemon uses the genres MusicBrainz users voted for. When an album has none, it uses Last.fm's top tags, keeping only ones on MusicBrainz's official genre list so tags like \"seen live\" are left out. Discogs styles settle ties.",
+      "You see what was found, where it came from, and the album's current genre before anything changes. Pick a different genre from the list, or untick albums to leave them alone.",
+      "Add a free Last.fm API key and Discogs token in Settings → Genres to find genres for more albums. Without them only MusicBrainz is used."
+    ]
+  },
+  {
     "version": "0.31",
     "date": "2026-12-17",
     "title": "Album unlocks and library completion",

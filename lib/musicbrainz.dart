@@ -112,11 +112,11 @@ class MusicBrainz {
 
   /// Runs requests one after another, a polite gap apart, and tries again a few
   /// times (waiting longer each time) when MusicBrainz is busy or unreachable.
-  Future<dynamic> _get(String path, Map<String, String> query) {
+  Future<dynamic> _get(String path, Map<String, String> query, {bool text = false}) {
     final done = Completer<dynamic>();
     _queue = _queue.then((_) async {
       try {
-        done.complete(await _getWithRetries(path, query));
+        done.complete(await _getWithRetries(path, query, text: text));
       } catch (e, st) {
         done.completeError(e, st);
       }
@@ -124,7 +124,7 @@ class MusicBrainz {
     return done.future;
   }
 
-  Future<dynamic> _getWithRetries(String path, Map<String, String> query) async {
+  Future<dynamic> _getWithRetries(String path, Map<String, String> query, {bool text = false}) async {
     final started = DateTime.now();
     var delay = retryDelay;
     for (var attempt = 1;; attempt++) {
@@ -133,8 +133,8 @@ class MusicBrainz {
       _last = DateTime.now();
       Duration? retryAfter;
       try {
-        final (status, body, ra) = await _attempt(path, query).timeout(attemptTimeout);
-        if (status == 200) return jsonDecode(body);
+        final (status, body, ra) = await _attempt(path, query, text: text).timeout(attemptTimeout);
+        if (status == 200) return text ? body : jsonDecode(body);
         if (status != 503 && status != 429 && status < 500) {
           throw MusicBrainzException(status == 404
               ? "MusicBrainz doesn't have that any more. Search again and pick another one."
@@ -165,11 +165,11 @@ class MusicBrainz {
   }
 
   /// One request: status, body and any Retry-After seconds.
-  Future<(int, String, int?)> _attempt(String path, Map<String, String> query) async {
-    final uri = _base.resolve(path).replace(queryParameters: {...query, 'fmt': 'json'});
+  Future<(int, String, int?)> _attempt(String path, Map<String, String> query, {bool text = false}) async {
+    final uri = _base.resolve(path).replace(queryParameters: {...query, 'fmt': text ? 'txt' : 'json'});
     final req = await _http.getUrl(uri);
     req.headers.set(HttpHeaders.userAgentHeader, _ua);
-    req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    req.headers.set(HttpHeaders.acceptHeader, text ? 'text/plain' : 'application/json');
     final res = await req.close();
     final body = await res.transform(utf8.decoder).join();
     return (res.statusCode, body, int.tryParse(res.headers.value('retry-after') ?? ''));
@@ -258,6 +258,40 @@ class MusicBrainz {
       }
     }
     return MbReleaseDetail(rel, tracks, media.length);
+  }
+
+  static List<({String name, int votes})> _genres(dynamic j) => [
+        for (final g in (j is Map ? j['genres'] as List? : null) ?? const [])
+          if (g is Map && g['name'] is String) (name: g['name'] as String, votes: _int(g['count'])),
+      ];
+
+  /// The genres MusicBrainz users voted onto a release, and the release group (album) it belongs to.
+  Future<(List<({String name, int votes})>, String)> releaseGenres(String releaseId) async {
+    final j = await _get('release/$releaseId', {'inc': 'genres+release-groups'});
+    final group = j is Map ? j['release-group'] : null;
+    return (_genres(j), (group is Map ? group['id'] as String? : null) ?? '');
+  }
+
+  /// The genres voted onto a release group: the album across all its versions.
+  Future<List<({String name, int votes})>> releaseGroupGenres(String groupId) async =>
+      _genres(await _get('release-group/$groupId', {'inc': 'genres'}));
+
+  /// Every genre on MusicBrainz's official list, one per line.
+  Future<String> genreList() async {
+    try {
+      final text = await _get('genre/all', const {}, text: true) as String;
+      if (text.contains('\n') && !text.trimLeft().startsWith('{') && !text.trimLeft().startsWith('<')) return text;
+    } on MusicBrainzException {
+      // Fall back to the list a page at a time.
+    }
+    final names = <String>[];
+    for (var offset = 0;; offset += 100) {
+      final j = await _get('genre/all', {'limit': '100', 'offset': '$offset'});
+      final page = (j['genres'] as List?) ?? const [];
+      names.addAll([for (final g in page) if (g['name'] is String) g['name'] as String]);
+      if (page.length < 100 || offset + 100 >= _int(j['genre-count'])) break;
+    }
+    return names.join('\n');
   }
 
   /// Front cover from the Cover Art Archive (500 px), or null.

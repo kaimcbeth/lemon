@@ -20,6 +20,7 @@ import 'artist_page.dart';
 import 'artist_photo.dart';
 import 'playlists_ui.dart';
 import 'soulseek_view.dart';
+import 'fetch_genres_dialog.dart';
 import 'genre_dialog.dart';
 import 'musicbrainz_dialog.dart';
 import 'tag_editor.dart';
@@ -411,6 +412,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const PopupMenuDivider(),
         PopupMenuItem(value: 'edit', child: Text(targets.length > 1 ? 'Edit Info for ${targets.length} Songs…' : 'Edit Info…')),
         const PopupMenuItem(value: 'genre', child: Text('Set Genre…')),
+        const PopupMenuItem(value: 'fetchgenre', child: Text('Fetch Genres…')),
         const PopupMenuItem(value: 'mb', child: Text('Match with MusicBrainz…')),
         const PopupMenuItem(value: 'addpl', child: Text('Add to Playlist…')),
         if (_playlist != null && !_playlist!.isSmart)
@@ -455,6 +457,8 @@ class _HomeScreenState extends State<HomeScreen> {
         await showTagEditor(context, lib, targets);
       case 'genre':
         await showGenreDialog(context, lib, targets);
+      case 'fetchgenre':
+        await showFetchGenresDialog(context, lib, targets);
       case 'mb':
         await showMusicBrainzDialog(context, lib, targets);
       case 'addpl':
