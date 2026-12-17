@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.30",
+    "date": "2026-12-17",
+    "title": "Play and pause keys",
+    "changes": [
+      "The Mac keyboard's play/pause, next and previous keys now control Lemon, even when another app is in front.",
+      "Lemon shows the song playing in Control Center's Now Playing, where you can also pause, skip or drag to a point in the song.",
+      "On Windows the same keys work while Lemon's window is in front."
+    ]
+  },
+  {
     "version": "0.29",
     "date": "2026-12-17",
     "title": "Pages for albums and genres, and a Genres view",

@@ -8,6 +8,7 @@ import 'artist_photos.dart';
 import 'demo.dart';
 import 'downloads.dart';
 import 'library.dart';
+import 'media_keys.dart';
 import 'player.dart';
 import 'soulseek/client.dart';
 import 'soulseek/shares.dart';
@@ -68,6 +69,7 @@ Future<void> main() async {
     if (demo == 'soulseek' || demo == 'downloads') showDemoSoulseek(client, downloads);
     return;
   }
+  MediaKeys(player).start();
   rebuildShares();
   final user = library.getSetting('slsk_user');
   final pass = library.getSetting('slsk_pass');

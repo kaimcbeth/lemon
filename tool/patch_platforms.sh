@@ -16,6 +16,14 @@ if [[ "$OSTYPE" == darwin* ]] && [ -d macos ]; then
   # Open at a comfortable size for a library app.
   sed -i '' 's/let windowFrame = self.frame/let windowFrame = NSRect(x: 80, y: 80, width: 1280, height: 800)/' macos/Runner/MainFlutterWindow.swift
   grep -q 'NSRect(x: 80' macos/Runner/MainFlutterWindow.swift || echo "::warning::window size patch did not apply"
+  # The keyboard's play/pause, next and previous keys (see lib/media_keys.dart).
+  if ! grep -q 'LemonMediaKeys' macos/Runner/MainFlutterWindow.swift; then
+    sed -i '' 's/^\( *\)RegisterGeneratedPlugins(registry: flutterViewController)/&\
+\1LemonMediaKeys.register(with: flutterViewController)/; s/^import FlutterMacOS$/&\
+import MediaPlayer/' macos/Runner/MainFlutterWindow.swift
+    cat tool/macos/MediaKeys.swift >> macos/Runner/MainFlutterWindow.swift
+  fi
+  grep -q 'LemonMediaKeys.register' macos/Runner/MainFlutterWindow.swift || { echo "::error::media keys patch did not apply"; exit 1; }
   # In-app updates (Sparkle). Updates must be signed with the matching private key,
   # which lives only in the SPARKLE_PRIVATE_KEY secret on GitHub.
   plist=macos/Runner/Info.plist
