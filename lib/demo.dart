@@ -9,9 +9,9 @@ List<Track> demoTracks() {
   const albums = [
     ('Velvet Harbor', 'Night Swimming', 'Indie', 2019),
     ('Velvet Harbor', 'Lanterns', 'Indie', 2022),
-    ('The Paper Kites Club', 'Northbound', 'Folk', 2018),
+    ('The Paper Kites Club', 'Northbound', 'Indie', 2018),
     ('Moss & Ember', 'Slow Fire', 'Electronic', 2021),
-    ('Juniper Drive', 'Static Bloom', 'Alternative', 2020),
+    ('Juniper Drive', 'Static Bloom', 'Indie', 2020),
     ('Cassie Reyes', 'Golden Hour Tapes', 'Pop', 2023),
     ('Low Tide Orchestra', 'Undertow', 'Ambient', 2017),
   ];

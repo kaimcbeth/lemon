@@ -8,21 +8,35 @@ import 'artist_photo.dart';
 import 'widgets.dart';
 
 /// One tile in the grid: an album (every song sharing an album artist and album
-/// name), or, when grouping by artist, every song by one artist.
+/// name), or, when grouping by artist or genre, every song by one artist or in one genre.
 class Album {
-  Album(this.key, this.title, this.artist, {this.isArtist = false});
+  Album(this.key, this.title, this.artist, {this.isArtist = false, this.isGenre = false});
 
   /// Identifies the tile across rebuilds.
   final String key;
   final String title, artist;
-  final bool isArtist;
+  final bool isArtist, isGenre;
+
+  /// An artist or a genre: many albums under one name.
+  bool get isGroup => isArtist || isGenre;
   final List<Track> tracks = [];
 
   String get coverPath => tracks.first.path;
   String get year => tracks.map((t) => t.year).firstWhere((y) => y.isNotEmpty, orElse: () => '');
   int get dateAdded => tracks.fold(0, (a, t) => t.dateAdded > a ? t.dateAdded : a);
   int get plays => tracks.fold(0, (a, t) => a + t.playCount);
-  int get albumCount => tracks.map((t) => t.browseAlbum).toSet().length;
+  int get albumCount => tracks.map(albumKeyOf).toSet().length;
+  int get artistCount => tracks.map((t) => t.browseArtist).toSet().length;
+
+  /// Up to four different album covers, for a genre's tile.
+  List<String> get mosaicPaths {
+    final seen = <String>{};
+    return [
+      for (final t in tracks)
+        if (seen.add(albumKeyOf(t))) t.path
+    ].take(4).toList();
+  }
+
 
   /// Added to the library after [since] (milliseconds) and not played yet.
   bool isNewSince(int since) => dateAdded > since && tracks.every((t) => t.playCount == 0);
@@ -41,9 +55,10 @@ class Album {
   /// Artists need this many rated songs before their score shows.
   static const minRatedForArtistScore = 10;
 
-  /// An album needs more than half its songs rated for a score; an artist needs [minRatedForArtistScore] rated songs.
+  /// An album needs more than half its songs rated for a score; an artist (or genre) needs [minRatedForArtistScore]
+  /// rated songs.
   bool get hasScore =>
-      isArtist ? ratedCount >= minRatedForArtistScore : hasEnoughRatedForScore(ratedCount, tracks.length);
+      isGroup ? ratedCount >= minRatedForArtistScore : hasEnoughRatedForScore(ratedCount, tracks.length);
 
   /// The Bayesian average of the rated songs (see [bayesianScore]), or -1 when there's no score.
   late final double score = hasScore ? bayesianScore(_ratings.fold(0.0, (a, r) => a + r), ratedCount, prior)! : -1;
@@ -51,11 +66,13 @@ class Album {
 
 String albumKey(Track t) => '${t.browseArtist}\u0000${t.browseAlbum}';
 String artistKey(Track t) => 'artist\u0000${t.browseArtist}';
+String genreKey(Track t) => 'genre\u0000${t.browseGenre}';
 
 /// What the grid's tiles are.
 enum GridGroup {
   albums('Albums'),
-  artists('Artists');
+  artists('Artists'),
+  genres('Genres');
 
   const GridGroup(this.label);
   final String label;
@@ -74,8 +91,11 @@ enum AlbumSort {
   const AlbumSort(this.label);
   final String label;
 
-  /// Sorts that make sense for the grouping (artists have no album title or year).
+  /// Sorts that make sense for the grouping (artists and genres have no album title or year).
   static List<AlbumSort> forGroup(GridGroup g) => g == GridGroup.albums ? values : const [artist, added, plays, score];
+
+  /// The name in the Sort by menu: sorting genres by "Artist" means by their name.
+  String labelFor(GridGroup g) => this == artist && g == GridGroup.genres ? 'Name' : label;
 
   static AlbumSort parse(String? s) =>
       values.where((v) => v.name == s).firstOrNull ??
@@ -92,15 +112,17 @@ int _cmpStr(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
 /// the songs shown, so a search doesn't change the scores.
 List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending,
     {GridGroup group = GridGroup.albums, RatingPrior prior = RatingPrior.none}) {
-  final byArtist = group == GridGroup.artists;
+  final byArtist = group == GridGroup.artists, byGenre = group == GridGroup.genres;
   final byKey = <String, Album>{};
   for (final t in tracks) {
-    final key = byArtist ? artistKey(t) : albumKey(t);
+    final key = byArtist ? artistKey(t) : (byGenre ? genreKey(t) : albumKey(t));
     byKey
         .putIfAbsent(
             key,
             () => byArtist
                 ? Album(key, t.browseArtist, t.browseArtist, isArtist: true)
+                : byGenre
+                ? Album(key, t.browseGenre, '', isGenre: true)
                 : Album(key, t.browseAlbum, t.browseArtist))
         .tracks
         .add(t);
@@ -131,8 +153,10 @@ List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending,
   final albums = byKey.values.toList()..sort(cmp);
   for (final a in albums) {
     a.tracks.sort((x, y) {
-      // An artist's songs go album by album.
-      var c = byArtist ? _cmpStr(x.browseAlbum, y.browseAlbum) : 0;
+      // A genre's songs go artist by artist; an artist's (or genre's) album by album.
+      var c = byGenre ? _cmpStr(x.browseArtist, y.browseArtist) : 0;
+      if (c != 0) return c;
+      c = byArtist || byGenre ? _cmpStr(x.browseAlbum, y.browseAlbum) : 0;
       if (c != 0) return c;
       c = (x.discNo ?? 0).compareTo(y.discNo ?? 0);
       if (c != 0) return c;
@@ -148,7 +172,7 @@ List<Album> filterAlbums(List<Album> albums, String query) {
   final words = query.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
   if (words.isEmpty) return albums;
   return albums.where((a) {
-    final text = a.isArtist ? a.title.toLowerCase() : '${a.title} ${a.artist}'.toLowerCase();
+    final text = a.isGroup ? a.title.toLowerCase() : '${a.title} ${a.artist}'.toLowerCase();
     return words.every(text.contains);
   }).toList();
 }
@@ -159,11 +183,17 @@ String artistSummary(Album a) {
   return '${a.albumCount} album${a.albumCount == 1 ? '' : 's'} · $n song${n == 1 ? '' : 's'}';
 }
 
+/// The line under a genre's name, e.g. "12 artists · 140 songs".
+String genreSummary(Album a) {
+  final n = a.tracks.length, m = a.artistCount;
+  return '$m artist${m == 1 ? '' : 's'} · $n song${n == 1 ? '' : 's'}';
+}
+
 /// The line describing a tile's score, e.g. "Score 8.4".
 String ratingSummary(Album a) {
   if (a.ratedCount == 0) return 'Not rated';
   if (!a.hasScore) {
-    return a.isArtist ? '${a.ratedCount} of ${Album.minRatedForArtistScore} rated' : 'Too few rated';
+    return a.isGroup ? '${a.ratedCount} of ${Album.minRatedForArtistScore} rated' : 'Too few rated';
   }
   return 'Score ${a.score.toStringAsFixed(1)}';
 }
@@ -282,8 +312,7 @@ class _AlbumGridState extends State<AlbumGrid> {
   @override
   Widget build(BuildContext context) {
     final shown = _shown;
-    final artists = widget.group == GridGroup.artists;
-    final noun = artists ? 'artists' : 'albums';
+    final noun = widget.group.label.toLowerCase();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _toolbar(shown.length),
       const Divider(height: 1),
@@ -313,8 +342,8 @@ class _AlbumGridState extends State<AlbumGrid> {
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: columns,
                       // Room for a second line: the rating, the artist's counts, or an album's average.
-                      mainAxisExtent:
-                          widget.coverSize + (widget.group == GridGroup.artists ? 62 : 46), // artists have a count line
+                      mainAxisExtent: widget.coverSize +
+                          (widget.group == GridGroup.albums ? 46 : 62), // artists and genres have a count line
                       mainAxisSpacing: 2,
                     ),
                     itemCount: shown.length,
@@ -327,9 +356,9 @@ class _AlbumGridState extends State<AlbumGrid> {
                           album: a,
                           size: widget.coverSize,
                           selected: a.key == widget.selected,
-                          isNew: !a.isArtist && widget.newSince != null && a.isNewSince(widget.newSince!),
+                          isNew: !a.isGroup && widget.newSince != null && a.isNewSince(widget.newSince!),
                           rating: ratingBadge(a),
-                          detail: a.isArtist ? artistSummary(a) : null,
+                          detail: a.isArtist ? artistSummary(a) : (a.isGenre ? genreSummary(a) : null),
                           detailMuted: true,
                         ),
                       );
@@ -355,7 +384,7 @@ class _AlbumGridState extends State<AlbumGrid> {
           if (roomy) ...[const Text('Sort by:', style: label), const SizedBox(width: 6)],
           _Dropdown<AlbumSort>(
             value: widget.sort,
-            items: {for (final s in AlbumSort.forGroup(widget.group)) s: s.label},
+            items: {for (final s in AlbumSort.forGroup(widget.group)) s: s.labelFor(widget.group)},
             // Ratings read best highest first.
             onChanged: (s) =>
                 widget.onSort(s, s == AlbumSort.score && widget.sort != AlbumSort.score ? false : widget.ascending),
@@ -383,7 +412,11 @@ class _AlbumGridState extends State<AlbumGrid> {
           if (roomy)
             Text(
                 '${_find.text.trim().isEmpty ? '' : '$count of '}${widget.albums.length} '
-                '${widget.group == GridGroup.artists ? 'artist' : 'album'}${widget.albums.length == 1 ? '' : 's'}',
+                '${switch (widget.group) {
+                  GridGroup.albums => 'album',
+                  GridGroup.artists => 'artist',
+                  GridGroup.genres => 'genre',
+                }}${widget.albums.length == 1 ? '' : 's'}',
                 style: const TextStyle(fontSize: 11, color: Colors.white38)),
           const SizedBox(width: 16),
           if (roomy) const Text('Size:', style: label),
@@ -409,7 +442,6 @@ class _AlbumGridState extends State<AlbumGrid> {
   }
 
   Widget _findBox() {
-    final artists = widget.group == GridGroup.artists;
     return Container(
       height: 22,
       decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(5)),
@@ -423,7 +455,7 @@ class _AlbumGridState extends State<AlbumGrid> {
         decoration: InputDecoration(
           isDense: true,
           border: InputBorder.none,
-          hintText: artists ? 'Find artist' : 'Find album',
+          hintText: 'Find ${widget.group.label.toLowerCase().replaceAll(RegExp(r's$'), '')}',
           hintStyle: const TextStyle(fontSize: 12, color: Colors.white38),
           prefixIcon: const Icon(Icons.search, size: 14, color: Colors.white38),
           prefixIconConstraints: const BoxConstraints(minWidth: 24),
@@ -544,7 +576,10 @@ class _AlbumTileState extends State<AlbumTile> {
                   BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 2)),
                 ]),
                 child: Stack(children: [
-                  ArtworkThumb(path: a.coverPath, size: s, radius: 3, placeholder: _Placeholder(album: a, size: s)),
+                  if (a.isGenre)
+                    CoverMosaic(album: a, size: s)
+                  else
+                    ArtworkThumb(path: a.coverPath, size: s, radius: 3, placeholder: _Placeholder(album: a, size: s)),
                   if (widget.isNew)
                     Positioned(
                       top: 6,
@@ -574,7 +609,7 @@ class _AlbumTileState extends State<AlbumTile> {
                           color: Colors.black.withValues(alpha: 0.6),
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                           child: Column(children: [
-                            Text(a.isArtist ? '${a.albumCount} album${a.albumCount == 1 ? '' : 's'}' : a.artist,
+                            Text(a.isGroup ? '${a.albumCount} album${a.albumCount == 1 ? '' : 's'}' : a.artist,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(fontSize: s < 120 ? 11 : 13, fontWeight: FontWeight.w500)),
@@ -632,6 +667,34 @@ class _AlbumTileState extends State<AlbumTile> {
                 style: TextStyle(fontSize: 11, color: widget.detailMuted ? Colors.white38 : kLemonColor)),
           ),
       ]),
+    );
+  }
+}
+
+/// A genre's picture: four of its album covers in a square (or one, when it has fewer than four albums).
+class CoverMosaic extends StatelessWidget {
+  const CoverMosaic({super.key, required this.album, required this.size, this.radius = 3});
+  final Album album;
+  final double size, radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final paths = album.mosaicPaths;
+    final Widget child;
+    if (paths.length < 4) {
+      child = ArtworkThumb(path: album.coverPath, size: size, radius: 0, placeholder: _Placeholder(album: album, size: size));
+    } else {
+      final h = size / 2;
+      Widget cell(int i) => ArtworkThumb(path: paths[i], size: h, radius: 0, placeholder: _Placeholder(album: album, size: h));
+      child = Column(children: [
+        Row(children: [cell(0), cell(1)]),
+        Row(children: [cell(2), cell(3)]),
+      ]);
+    }
+    return ClipRRect(
+      key: const ValueKey('cover-mosaic'),
+      borderRadius: BorderRadius.circular(radius),
+      child: SizedBox(width: size, height: size, child: child),
     );
   }
 }

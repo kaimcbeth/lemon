@@ -1,0 +1,102 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lemon/demo.dart';
+import 'package:lemon/downloads.dart';
+import 'package:lemon/library.dart';
+import 'package:lemon/player.dart';
+import 'package:lemon/soulseek/client.dart';
+import 'package:lemon/soulseek/shares.dart';
+import 'package:lemon/ui/album_grid.dart';
+import 'package:lemon/ui/artist_page.dart';
+import 'package:lemon/ui/home.dart';
+import 'package:lemon/ui/widgets.dart';
+import 'package:lemon/visualizer.dart';
+
+void main() {
+  testWidgets('double-clicking an artist, album or genre in the song list opens its page', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    // The library keeps its settings in a small database: put it in a scratch folder.
+    final dir = Directory.systemTemp.createTempSync('lemon-pages');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'), (_) async => dir.path);
+    final lib = LibraryStore();
+    await tester.runAsync(lib.open);
+    lib.loadDemo(demoTracks());
+    lib.setSetting('onboarded', '1');
+    final client = SoulseekClient(ShareIndex());
+    await tester.pumpWidget(MaterialApp(
+      home: HomeScreen(
+        library: lib,
+        player: PlayerController(lib),
+        client: client,
+        downloads: DownloadManager(client, lib),
+        onSharesChanged: () async {},
+        analyzer: AudioAnalyzer(),
+      ),
+    ));
+    await tester.pump();
+
+    // Double-click a cell of the song table (two clicks close together).
+    Future<void> doubleClick(Finder f) async {
+      await tester.tap(f);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    Finder inTable(String text) => find.descendant(of: find.byType(TrackTable), matching: find.text(text)).first;
+    String shown(String key) => tester.widget<Text>(find.byKey(ValueKey(key))).data!;
+
+    // The album name opens the album's page, with its songs in album order.
+    await doubleClick(inTable('Golden Hour Tapes'));
+    expect(shown('album-page-name'), 'Golden Hour Tapes');
+    expect(find.text('ALBUM'), findsOneWidget);
+    final album = lib.tracks.where((t) => t.album == 'Golden Hour Tapes').toList();
+    final rows = tester.widget<TrackTable>(find.byType(TrackTable)).tracks;
+    expect(rows.map((t) => t.trackNo), [for (var n = 1; n <= album.length; n++) n]);
+
+    // Its artist's name goes on to their page; Back comes back to the album.
+    await tester.tap(find.byKey(const ValueKey('album-page-artist')));
+    await tester.pumpAndSettle();
+    expect(shown('artist-page-name'), 'Cassie Reyes');
+    expect(find.text('Golden Hour Tapes'), findsWidgets); // the Back button and the album row
+    await tester.tap(find.byKey(const ValueKey('artist-page-back')));
+    await tester.pumpAndSettle();
+    expect(shown('album-page-name'), 'Golden Hour Tapes');
+
+    // Escape goes back to the library, sorted as it was.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(CollectionPage), findsNothing);
+    expect(tester.widget<TrackTable>(find.byType(TrackTable)).sortKey, SortKey.artist);
+
+    // The artist and genre names open their pages too.
+    await doubleClick(inTable('Juniper Drive'));
+    expect(shown('artist-page-name'), 'Juniper Drive');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await doubleClick(inTable('Indie'));
+    expect(shown('genre-page-name'), 'Indie');
+    expect(find.textContaining('3 artists · 4 albums'), findsOneWidget);
+    expect(find.byKey(const ValueKey('cover-mosaic')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    // The Genres view: a tile per genre; double-clicking one opens its page.
+    await tester.tap(find.byKey(const ValueKey('view-genres')));
+    await tester.pumpAndSettle();
+    final grid = tester.widget<AlbumGrid>(find.byType(AlbumGrid));
+    expect(grid.albums.map((a) => a.title), containsAll(['Indie', 'Electronic', 'Pop', 'Ambient']));
+    final pop = find.byKey(ValueKey(genreKey(lib.tracks.firstWhere((t) => t.genre == 'Pop'))));
+    await doubleClick(pop);
+    expect(shown('genre-page-name'), 'Pop');
+    await tester.tap(find.byKey(const ValueKey('genre-page-back')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlbumGrid), findsOneWidget);
+  });
+}
