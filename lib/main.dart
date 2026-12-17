@@ -108,7 +108,8 @@ class LemonApp extends StatelessWidget {
       scaffoldMessengerKey: Updater.messengerKey,
       navigatorKey: Updater.navigatorKey,
       debugShowCheckedModeBanner: false,
-      builder: (context, child) => Confetti(perfectTens: library.perfectTens, child: child!),
+      builder: (context, child) =>
+          Confetti(perfectTens: library.perfectTens, milestones: library.libraryMilestones, child: child!),
       theme: ThemeData(
         colorScheme: scheme,
         useMaterial3: true,

@@ -10,12 +10,28 @@ import 'package:flutter/scheduler.dart';
 /// takes clicks. If the 10 came from dragging a rating number, the confetti
 /// bursts out of that number; otherwise (keyboard, dialog) two cannons fire in
 /// from the bottom corners.
+///
+/// It also celebrates an album's score being revealed (a small puff out of its
+/// cover, see [burstAt]) and the library passing a rating milestone (the
+/// cannons, plus a note at the top of the window).
 class Confetti extends StatefulWidget {
-  const Confetti({super.key, required this.perfectTens, required this.child});
+  const Confetti({super.key, required this.perfectTens, this.milestones, required this.child});
 
   /// Fires once each time one or more songs go up to 10.
   final Stream<int> perfectTens;
+
+  /// Fires with a percentage when that share of the library has been rated.
+  final Stream<int>? milestones;
   final Widget child;
+
+  static _ConfettiState? _current;
+
+  /// A small puff of confetti out of [globalPosition], e.g. a cover whose score was just revealed.
+  static void burstAt(Offset globalPosition) => _current?._puff(globalPosition);
+
+  /// What the note at the top says when [percent] of the library has been rated.
+  static String milestoneMessage(int percent) =>
+      percent >= 100 ? 'Every song in your library is rated!' : "You've rated $percent% of your library!";
 
   /// Where the last rating drag let go (window coordinates) and when.
   static Offset? _origin;
@@ -54,32 +70,73 @@ class _ConfettiState extends State<Confetti> with SingleTickerProviderStateMixin
   final _pieces = <_Piece>[];
   late final Ticker _ticker;
   final _repaint = ValueNotifier<double>(0);
-  StreamSubscription<int>? _sub;
+  StreamSubscription<int>? _sub, _milestoneSub;
   Duration _last = Duration.zero;
+
+  /// The milestone note showing at the top, if any.
+  String? _note;
+  Timer? _noteTimer;
 
   @override
   void initState() {
     super.initState();
     _ticker = createTicker(_tick);
+    Confetti._current = this;
     _listen();
   }
 
   @override
   void didUpdateWidget(Confetti old) {
     super.didUpdateWidget(old);
-    if (old.perfectTens != widget.perfectTens) {
+    if (old.perfectTens != widget.perfectTens || old.milestones != widget.milestones) {
       _sub?.cancel();
+      _milestoneSub?.cancel();
       _listen();
     }
   }
 
-  void _listen() => _sub = widget.perfectTens.listen((_) => _burst());
+  void _listen() {
+    _sub = widget.perfectTens.listen((_) => _burst());
+    _milestoneSub = widget.milestones?.listen(_milestone);
+  }
+
+  bool get _lessMotion => MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+
+  void _milestone(int percent) {
+    if (!mounted) return;
+    _noteTimer?.cancel();
+    setState(() => _note = Confetti.milestoneMessage(percent));
+    _noteTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _note = null);
+    });
+    Confetti._origin = null; // milestones always get the big cannons
+    _burst();
+  }
+
+  void _puff(Offset at) {
+    if (!mounted || _lessMotion) return;
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final local = box.globalToLocal(at);
+    for (var i = 0; i < 45; i++) {
+      final angle = -math.pi / 2 + (_rng.nextDouble() - 0.5) * math.pi * 1.2;
+      _pieces.add(_piece(local, angle, 220 + _rng.nextDouble() * 320));
+    }
+    _start();
+  }
+
+  void _start() {
+    if (!_ticker.isActive) {
+      _last = Duration.zero;
+      _ticker.start();
+    }
+  }
 
   void _burst() {
     if (!mounted) return;
     final origin = Confetti._takeOrigin();
     // People who've asked their system for less motion don't get confetti.
-    if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) return;
+    if (_lessMotion) return;
     final size = (context.findRenderObject() as RenderBox?)?.size;
     if (size == null || size.isEmpty) return;
     final scale = (size.shortestSide / 500).clamp(0.8, 1.6);
@@ -103,10 +160,7 @@ class _ConfettiState extends State<Confetti> with SingleTickerProviderStateMixin
         }
       }
     }
-    if (!_ticker.isActive) {
-      _last = Duration.zero;
-      _ticker.start();
-    }
+    _start();
   }
 
   _Piece _piece(Offset at, double angle, double speed) => _Piece(
@@ -144,7 +198,10 @@ class _ConfettiState extends State<Confetti> with SingleTickerProviderStateMixin
 
   @override
   void dispose() {
+    if (Confetti._current == this) Confetti._current = null;
     _sub?.cancel();
+    _milestoneSub?.cancel();
+    _noteTimer?.cancel();
     _ticker.dispose();
     _repaint.dispose();
     super.dispose();
@@ -161,7 +218,48 @@ class _ConfettiState extends State<Confetti> with SingleTickerProviderStateMixin
           ),
         ),
       ),
+      Positioned(
+        top: 54,
+        left: 0,
+        right: 0,
+        child: IgnorePointer(
+          child: Center(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 300),
+              transitionBuilder: (child, a) => FadeTransition(
+                opacity: a,
+                child: ScaleTransition(scale: Tween(begin: 0.85, end: 1.0).animate(a), child: child),
+              ),
+              child: _note == null ? const SizedBox.shrink() : _MilestoneNote(_note!, key: ValueKey(_note)),
+            ),
+          ),
+        ),
+      ),
     ]);
+  }
+}
+
+/// The pill at the top of the window when a milestone is reached.
+class _MilestoneNote extends StatelessWidget {
+  const _MilestoneNote(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      key: const ValueKey('milestone-note'),
+      color: const Color(0xFF2C2C2E),
+      elevation: 8,
+      shape: const StadiumBorder(side: BorderSide(color: Color(0xFFF5D90A), width: 1.5)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Text('🍋', style: TextStyle(fontSize: 16)),
+          const SizedBox(width: 8),
+          Text(text, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white)),
+        ]),
+      ),
+    );
   }
 }
 

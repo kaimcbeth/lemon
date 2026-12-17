@@ -30,6 +30,7 @@ class ShuffleButton extends StatelessWidget {
         onPressed: player.toggleShuffle,
       );
 }
+
 const kRowHeight = 22.0;
 
 String formatDuration(int ms) {
@@ -962,6 +963,7 @@ class Sidebar extends StatelessWidget {
             trailing: downloadsActive > 0 ? '$downloadsActive' : null),
         const SizedBox(height: 14),
         Expanded(child: playlists ?? const SizedBox()),
+        if (library.tracks.isNotEmpty) LibraryCompletion(rated: library.ratedCount, total: library.tracks.length),
         if (library.scanning) ...[
           Text(
               library.scanTotal == 0
@@ -990,6 +992,91 @@ class Sidebar extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// The line under a library completion meter, e.g. "1,204 to go to 25%".
+String completionDetail(int rated, int total) {
+  if (total == 0) return '';
+  if (rated >= total) return 'Every song rated';
+  for (final m in kLibraryMilestones) {
+    final needed = (m * total + 99) ~/ 100; // songs needed to reach m percent
+    if (rated < needed) return '${groupThousands(needed - rated)} to go to $m%';
+  }
+  return '${groupThousands(total - rated)} to go';
+}
+
+/// The percentage rated, as shown: whole numbers, rounded down.
+String completionPercent(int rated, int total) {
+  if (total == 0) return '0%';
+  final pct = rated * 100 ~/ total; // rounded down, so it never claims a milestone early
+  return rated > 0 && pct == 0 ? '<1%' : '$pct%';
+}
+
+/// 12504 -> "12,504".
+String groupThousands(int n) => n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+
+/// How much of the library has been rated: a bar with a tick at each milestone (see [kLibraryMilestones]).
+class LibraryCompletion extends StatelessWidget {
+  const LibraryCompletion({super.key, required this.rated, required this.total});
+  final int rated, total;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = total == 0 ? 0.0 : rated / total;
+    return Tooltip(
+      message: '${groupThousands(rated)} of ${groupThousands(total)} songs rated',
+      waitDuration: const Duration(milliseconds: 400),
+      child: Padding(
+        key: const ValueKey('library-completion'),
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            const Text('RATED',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white38, letterSpacing: 1)),
+            const Spacer(),
+            Text(completionPercent(rated, total),
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: kLemonColor)),
+          ]),
+          const SizedBox(height: 5),
+          SizedBox(
+            height: 6,
+            child: CustomPaint(painter: _CompletionPainter(value)),
+          ),
+          const SizedBox(height: 4),
+          Text(completionDetail(rated, total), style: const TextStyle(fontSize: 11, color: Colors.white54)),
+        ]),
+      ),
+    );
+  }
+}
+
+class _CompletionPainter extends CustomPainter {
+  _CompletionPainter(this.value);
+  final double value;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Radius.circular(size.height / 2);
+    final track = RRect.fromRectAndRadius(Offset.zero & size, r);
+    canvas.drawRRect(track, Paint()..color = Colors.white12);
+    final v = value.clamp(0.0, 1.0);
+    if (v > 0) {
+      canvas.save();
+      canvas.clipRRect(track);
+      canvas.drawRect(Rect.fromLTWH(0, 0, size.width * v, size.height), Paint()..color = kLemonColor);
+      canvas.restore();
+    }
+    // A notch at each milestone still ahead; passed ones disappear into the bar.
+    final notch = Paint()..color = Colors.white38;
+    for (final m in kLibraryMilestones) {
+      if (m >= 100 || m / 100 <= v) continue;
+      final x = size.width * m / 100;
+      canvas.drawRect(Rect.fromLTWH(x - 0.5, 0, 1, size.height), notch);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CompletionPainter old) => old.value != value;
 }
 
 // ---------------------------------------------------------------- drag-to-rate

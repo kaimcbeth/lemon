@@ -262,6 +262,13 @@ class _CollectionPageState extends State<CollectionPage> {
                             style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kLemonColor)),
                       ]),
                     Text(_factsLine, style: const TextStyle(fontSize: 13, color: Colors.white60)),
+                    if (a.tracks.isNotEmpty)
+                      Row(key: ValueKey('$_prefix-page-completion'), mainAxisSize: MainAxisSize.min, children: [
+                        RatingCompletionBar(album: a, width: 90, height: 4),
+                        const SizedBox(width: 6),
+                        Text('${a.ratedCount * 100 ~/ a.tracks.length}% rated',
+                            style: const TextStyle(fontSize: 12, color: Colors.white54)),
+                      ]),
                   ]),
                   const SizedBox(height: 14),
                   Row(children: [

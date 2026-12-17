@@ -150,6 +150,24 @@ Map<String, double> albumScores(Iterable<Track> tracks, RatingPrior prior) {
 /// An album only gets a score once most of its songs are rated: more than half.
 bool hasEnoughRatedForScore(int rated, int songs) => rated > 0 && rated * 2 > songs;
 
+/// How many of an album's [songs] must be rated before its score shows.
+int ratedNeededForScore(int songs) => songs ~/ 2 + 1;
+
+/// The share of the library rated (percent) at which Lemon celebrates.
+const kLibraryMilestones = [10, 25, 50, 75, 90, 100];
+
+/// The highest milestone (percent) passed on the way from [before] to [after] rated songs out of [total],
+/// or null when none was. Going down never counts.
+int? libraryMilestoneCrossed(int before, int after, int total) {
+  if (total <= 0 || after <= before) return null;
+  int? hit;
+  for (final m in kLibraryMilestones) {
+    // Compare whole numbers: rated * 100 >= m * total means at least m percent.
+    if (before * 100 < m * total && after * 100 >= m * total) hit = m;
+  }
+  return hit;
+}
+
 int _cmpStr(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
 
 int _albumOrder(Track a, Track b) {
@@ -795,10 +813,19 @@ function run(argv) {
   /// Fires (with how many songs) whenever songs that weren't 10 are rated 10.
   Stream<int> get perfectTens => _perfectTens.stream;
 
+  final _milestones = StreamController<int>.broadcast();
+
+  /// Fires (with the percentage, see [kLibraryMilestones]) when a rating takes the library past a milestone.
+  Stream<int> get libraryMilestones => _milestones.stream;
+
+  /// How many songs in the library have a rating.
+  int get ratedCount => tracks.where((t) => t.rating != null).length;
+
   /// Writes the rating into each file, then updates the index.
   /// Returns how many files could not be written.
   Future<int> setRating(List<Track> list, double? rating) async {
     final value = rating == null ? null : normalizeRating(rating);
+    final ratedBefore = ratedCount;
     var failed = 0, newTens = 0;
     for (final t in list) {
       final wasTen = t.rating == 10;
@@ -818,6 +845,8 @@ function run(argv) {
     }
     notifyListeners();
     if (newTens > 0) _perfectTens.add(newTens);
+    final milestone = libraryMilestoneCrossed(ratedBefore, ratedCount, tracks.length);
+    if (milestone != null) _milestones.add(milestone);
     return failed;
   }
 
