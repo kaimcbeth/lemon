@@ -96,9 +96,15 @@ class _HomeScreenState extends State<HomeScreen> {
   final _saveColumns = <TrackColumns, Timer>{};
   String? _gridAlbum;
 
-  /// The artist whose full page is open (double-click in Artists), and the album picked on it.
-  String? _artistPage;
-  String? _artistPageAlbum;
+  /// Pages open over the library (double-click an artist, album or genre), newest last; Back goes down one.
+  /// Artists and genres are keyed by their name, albums by [albumKeyOf].
+  final _pages = <({PageKind kind, String key})>[];
+
+  /// The album picked in the top page's row of albums.
+  String? _pageAlbum;
+
+  /// The song list's sort from before the first page opened (an album's page lists its songs in album order).
+  (SortKey?, bool)? _sortBeforePages;
   Timer? _saveViewTimer;
 
   Playlist? get _playlist =>
@@ -197,6 +203,14 @@ class _HomeScreenState extends State<HomeScreen> {
         _setView(LibraryView.artists);
         final t = lib.tracks.firstWhere((t) => t.browseArtist == 'Velvet Harbor');
         _openArtistPage(groupAlbums([t], AlbumSort.artist, true, group: GridGroup.artists).first);
+      case 'albumpage':
+        _openPage(PageKind.album, albumKeyOf(lib.tracks.firstWhere((t) => t.album == 'Lanterns')));
+      case 'genres':
+        _setView(LibraryView.genres);
+        setState(() => _gridAlbum = genreKey(lib.tracks.firstWhere((t) => t.genre.isNotEmpty)));
+      case 'genrepage':
+        _setView(LibraryView.genres);
+        _openPage(PageKind.genre, lib.tracks.firstWhere((t) => t.genre.isNotEmpty).browseGenre);
       case 'albums':
         setState(() {
           _albumView = true;
@@ -354,7 +368,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final onRating = DragRating.pressedOnRating(e);
     if (!onRating && i == _lastClickIndex && now.difference(_lastClick) < const Duration(milliseconds: 400)) {
       _lastClickIndex = -1;
-      _playFrom(i);
+      // On an artist, album or genre name it opens that page; anywhere else it plays.
+      if (!_openPageFor(t, TrackTable.pressedColumn(e))) _playFrom(i);
       return;
     }
     _lastClick = now;
@@ -468,9 +483,14 @@ class _HomeScreenState extends State<HomeScreen> {
     final renamed = await showGenreDialog(context, lib, tracks, renaming: unknown ? '' : genre);
     if (!mounted) return;
     if (renamed != null) {
+      final name = renamed.isEmpty ? 'Unknown Genre' : renamed;
       setState(() {
-        _genre = renamed.isEmpty ? 'Unknown Genre' : renamed;
+        _genre = name;
         _artist = _album = null;
+        // A renamed genre's page follows it to the new name.
+        for (var i = 0; i < _pages.length; i++) {
+          if (_pages[i] == (kind: PageKind.genre, key: genre)) _pages[i] = (kind: PageKind.genre, key: name);
+        }
       });
     }
     _focus.requestFocus();
@@ -576,8 +596,13 @@ class _HomeScreenState extends State<HomeScreen> {
     if (e is KeyDownEvent &&
         library &&
         (HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isControlPressed)) {
-      final i = [LogicalKeyboardKey.digit1, LogicalKeyboardKey.digit2, LogicalKeyboardKey.digit3, LogicalKeyboardKey.digit4]
-          .indexOf(e.logicalKey);
+      final i = [
+        LogicalKeyboardKey.digit1,
+        LogicalKeyboardKey.digit2,
+        LogicalKeyboardKey.digit3,
+        LogicalKeyboardKey.digit4,
+        LogicalKeyboardKey.digit5,
+      ].indexOf(e.logicalKey);
       if (i >= 0) {
         _setView(LibraryView.values[i]);
         return KeyEventResult.handled;
@@ -589,9 +614,9 @@ class _HomeScreenState extends State<HomeScreen> {
       return KeyEventResult.ignored;
     }
     final k = e.logicalKey;
-    // Escape on an artist's page goes back to the Artists grid.
-    if (e is KeyDownEvent && k == LogicalKeyboardKey.escape && _artistPage != null && (_section == Section.music || _section == Section.playlist)) {
-      _closeArtistPage();
+    // Escape on an artist's, album's or genre's page goes back to where it was opened from.
+    if (e is KeyDownEvent && k == LogicalKeyboardKey.escape && _pages.isNotEmpty && (_section == Section.music || _section == Section.playlist)) {
+      _closePage();
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.arrowDown) {
@@ -678,8 +703,14 @@ class _HomeScreenState extends State<HomeScreen> {
       _query = '';
       _search.clear();
       _genre = _artist = _album = null;
-      if (_albumView) _gridAlbum = _gridGroup == GridGroup.artists ? artistKey(t) : albumKey(t);
-      _artistPage = _artistPageAlbum = null;
+      if (_albumView) {
+        _gridAlbum = switch (_gridGroup) {
+          GridGroup.artists => artistKey(t),
+          GridGroup.genres => genreKey(t),
+          GridGroup.albums => albumKey(t),
+        };
+      }
+      _clearPages();
       _selected
         ..clear()
         ..add(t.id);
@@ -717,22 +748,28 @@ class _HomeScreenState extends State<HomeScreen> {
 
   LibraryView get _libraryView => !_albumView
       ? (_tracksView ? LibraryView.tracks : LibraryView.songs)
-      : _gridGroup == GridGroup.artists
-          ? LibraryView.artists
-          : LibraryView.albums;
+      : switch (_gridGroup) {
+          GridGroup.artists => LibraryView.artists,
+          GridGroup.genres => LibraryView.genres,
+          GridGroup.albums => LibraryView.albums,
+        };
 
   /// Browse, Tracks, Albums or Artists (the switch at the top left, or Cmd+1 to 4).
   void _setView(LibraryView v) {
     if (v == _libraryView) return;
     setState(() {
-      _albumView = v == LibraryView.albums || v == LibraryView.artists;
+      _albumView = v == LibraryView.albums || v == LibraryView.artists || v == LibraryView.genres;
       _tracksView = v == LibraryView.tracks;
       if (_albumView) {
-        _gridGroup = v == LibraryView.artists ? GridGroup.artists : GridGroup.albums;
+        _gridGroup = switch (v) {
+          LibraryView.artists => GridGroup.artists,
+          LibraryView.genres => GridGroup.genres,
+          _ => GridGroup.albums,
+        };
         if (!AlbumSort.forGroup(_gridGroup).contains(_albumSort)) _albumSort = AlbumSort.artist;
       }
       _gridAlbum = null;
-      _artistPage = _artistPageAlbum = null;
+      _clearPages();
       _genre = _artist = _album = null;
       _selected.clear();
       _anchor = null;
@@ -786,8 +823,12 @@ class _HomeScreenState extends State<HomeScreen> {
             albums: albums,
             selected: _gridAlbum,
             onSelect: _selectGridAlbum,
-            // Double-clicking an artist opens their page; an album starts playing.
-            onPlay: (a) => a.isArtist ? _openArtistPage(a) : player.playList(a.tracks),
+            // Double-clicking an artist or genre opens its page; an album starts playing.
+            onPlay: (a) => a.isArtist
+                ? _openArtistPage(a)
+                : a.isGenre
+                ? _openPage(PageKind.genre, a.title)
+                : player.playList(a.tracks),
             onContextMenu: _albumContextMenu,
             sort: _albumSort,
             ascending: _albumAscending,
@@ -832,13 +873,39 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  /// Opens the full page for [a] (double-click in the Artists view).
+  /// Opens the full page for [a] (double-click in the Artists view), keeping them picked in the grid.
   void _openArtistPage(Album a) {
+    _gridAlbum = a.key;
+    _openPage(PageKind.artist, a.title);
+  }
+
+  /// Double-click on an artist, album or genre name in a song list: opens its page. False when [column] isn't one
+  /// of those, the name is blank, or that page is already showing (then the song plays as usual).
+  bool _openPageFor(Track t, SortKey? column) {
+    final ({PageKind kind, String key}) page;
+    switch (column) {
+      case SortKey.artist when t.artist.isNotEmpty:
+        // Someone with no songs of their own ("Aviana feat. Marcus Vik") goes to the album artist's page.
+        final own = lib.tracks.any((x) => x.browseArtist == t.artist);
+        page = (kind: PageKind.artist, key: own ? t.artist : t.browseArtist);
+      case SortKey.album when t.album.isNotEmpty:
+        page = (kind: PageKind.album, key: albumKeyOf(t));
+      case SortKey.genre when t.genre.isNotEmpty:
+        page = (kind: PageKind.genre, key: t.browseGenre);
+      default:
+        return false;
+    }
+    if (_pages.lastOrNull == page) return false;
+    _openPage(page.kind, page.key);
+    return true;
+  }
+
+  void _openPage(PageKind kind, String key) {
     setState(() {
-      _gridAlbum = a.key;
-      _artistPage = a.key;
-      _artistPageAlbum = null;
-      _sortKey ??= SortKey.artist;
+      _sortBeforePages ??= (_sortKey, _ascending);
+      _pages.add((kind: kind, key: key));
+      _pageAlbum = null;
+      _applyPageSort();
       _selected.clear();
       _anchor = null;
     });
@@ -846,10 +913,16 @@ class _HomeScreenState extends State<HomeScreen> {
     _focus.requestFocus();
   }
 
-  /// Back from an artist's page to the grid, with them still selected.
-  void _closeArtistPage() {
+  /// Back one page (Esc or the Back button); from the first, back to the library as it was left.
+  void _closePage() {
     setState(() {
-      _artistPage = _artistPageAlbum = null;
+      if (_pages.length <= 1) {
+        _clearPages();
+      } else {
+        _pages.removeLast();
+        _pageAlbum = null;
+        _applyPageSort();
+      }
       _selected.clear();
       _anchor = null;
     });
@@ -857,42 +930,116 @@ class _HomeScreenState extends State<HomeScreen> {
     _focus.requestFocus();
   }
 
-  Widget _artistPageView(Album artist, List<Album> albums) => ArtistPage(
-        key: ValueKey('artist-page-${artist.key}'),
-        artist: artist,
-        albums: albums,
-        selectedAlbum: _artistPageAlbum,
-        onSelectAlbum: (al) {
-          setState(() {
-            _artistPageAlbum = al?.key;
-            _selected.clear();
-            _anchor = null;
-          });
-          if (_scroll.hasClients) _scroll.jumpTo(0);
-          _focus.requestFocus();
-        },
-        onPlayAlbum: (al) => player.playList(al.tracks),
-        onAlbumMenu: (al, position) async {
-          setState(() {
-            _artistPageAlbum = al.key;
-            _selected
-              ..clear()
-              ..addAll(al.tracks.map((t) => t.id));
-            _anchor = null;
-          });
-          await WidgetsBinding.instance.endOfFrame;
-          if (mounted) await _showContextMenu(position);
-        },
-        onBack: _closeArtistPage,
-        onPlay: () => player.playList(artist.tracks),
-        onShuffle: () => player.playShuffled(artist.tracks),
-        onPhotoMenu: (position) => _artistPhotoMenu(artist.title, position),
-        newSince: lib.newSince,
-        songs: Column(children: [
-          Expanded(child: _trackTable(TrackColumns.albums)),
-          _statusBar(),
-        ]),
-      );
+  /// Closes every page and puts the library's sort back. Call inside setState.
+  void _clearPages() {
+    _pages.clear();
+    _pageAlbum = null;
+    if (_sortBeforePages case (final key, final asc)) {
+      _sortKey = key;
+      _ascending = asc;
+    }
+    _sortBeforePages = null;
+  }
+
+  /// An album's page lists its songs in album order; artists and genres keep the library's sort.
+  void _applyPageSort() {
+    final before = _sortBeforePages;
+    if (_pages.isEmpty || before == null) return;
+    if (_pages.last.kind == PageKind.album) {
+      _sortKey = null; // as the album runs: disc, then track number
+      _ascending = true;
+    } else {
+      _sortKey = before.$1 ?? SortKey.artist;
+      _ascending = before.$1 == null ? true : before.$2;
+    }
+  }
+
+  /// What the Back button on the top page says.
+  String get _pageBackLabel {
+    if (_pages.length > 1) {
+      final p = _pages[_pages.length - 2];
+      return p.kind == PageKind.album ? p.key.split('\u0000').last : p.key;
+    }
+    return _playlist?.name ?? _libraryView.label;
+  }
+
+  /// The page for [ref], from the whole library (and sets [_view] to its songs). Null when nothing in the library
+  /// belongs to it any more (renamed or deleted).
+  Widget? _pageView(({PageKind kind, String key}) ref, RatingPrior prior) {
+    final tracks = lib.tracks
+        .where((t) => switch (ref.kind) {
+              PageKind.artist => t.browseArtist == ref.key,
+              PageKind.album => albumKeyOf(t) == ref.key,
+              PageKind.genre => t.browseGenre == ref.key,
+            })
+        .toList();
+    if (tracks.isEmpty) return null;
+    final group = switch (ref.kind) {
+      PageKind.artist => GridGroup.artists,
+      PageKind.album => GridGroup.albums,
+      PageKind.genre => GridGroup.genres,
+    };
+    final c = groupAlbums(tracks, AlbumSort.artist, true, group: group, prior: prior).first;
+    final albums = switch (ref.kind) {
+      PageKind.artist => artistPageAlbums(c, prior),
+      PageKind.genre => genrePageAlbums(c, prior),
+      PageKind.album => const <Album>[],
+    };
+    final pick = albums.where((a) => a.key == _pageAlbum).firstOrNull;
+    if (pick == null) _pageAlbum = null;
+    _view = sortTracks(pick?.tracks ?? c.tracks, _sortKey, _ascending, albumAverage: _albumAvg);
+
+    Future<void> songsMenu(List<Track> songs, Offset position, {String? albumKey}) async {
+      setState(() {
+        if (albumKey != null) _pageAlbum = albumKey;
+        _selected
+          ..clear()
+          ..addAll(songs.map((t) => t.id));
+        _anchor = null;
+      });
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted) await _showContextMenu(position);
+    }
+
+    return CollectionPage(
+      key: ValueKey('page-${ref.kind.name}-${ref.key}'),
+      kind: ref.kind,
+      collection: c,
+      albums: albums,
+      selectedAlbum: _pageAlbum,
+      onSelectAlbum: (al) {
+        setState(() {
+          _pageAlbum = al?.key;
+          _selected.clear();
+          _anchor = null;
+        });
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+        _focus.requestFocus();
+      },
+      onPlayAlbum: (al) => player.playList(al.tracks),
+      onAlbumMenu: (al, position) => songsMenu(al.tracks, position, albumKey: al.key),
+      onBack: _closePage,
+      backLabel: _pageBackLabel,
+      onPlay: () => player.playList(c.tracks),
+      onShuffle: () => player.playShuffled(c.tracks),
+      onMenu: switch (ref.kind) {
+        PageKind.artist => (position) => _artistPhotoMenu(c.title, position),
+        PageKind.album => (position) => songsMenu(c.tracks, position),
+        PageKind.genre => (position) => _genreMenu(c.title, position),
+      },
+      menuTooltip: switch (ref.kind) {
+        PageKind.artist => 'Artist photo',
+        PageKind.album => 'Album',
+        PageKind.genre => 'Genre',
+      },
+      onOpenArtist: ref.kind == PageKind.album ? () => _openPage(PageKind.artist, c.artist) : null,
+      newSince: lib.newSince,
+      songs: Column(children: [
+        Expanded(child: _trackTable(TrackColumns.albums)),
+        _statusBar(),
+      ]),
+    );
+  }
 
   static const _kArtistHeaderHeight = 84.0;
 
@@ -1063,18 +1210,6 @@ class _HomeScreenState extends State<HomeScreen> {
               if (sel == null) _gridAlbum = null;
               _view = sortTracks(sel?.tracks ?? all, _sortKey, _ascending, albumAverage: _albumAvg);
             }
-            // The artist page, when one is open (and the artist is still in view).
-            final pageArtist = _albumView && _gridGroup == GridGroup.artists && _artistPage != null
-                ? albums.where((a) => a.key == _artistPage).firstOrNull
-                : null;
-            if (pageArtist == null) _artistPage = _artistPageAlbum = null;
-            var pageAlbums = const <Album>[];
-            if (pageArtist != null) {
-              pageAlbums = artistPageAlbums(pageArtist, prior);
-              final pick = pageAlbums.where((a) => a.key == _artistPageAlbum).firstOrNull;
-              if (pick == null) _artistPageAlbum = null;
-              _view = sortTracks(pick?.tracks ?? pageArtist.tracks, _sortKey, _ascending, albumAverage: _albumAvg);
-            }
             final genres = _distinct(all.map((t) => t.browseGenre));
             final inGenre = _genre == null ? all : all.where((t) => t.browseGenre == _genre).toList();
             final artists = _distinct(inGenre.map((t) => t.browseArtist));
@@ -1082,13 +1217,25 @@ class _HomeScreenState extends State<HomeScreen> {
             final albumNames = _distinct(inArtist.map((t) => t.browseAlbum));
             final inAlbum = _album == null ? inArtist : inArtist.where((t) => t.browseAlbum == _album).toList();
             if (!_albumView) _view = sortTracks(inAlbum, _sortKey, _ascending, albumAverage: _albumAvg);
+            // An artist's, album's or genre's page, when one is open (dropping any whose songs are gone).
+            Widget? page;
+            while (_pages.isNotEmpty && (page = _pageView(_pages.last, prior)) == null) {
+              _pages.removeLast();
+              _pageAlbum = null;
+              _applyPageSort();
+            }
+            if (_pages.isEmpty && _sortBeforePages != null) _clearPages();
 
             return Column(children: [
               PlayerBar(
                 player: player,
                 search: _search,
                 searchFocus: _searchFocus,
-                onSearch: (q) => setState(() => _query = q),
+                onSearch: (q) => setState(() {
+                  _query = q;
+                  // Searching goes back to the library to show what matches.
+                  if (q.isNotEmpty) _clearPages();
+                }),
                 onVisualizer: () => openVisualizer(context, player, widget.analyzer),
                 onRateCurrent: (v) {
                   final c = player.current;
@@ -1114,7 +1261,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         _selected.clear();
                         _genre = _artist = _album = null;
                         _gridAlbum = null;
-                        _artistPage = _artistPageAlbum = null;
+                        _clearPages();
                         _sortKey ??= SortKey.artist;
                       }),
                       playlists: PlaylistSidebar(
@@ -1128,7 +1275,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           _selected.clear();
                           _genre = _artist = _album = null;
                           _gridAlbum = null;
-                          _artistPage = _artistPageAlbum = null;
+                          _clearPages();
                           _sortKey = p.isSmart ? SortKey.artist : null;
                         }),
                       ),
@@ -1150,8 +1297,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         ? _emptyPlaylist(_playlist!)
                         : lib.tracks.isEmpty
                         ? _emptyState()
-                        : pageArtist != null
-                        ? _artistPageView(pageArtist, pageAlbums)
+                        : page != null
+                        ? page
                         : _albumView
                         ? _albumLayout(all, albums)
                         : _tracksView
