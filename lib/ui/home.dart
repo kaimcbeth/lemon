@@ -19,6 +19,7 @@ import 'album_grid.dart';
 import 'artist_page.dart';
 import 'artist_photo.dart';
 import 'playlists_ui.dart';
+import 'radio.dart';
 import 'soulseek_view.dart';
 import 'genre_dialog.dart';
 import 'musicbrainz_dialog.dart';
@@ -1264,6 +1265,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   if (c != null) _rate([c], v);
                 },
               ),
+              if (player.radio && player.current != null)
+                RadioRatingPanel(player: player, library: lib, onRate: (t, v) => _rate([t], v)),
               const Divider(height: 1),
               Expanded(
                 child: Row(children: [
@@ -1302,6 +1305,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         }),
                       ),
                       onSettings: _openSettings,
+                      radioOn: player.radio,
+                      onUnratedRadio: () => startUnratedRadio(context, player),
                       downloadsActive: widget.downloads.activeCount,
                       soulseekConnected: widget.client.isConnected,
                     ),

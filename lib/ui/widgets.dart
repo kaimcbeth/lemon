@@ -908,8 +908,12 @@ class Sidebar extends StatelessWidget {
     this.downloadsActive = 0,
     this.soulseekConnected = false,
     this.playlists,
+    this.onUnratedRadio,
+    this.radioOn = false,
   });
   final LibraryStore library;
+  final VoidCallback? onUnratedRadio;
+  final bool radioOn;
   final VoidCallback onChooseFolder;
   final Section section;
   final ValueChanged<Section> onSection;
@@ -938,6 +942,31 @@ class Sidebar extends StatelessWidget {
     );
   }
 
+  /// Starts unrated radio (it's an action, not a page, so it lights up while the radio plays).
+  Widget _radioItem() {
+    final left = library.tracks.where((t) => t.rating == null).length;
+    return GestureDetector(
+      key: const ValueKey('sidebar-unrated-radio'),
+      onTap: onUnratedRadio,
+      child: Tooltip(
+        message: 'Play only songs you haven\'t rated yet',
+        waitDuration: const Duration(milliseconds: 600),
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          decoration: BoxDecoration(
+              color: radioOn ? kLemonColor.withValues(alpha: 0.18) : null, borderRadius: BorderRadius.circular(6)),
+          child: Row(children: [
+            Icon(Icons.radio, size: 16, color: radioOn ? kLemonColor : Colors.white60),
+            const SizedBox(width: 8),
+            const Expanded(child: Text('Unrated Radio', style: TextStyle(fontSize: 13))),
+            Text('$left', style: const TextStyle(fontSize: 11, color: Colors.white54)),
+          ]),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     const header = TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white38, letterSpacing: 1);
@@ -950,6 +979,7 @@ class Sidebar extends StatelessWidget {
         _item(Icons.library_music, 'Music', Section.music, trailing: '${library.tracks.length}'),
         _item(Icons.show_chart, 'Timeline', Section.timeline),
         _item(Icons.content_copy, 'Duplicates', Section.duplicates),
+        if (onUnratedRadio != null) _radioItem(),
         const SizedBox(height: 14),
         const Text('SOULSEEK', style: header),
         const SizedBox(height: 6),

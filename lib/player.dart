@@ -19,6 +19,18 @@ List<T> shuffledFrom<T>(List<T> tracks, int first, Random random) {
 List<T> shuffleAfter<T>(List<T> queue, int index, Random random) =>
     [...queue.sublist(0, index + 1), ...queue.sublist(index + 1)..shuffle(random)];
 
+/// The songs in [tracks] that have no rating yet, in a random order, leaving out [skip].
+List<Track> unratedRadioOrder(Iterable<Track> tracks, Random random, {Track? skip}) =>
+    [for (final t in tracks) if (t.rating == null && t.id != skip?.id) t]..shuffle(random);
+
+/// The first place after [from] in [queue] holding a song that still has no rating, or -1.
+int nextUnratedIndex(List<Track> queue, int from) {
+  for (var i = from + 1; i < queue.length; i++) {
+    if (queue[i].rating == null) return i;
+  }
+  return -1;
+}
+
 /// Plays a queue of tracks and counts plays.
 class PlayerController extends ChangeNotifier {
   PlayerController(this.library, {Random? random}) : _random = random ?? Random() {
@@ -39,7 +51,13 @@ class PlayerController extends ChangeNotifier {
   List<Track> _ordered = [];
   bool _shuffle = false;
   bool _advancing = false;
+  bool _radio = false;
   String? error;
+
+  /// Unrated radio: plays only songs with no rating yet, in a random order. Songs that get
+  /// rated before their turn are passed over, and when the list runs out it starts again
+  /// with whatever is still unrated.
+  bool get radio => _radio;
 
   Track? get current => (_index >= 0 && _index < _queue.length) ? _queue[_index] : null;
   bool get playing => _player.playing && _player.processingState != ProcessingState.completed;
@@ -77,6 +95,7 @@ class PlayerController extends ChangeNotifier {
   /// the top, or with a random song when shuffle is on.
   Future<void> playList(List<Track> tracks, [int? start]) async {
     if (tracks.isEmpty) return;
+    _radio = false;
     _ordered = List.of(tracks);
     if (!_shuffle) {
       _queue = List.of(tracks);
@@ -94,6 +113,42 @@ class PlayerController extends ChangeNotifier {
       library.setSetting('shuffle', 'on');
     }
     return playList(tracks);
+  }
+
+  /// Starts unrated radio. Returns false when every song already has a rating.
+  Future<bool> playUnratedRadio() async {
+    final order = unratedRadioOrder(library.tracks, _random);
+    if (order.isEmpty) return false;
+    _radio = true;
+    _queue = order;
+    _ordered = List.of(order);
+    await _playIndex(0);
+    return true;
+  }
+
+  /// Leaves unrated radio; the current song keeps playing.
+  void stopRadio() {
+    if (!_radio) return;
+    _radio = false;
+    notifyListeners();
+  }
+
+  /// Where to go after the current song: the next song, or in radio the next one still unrated.
+  Future<void> _advance() async {
+    if (!_radio) return _playIndex(_index + 1);
+    var i = nextUnratedIndex(_queue, _index);
+    if (i < 0) {
+      // Round again with what's still unrated (songs skipped earlier come back).
+      final more = unratedRadioOrder(library.tracks, _random, skip: current);
+      if (more.isEmpty) {
+        _radio = false;
+        return _playIndex(-1);
+      }
+      _queue = [..._queue.sublist(0, _index + 1), ...more];
+      _ordered = List.of(_queue);
+      i = _index + 1;
+    }
+    return _playIndex(i);
   }
 
   Future<void> _playIndex(int i) async {
@@ -121,7 +176,7 @@ class PlayerController extends ChangeNotifier {
     try {
       final t = current;
       if (t != null) library.recordPlay(t);
-      await _playIndex(_index + 1);
+      await _advance();
     } finally {
       _advancing = false;
     }
@@ -137,7 +192,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   void next() {
-    if (current != null) _playIndex(_index + 1);
+    if (current != null) _advance();
   }
 
   void previous() {
@@ -157,9 +212,17 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Shows unrated radio as on without loading audio (for screenshots and tests).
+  void showRadioDemo(List<Track> tracks, int index) {
+    showDemo(tracks, index);
+    _radio = true;
+    notifyListeners();
+  }
+
   void seek(Duration d) => _player.seek(d);
 
   void playNext(List<Track> tracks) {
+    _radio = false; // picking songs by hand ends the radio
     if (current == null) {
       playList(tracks, 0);
       return;
@@ -171,6 +234,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   void addToQueue(List<Track> tracks) {
+    _radio = false; // picking songs by hand ends the radio
     if (current == null) {
       playList(tracks, 0);
       return;

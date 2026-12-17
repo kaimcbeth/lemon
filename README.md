@@ -16,6 +16,8 @@ Ratings are stored **inside each MP3**, in a custom ID3v2 field: `TXXX:RATING10`
 
 Keyboard: select a song, press `1`–`9` (`0` = 10), then `.` straight after for a half point. `-` clears the rating. `Space` plays the selected song (press again to pause). `Cmd+A` selects every song in the list (an album's songs in the album view).
 
+Unrated Radio (in the sidebar, or Playlists on Android) plays only songs you haven't rated yet, shuffled, with big 1–10 buttons (and +½) for the song that's on. Songs you rate before their turn are skipped.
+
 Albums: Cmd-click (Ctrl-click on Windows) a cover to select more than one album, Shift-click to select a run of them; the songs underneath are all of theirs.
 
 ## Build plan
