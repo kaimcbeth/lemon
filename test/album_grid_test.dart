@@ -105,4 +105,16 @@ void main() {
       expect(grouped(AlbumSort.score, false, GridGroup.artists).map((a) => a.title), ['B', 'A', 'C', 'D', 'E']);
     });
   });
+
+  test('clicking covers: plain picks one, Cmd adds or removes, Shift picks a range', () {
+    final albums = groupAlbums(tracks, AlbumSort.artist, true); // Apple, Moon, Zebra
+    final apple = albums[0].key, moon = albums[1].key, zebra = albums[2].key;
+    expect(selectionAfterClick(albums, {apple}, zebra, apple), {zebra});
+    expect(selectionAfterClick(albums, {apple}, zebra, apple, toggle: true), {apple, zebra});
+    expect(selectionAfterClick(albums, {apple, zebra}, apple, zebra, toggle: true), {zebra});
+    expect(selectionAfterClick(albums, {zebra}, apple, zebra, range: true), {apple, moon, zebra});
+    expect(selectionAfterClick(albums, {moon}, zebra, moon, range: true), {moon, zebra});
+    // No anchor yet: Shift-click just picks the cover.
+    expect(selectionAfterClick(albums, const {}, moon, null, range: true), {moon});
+  });
 }

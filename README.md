@@ -14,7 +14,9 @@ Every change pushed to `main` is built automatically. Download the newest build 
 
 Ratings are stored **inside each MP3**, in a custom ID3v2 field: `TXXX:RATING10`, for example `7.5`. They travel with the file. No standard star rating is written.
 
-Keyboard: select a song, press `1`–`9` (`0` = 10), then `.` straight after for a half point. `-` clears the rating. `Space` plays the selected song (press again to pause).
+Keyboard: select a song, press `1`–`9` (`0` = 10), then `.` straight after for a half point. `-` clears the rating. `Space` plays the selected song (press again to pause). `Cmd+A` selects every song in the list (an album's songs in the album view).
+
+Albums: Cmd-click (Ctrl-click on Windows) a cover to select more than one album, Shift-click to select a run of them; the songs underneath are all of theirs.
 
 ## Build plan
 

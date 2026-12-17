@@ -72,7 +72,7 @@ void main() {
 
   testWidgets('artist view: typing in Find artist narrows the grid, Enter picks the first', (tester) async {
     ArtistPhotos.instance.enabled = false;
-    Album? picked;
+    Set<String>? picked;
     final artists = groupAlbums(tracks, AlbumSort.artist, true, group: GridGroup.artists);
     await tester.binding.setSurfaceSize(const Size(1200, 600));
     await tester.pumpWidget(MaterialApp(
@@ -80,7 +80,7 @@ void main() {
       home: Scaffold(
         body: AlbumGrid(
           albums: artists,
-          selected: null,
+          selected: const {},
           onSelect: (a) => picked = a,
           onPlay: (_) {},
           onContextMenu: (_, __) {},
@@ -105,7 +105,7 @@ void main() {
 
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
-    expect(picked?.title, 'Velvet Harbor');
+    expect(picked, {artistKey(tracks.firstWhere((t) => t.browseArtist == 'Velvet Harbor'))});
 
     // A narrow window still fits the toolbar (the labels step aside).
     await tester.binding.setSurfaceSize(const Size(640, 600));

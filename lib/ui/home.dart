@@ -94,7 +94,8 @@ class _HomeScreenState extends State<HomeScreen> {
   final _columnLayout = <TrackColumns, ColumnLayout>{}; // column order and hidden columns, per table
   final _hScroll = <TrackColumns, ScrollController>{};
   final _saveColumns = <TrackColumns, Timer>{};
-  String? _gridAlbum;
+  /// The albums (or artists) picked in the grid. Cmd-click picks more than one.
+  Set<String> _gridAlbums = {};
 
   /// The artist whose full page is open (double-click in Artists), and the album picked on it.
   String? _artistPage;
@@ -191,7 +192,7 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() {
           _albumView = true;
           _gridGroup = GridGroup.artists;
-          _gridAlbum = artistKey(lib.tracks.firstWhere((t) => t.browseArtist == 'Velvet Harbor'));
+          _gridAlbums = {artistKey(lib.tracks.firstWhere((t) => t.browseArtist == 'Velvet Harbor'))};
         });
       case 'artistpage':
         _setView(LibraryView.artists);
@@ -200,7 +201,7 @@ class _HomeScreenState extends State<HomeScreen> {
       case 'albums':
         setState(() {
           _albumView = true;
-          _gridAlbum = albumKey(lib.tracks.firstWhere((t) => t.album == 'Lanterns'));
+          _gridAlbums = {albumKey(lib.tracks.firstWhere((t) => t.album == 'Lanterns'))};
         });
       case 'rating':
         await showRatingDialog(context, 7.5, subtitle: 'Glasshouse — Velvet Harbor');
@@ -606,6 +607,17 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_section != Section.music && _section != Section.playlist && k != LogicalKeyboardKey.space) {
       return KeyEventResult.ignored;
     }
+    // Cmd+A picks every song in the list (an album's songs, in the album view).
+    if (k == LogicalKeyboardKey.keyA &&
+        (HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isControlPressed)) {
+      setState(() {
+        _selected
+          ..clear()
+          ..addAll(_view.map((t) => t.id));
+        _anchor = _view.isEmpty ? null : 0;
+      });
+      return KeyEventResult.handled;
+    }
     if (k == LogicalKeyboardKey.keyI && (HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isControlPressed)) {
       final s = _selectedTracks;
       if (s.isNotEmpty) showTagEditor(context, lib, s);
@@ -678,7 +690,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _query = '';
       _search.clear();
       _genre = _artist = _album = null;
-      if (_albumView) _gridAlbum = _gridGroup == GridGroup.artists ? artistKey(t) : albumKey(t);
+      if (_albumView) _gridAlbums = {_gridGroup == GridGroup.artists ? artistKey(t) : albumKey(t)};
       _artistPage = _artistPageAlbum = null;
       _selected
         ..clear()
@@ -731,7 +743,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _gridGroup = v == LibraryView.artists ? GridGroup.artists : GridGroup.albums;
         if (!AlbumSort.forGroup(_gridGroup).contains(_albumSort)) _albumSort = AlbumSort.artist;
       }
-      _gridAlbum = null;
+      _gridAlbums = {};
       _artistPage = _artistPageAlbum = null;
       _genre = _artist = _album = null;
       _selected.clear();
@@ -745,9 +757,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _viewSwitch({bool compact = false}) => ViewSwitch(value: _libraryView, onChanged: _setView, compact: compact);
 
-  void _selectGridAlbum(Album? a) {
+  void _selectGridAlbums(Set<String> keys) {
     setState(() {
-      _gridAlbum = a?.key;
+      _gridAlbums = keys;
       _selected.clear();
       _anchor = null;
     });
@@ -755,28 +767,34 @@ class _HomeScreenState extends State<HomeScreen> {
     _focus.requestFocus();
   }
 
-  Future<void> _albumContextMenu(Album a, Offset position) async {
+  /// Right-click on a cover: the menu acts on every song of the picked albums (just [a] unless it's one of several).
+  Future<void> _albumContextMenu(Album a, Offset position, List<Album> albums) async {
+    final keys = _gridAlbums.contains(a.key) ? _gridAlbums : {a.key};
+    final picked = albums.where((x) => keys.contains(x.key)).toList();
     setState(() {
-      _gridAlbum = a.key;
+      _gridAlbums = keys;
       _selected
         ..clear()
-        ..addAll(a.tracks.map((t) => t.id));
+        ..addAll(picked.expand((x) => x.tracks).map((t) => t.id));
       _anchor = null;
     });
-    // Let the song list update to this album before the menu reads the selection.
+    // Let the song list update to these albums before the menu reads the selection.
     await WidgetsBinding.instance.endOfFrame;
-    if (mounted) await _showContextMenu(position, artist: a.isArtist ? a.title : null);
+    if (mounted) await _showContextMenu(position, artist: a.isArtist && picked.length == 1 ? a.title : null);
   }
 
   Widget _albumLayout(List<Track> all, List<Album> albums) {
     return LayoutBuilder(builder: (context, box) {
       var gridHeight = (box.maxHeight * _gridShare).clamp(120.0, math.max(120.0, box.maxHeight - 140)).toDouble();
-      final artist = _gridGroup == GridGroup.artists ? albums.where((a) => a.key == _gridAlbum).firstOrNull : null;
+      // One artist picked: their header sits above the songs.
+      final artist = _gridGroup == GridGroup.artists && _gridAlbums.length == 1
+          ? albums.where((a) => a.key == _gridAlbums.first).firstOrNull
+          : null;
       // A short album doesn't need the whole song area: give the empty space to the covers.
       const divider = 5.0, statusBar = 22.0;
       final fixed = divider + statusBar + (artist != null ? _kArtistHeaderHeight : 0);
       final songsNeeded = (kRowHeight + 2) + _view.length * kRowHeight + 4;
-      if (_gridAlbum != null && box.maxHeight - gridHeight - fixed > songsNeeded) {
+      if (_gridAlbums.isNotEmpty && box.maxHeight - gridHeight - fixed > songsNeeded) {
         gridHeight = box.maxHeight - fixed - songsNeeded;
       }
       return Column(children: [
@@ -784,11 +802,11 @@ class _HomeScreenState extends State<HomeScreen> {
           height: gridHeight,
           child: AlbumGrid(
             albums: albums,
-            selected: _gridAlbum,
-            onSelect: _selectGridAlbum,
+            selected: _gridAlbums,
+            onSelect: _selectGridAlbums,
             // Double-clicking an artist opens their page; an album starts playing.
             onPlay: (a) => a.isArtist ? _openArtistPage(a) : player.playList(a.tracks),
-            onContextMenu: _albumContextMenu,
+            onContextMenu: (a, position) => _albumContextMenu(a, position, albums),
             sort: _albumSort,
             ascending: _albumAscending,
             onSort: (sort, asc) {
@@ -835,7 +853,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Opens the full page for [a] (double-click in the Artists view).
   void _openArtistPage(Album a) {
     setState(() {
-      _gridAlbum = a.key;
+      _gridAlbums = {a.key};
       _artistPage = a.key;
       _artistPageAlbum = null;
       _sortKey ??= SortKey.artist;
@@ -1059,9 +1077,11 @@ class _HomeScreenState extends State<HomeScreen> {
             var albums = const <Album>[];
             if (_albumView) {
               albums = groupAlbums(all, _albumSort, _albumAscending, group: _gridGroup, prior: prior);
-              final sel = _gridAlbum == null ? null : albums.where((a) => a.key == _gridAlbum).firstOrNull;
-              if (sel == null) _gridAlbum = null;
-              _view = sortTracks(sel?.tracks ?? all, _sortKey, _ascending, albumAverage: _albumAvg);
+              // The songs of every picked album, in grid order (all songs when none is picked).
+              final sel = albums.where((a) => _gridAlbums.contains(a.key)).toList();
+              if (sel.length != _gridAlbums.length) _gridAlbums = {for (final a in sel) a.key};
+              _view = sortTracks(sel.isEmpty ? all : [for (final a in sel) ...a.tracks], _sortKey, _ascending,
+                  albumAverage: _albumAvg);
             }
             // The artist page, when one is open (and the artist is still in view).
             final pageArtist = _albumView && _gridGroup == GridGroup.artists && _artistPage != null
@@ -1113,7 +1133,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         _playlistId = null;
                         _selected.clear();
                         _genre = _artist = _album = null;
-                        _gridAlbum = null;
+                        _gridAlbums = {};
                         _artistPage = _artistPageAlbum = null;
                         _sortKey ??= SortKey.artist;
                       }),
@@ -1127,7 +1147,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           _playlistId = p.id;
                           _selected.clear();
                           _genre = _artist = _album = null;
-                          _gridAlbum = null;
+                          _gridAlbums = {};
                           _artistPage = _artistPageAlbum = null;
                           _sortKey = p.isSmart ? SortKey.artist : null;
                         }),
