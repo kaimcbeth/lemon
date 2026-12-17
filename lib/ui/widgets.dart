@@ -594,6 +594,26 @@ class TrackTable extends StatelessWidget {
 
   double? _widthOf(_Col c) => _layout.widths[c.key] ?? c.width;
 
+  /// The columns whose names open a page when double-clicked.
+  static const pageColumns = {SortKey.artist, SortKey.album, SortKey.genre};
+
+  /// The last press on an artist, album or genre cell, so the row under it knows which one was clicked.
+  static (int, Duration, SortKey)? _lastCellDown;
+
+  /// Which of [pageColumns] the press [e] landed on, or null for anywhere else in the row.
+  static SortKey? pressedColumn(PointerDownEvent e) {
+    final d = _lastCellDown;
+    return d != null && d.$1 == e.pointer && d.$2 == e.timeStamp ? d.$3 : null;
+  }
+
+  Widget _pageCell(SortKey key, Widget cell) => pageColumns.contains(key)
+      ? Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (e) => _lastCellDown = (e.pointer, e.timeStamp, key),
+          child: cell,
+        )
+      : cell;
+
   /// How wide the table must be before it scrolls sideways: fixed columns at
   /// their width, columns that share the leftover space at least 60 each.
   double get _minTableWidth {
@@ -716,7 +736,7 @@ class TrackTable extends StatelessWidget {
                                     fontSize: 13, fontWeight: FontWeight.w500, color: isCurrent ? kLemonColor : null)),
                           ),
                         ])
-                      : Padding(
+                      : _pageCell(c.key, Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: Text(
                       c.key == SortKey.albumAverage
@@ -732,7 +752,7 @@ class TrackTable extends StatelessWidget {
                           ? style.copyWith(fontSize: 11, color: Colors.white38)
                           : (isCurrent ? style.copyWith(color: kLemonColor) : style),
                     ),
-                  ),
+                  )),
                 ),
               ),
             );

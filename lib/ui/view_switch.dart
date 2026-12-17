@@ -1,15 +1,16 @@
-// The Browse / Tracks / Albums / Artists switch at the top left of the library.
+// The Browse / Tracks / Albums / Artists / Genres switch at the top left of the library.
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'widgets.dart';
 
-/// What the library shows: the column browser, a big track list with covers, a grid of album covers, or a grid of artists.
+/// What the library shows: the column browser, a big track list with covers, or a grid of albums, artists or genres.
 enum LibraryView {
   songs('Browse', Icons.view_column),
   tracks('Tracks', Icons.view_list),
   albums('Albums', Icons.album),
-  artists('Artists', Icons.person);
+  artists('Artists', Icons.person),
+  genres('Genres', Icons.category);
 
   const LibraryView(this.label, this.icon);
   final String label;

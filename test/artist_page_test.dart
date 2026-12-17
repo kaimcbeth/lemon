@@ -29,6 +29,20 @@ void main() {
     expect(artistPageFacts(artist), '3 albums · 4 songs · 1 h 4 min');
   });
 
+  test("an album's facts give its year first; a genre's count its artists", () {
+    final later = groupAlbums(tracks, AlbumSort.artist, true).firstWhere((a) => a.title == 'Later');
+    expect(albumPageFacts(later), '2010 · 2 songs · 6 min');
+    final genre = groupAlbums([
+      ...tracks,
+      Track(id: 5, path: '/5.mp3', title: 'Five', artist: 'Other', album: 'Later', durationMs: 60000),
+    ], AlbumSort.artist, true, group: GridGroup.genres).single;
+    expect(genre.title, 'Unknown Genre');
+    // "Later" by Velvet and "Later" by Other are two albums.
+    expect(genrePageFacts(genre), '2 artists · 4 albums · 5 songs · 1 h 5 min');
+    expect(genrePageAlbums(genre, RatingPrior.none).map((a) => '${a.artist}/${a.title}'),
+        ['Other/Later', 'Velvet/Earlier', 'Velvet/Later', 'Velvet/Loose']);
+  });
+
   testWidgets('clicking an album picks it, double-clicking plays it, Back goes back', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1200, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -39,8 +53,9 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: StatefulBuilder(
-          builder: (context, setState) => ArtistPage(
-            artist: artist,
+          builder: (context, setState) => CollectionPage(
+            kind: PageKind.artist,
+            collection: artist,
             albums: albums,
             selectedAlbum: selected,
             onSelectAlbum: (a) => setState(() => selected = a?.key),
@@ -49,7 +64,7 @@ void main() {
             onBack: () => back++,
             onPlay: () {},
             onShuffle: () {},
-            onPhotoMenu: (_) {},
+            onMenu: (_) {},
             songs: const SizedBox(),
           ),
         ),
