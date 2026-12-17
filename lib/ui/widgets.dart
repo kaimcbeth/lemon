@@ -1166,18 +1166,37 @@ class DragRating extends StatefulWidget {
   State<DragRating> createState() => _DragRatingState();
 }
 
+/// How far to drag per half-point.
+abstract final class DragRatingStep {
+  /// The pixels per half-point that fit [steps] steps into [room] pixels,
+  /// never looser than [normal] and never so tight it can't be steered.
+  static double fit(double normal, double room, double steps) {
+    if (steps <= 0) return normal;
+    return (room / steps).clamp(2.0, normal).toDouble();
+  }
+}
+
 class _DragRatingState extends State<DragRating> {
   double? _live; // 0 = cleared, while dragging
   double _startY = 0, _startValue = 0;
+  // Pixels per half-point going up and going down. Normally pixelsPerStep, but
+  // tighter when the window edge is too close to reach 10 (or clear) at that
+  // pace, e.g. the now-playing rating that sits right under the top of the screen.
+  double _upPx = 7, _downPx = 7;
 
   void _start(Offset global) {
     _startY = global.dy;
     _startValue = widget.rating ?? 5;
+    final height = MediaQuery.maybeSizeOf(context)?.height ?? double.infinity;
+    const margin = 6.0; // leave a little slack before the edge
+    _upPx = DragRatingStep.fit(widget.pixelsPerStep, global.dy - margin, (10 - _startValue) / 0.5);
+    _downPx = DragRatingStep.fit(widget.pixelsPerStep, height - global.dy - margin, _startValue / 0.5);
     setState(() => _live = _startValue);
   }
 
   void _update(Offset global) {
-    final steps = ((_startY - global.dy) / widget.pixelsPerStep).round();
+    final delta = _startY - global.dy;
+    final steps = (delta / (delta >= 0 ? _upPx : _downPx)).round();
     final v = (_startValue + steps * 0.5).clamp(0.0, 10.0);
     if (v != _live) setState(() => _live = v);
   }
