@@ -349,6 +349,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _onRowDown(int i, PointerDownEvent e) {
+    _narrowTo = null;
     _focus.requestFocus();
     if (i >= _view.length) return;
     final t = _view[i];
@@ -386,6 +387,11 @@ class _HomeScreenState extends State<HomeScreen> {
       } else if (kb.isMetaPressed || kb.isControlPressed) {
         if (!_selected.remove(t.id)) _selected.add(t.id);
         _anchor = i;
+      } else if (_selected.length > 1 && _selected.contains(t.id)) {
+        // A plain click on one of several selected songs keeps them all for now, so they can be dragged
+        // together; if the button comes up without a drag, it narrows to just this song (see [_onRowUp]).
+        _narrowTo = i;
+        _anchor = i;
       } else {
         _selected
           ..clear()
@@ -393,6 +399,25 @@ class _HomeScreenState extends State<HomeScreen> {
         _anchor = i;
       }
     });
+  }
+
+  /// The row a plain click on a multi-song selection narrows to once the button comes up, unless a drag starts first.
+  int? _narrowTo;
+
+  void _onRowUp(int i) {
+    final n = _narrowTo;
+    _narrowTo = null;
+    if (n == null || n != i || n >= _view.length) return;
+    setState(() => _selected
+      ..clear()
+      ..add(_view[n].id));
+  }
+
+  /// What a drag from row [i] carries: every selected song when the row is one of them, else just that song.
+  List<Track> _dragTracks(int i) {
+    if (i >= _view.length) return const [];
+    final t = _view[i];
+    return _selected.contains(t.id) ? _selectedTracks : [t];
   }
 
   Future<void> _showContextMenu(Offset position, {String? artist}) async {
@@ -1190,6 +1215,9 @@ class _HomeScreenState extends State<HomeScreen> {
           }
         }),
         onRowDown: _onRowDown,
+        onRowUp: _onRowUp,
+        dragTracks: _dragTracks,
+        onDragStarted: () => _narrowTo = null,
         onRate: _rateFromList,
       );
 

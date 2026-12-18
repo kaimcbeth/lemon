@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.34",
+    "date": "2026-12-18",
+    "title": "Drag songs into playlists",
+    "changes": [
+      "Drag songs from any song list onto a playlist in the sidebar to add them. Select several first (Cmd-click or Shift-click) to drag them all at once.",
+      "Drag an album, artist or genre cover to add all of its songs.",
+      "Drop songs on the PLAYLISTS heading to make a new playlist from them.",
+      "Songs already in the playlist aren't added twice, and smart playlists don't take drops since they pick their own songs."
+    ]
+  },
+  {
     "version": "0.33",
     "date": "2026-12-17",
     "title": "Fetch genres",

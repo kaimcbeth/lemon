@@ -10,6 +10,7 @@ import '../id3.dart';
 import '../library.dart';
 import '../player.dart';
 import 'confetti.dart';
+import 'track_drag.dart';
 
 const kLemonColor = Color(0xFFF5D90A);
 
@@ -600,7 +601,19 @@ class TrackTable extends StatelessWidget {
     this.horizontalScroll,
     this.albumAverages = const {},
     this.rowHeight,
+    this.onRowUp,
+    this.dragTracks,
+    this.onDragStarted,
   });
+
+  /// Called when the mouse button comes up over a row.
+  final void Function(int index)? onRowUp;
+
+  /// The songs a drag from row `index` carries (usually the selection); null turns dragging off.
+  final List<Track> Function(int index)? dragTracks;
+
+  /// Called when a drag from a row begins.
+  final VoidCallback? onDragStarted;
 
   /// Row height; null uses [TrackColumns.rowHeight]. The Tracks view's Size slider sets it.
   final double? rowHeight;
@@ -770,8 +783,9 @@ class TrackTable extends StatelessWidget {
             final t = tracks[i];
             final sel = selected.contains(t.id);
             final isCurrent = current != null && current!.id == t.id;
-            return Listener(
+            final row = Listener(
               onPointerDown: (e) => onRowDown(i, e),
+              onPointerUp: onRowUp == null ? null : (_) => onRowUp!(i),
               child: Container(
                 color: sel
                     ? kLemonColor.withValues(alpha: 0.28)
@@ -816,6 +830,11 @@ class TrackTable extends StatelessWidget {
                 ),
               ),
             );
+            // Hold and move a row (or one of several selected rows) to drag the songs onto a playlist.
+            final drag = dragTracks;
+            return drag == null
+                ? row
+                : TrackDraggable(tracks: () => drag(i), onDragStarted: onDragStarted, child: row);
           },
         ),
       ),

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../library.dart';
 import 'artist_photo.dart';
 import 'confetti.dart';
+import 'track_drag.dart';
 import 'widgets.dart';
 
 /// One tile in the grid: an album (every song sharing an album artist and album
@@ -339,7 +340,30 @@ class _AlbumGridState extends State<AlbumGrid> {
     }
   }
 
+  /// A plain click on one of several selected tiles narrows the selection to it when the button comes up,
+  /// unless the tiles were dragged away first.
+  String? _narrowTo;
+
+  void _up(Album a) {
+    final n = _narrowTo;
+    _narrowTo = null;
+    if (n == a.key) widget.onSelect({a.key});
+  }
+
+  /// The songs a drag from [a] carries: every selected tile's songs when [a] is one of them, else just its own.
+  List<Track> _dragTracks(Album a) {
+    if (!widget.selected.contains(a.key)) return a.tracks;
+    final seen = <int>{};
+    return [
+      for (final s in _shown)
+        if (widget.selected.contains(s.key))
+          for (final t in s.tracks)
+            if (seen.add(t.id)) t,
+    ];
+  }
+
   void _down(Album a, PointerDownEvent e) {
+    _narrowTo = null;
     _tileHit = true;
     if (isSecondaryClick(e)) {
       // Right-clicking one of several selected tiles keeps them all, so the menu acts on every one.
@@ -361,6 +385,12 @@ class _AlbumGridState extends State<AlbumGrid> {
     }
     _lastClick = now;
     _lastClickKey = a.key;
+    if (!toggle && !range && widget.selected.length > 1 && widget.selected.contains(a.key)) {
+      // Keep the whole selection for a possible drag; the button coming up without one narrows it (see [_up]).
+      _narrowTo = a.key;
+      _anchorKey = a.key;
+      return;
+    }
     widget.onSelect(selectionAfterClick(_shown, widget.selected, a.key, _anchorKey, toggle: toggle, range: range));
     if (!range || _anchorKey == null) _anchorKey = a.key;
   }
@@ -405,8 +435,9 @@ class _AlbumGridState extends State<AlbumGrid> {
                     itemCount: shown.length,
                     itemBuilder: (context, i) {
                       final a = shown[i];
-                      return Listener(
+                      final tile = Listener(
                         onPointerDown: (e) => _down(a, e),
+                        onPointerUp: (_) => _up(a),
                         child: AlbumTile(
                           key: ValueKey(a.key),
                           album: a,
@@ -417,6 +448,12 @@ class _AlbumGridState extends State<AlbumGrid> {
                           detail: a.isArtist ? artistSummary(a) : (a.isGenre ? genreSummary(a) : null),
                           detailMuted: true,
                         ),
+                      );
+                      // Drag a cover (or several selected ones) onto a playlist to add all their songs.
+                      return TrackDraggable(
+                        tracks: () => _dragTracks(a),
+                        onDragStarted: () => _narrowTo = null,
+                        child: tile,
                       );
                     },
                   ),

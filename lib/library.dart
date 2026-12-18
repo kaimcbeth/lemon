@@ -493,9 +493,11 @@ class LibraryStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void addToPlaylist(Playlist pl, List<Track> add) {
-    if (pl.isSmart) return;
+  /// Adds [add] to the end of [pl], skipping songs already in it. Returns how many were added.
+  int addToPlaylist(Playlist pl, List<Track> add) {
+    if (pl.isSmart) return 0;
     var pos = pl.trackIds.length;
+    final before = pos;
     _db.execute('BEGIN');
     for (final t in add) {
       if (pl.trackIds.contains(t.id)) continue;
@@ -504,6 +506,7 @@ class LibraryStore extends ChangeNotifier {
     }
     _db.execute('COMMIT');
     notifyListeners();
+    return pos - before;
   }
 
   void removeFromPlaylist(Playlist pl, List<Track> remove) {

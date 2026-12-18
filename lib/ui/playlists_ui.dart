@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../library.dart';
 import '../playlists.dart';
+import 'track_drag.dart';
 import 'widgets.dart';
 
 /// The PLAYLISTS part of the sidebar.
@@ -65,54 +66,130 @@ class PlaylistSidebar extends StatelessWidget {
     }
   }
 
+  /// Songs dropped on a normal playlist are added to its end. Smart playlists
+  /// pick their own songs, so they don't take drops.
+  Widget _dropTarget(BuildContext context, Playlist pl, Widget child) {
+    if (pl.isSmart) return child;
+    return DragTarget<TrackDrag>(
+      onWillAcceptWithDetails: (d) => d.data.tracks.isNotEmpty,
+      onAcceptWithDetails: (d) {
+        final dropped = d.data.tracks;
+        final added = library.addToPlaylist(pl, dropped);
+        _tell(context, playlistDropMessage(pl.name, dropped.length, added));
+      },
+      builder: (context, candidates, _) => _dropHighlight(candidates.isNotEmpty, child),
+    );
+  }
+
+  /// Songs dropped on the PLAYLISTS heading (or the empty space under it) make a new playlist.
+  Widget _newPlaylistDropTarget(BuildContext context, Widget child, {bool fill = false}) {
+    return DragTarget<TrackDrag>(
+      onWillAcceptWithDetails: (d) => d.data.tracks.isNotEmpty,
+      onAcceptWithDetails: (d) async {
+        final tracks = d.data.tracks;
+        final name = await askName(context, 'New Playlist', 'Untitled Playlist');
+        if (name == null || !context.mounted) return;
+        onSelect(library.createPlaylist(name, tracks: tracks));
+      },
+      builder: (context, candidates, _) {
+        final over = candidates.isNotEmpty;
+        final box = _dropHighlight(over, child);
+        if (!over) return fill ? SizedBox.expand(child: Align(alignment: Alignment.topLeft, child: box)) : box;
+        final hint = Stack(clipBehavior: Clip.none, children: [
+          box,
+          const Positioned(
+            right: 30,
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child:
+                  Text('New playlist', style: TextStyle(fontSize: 11, color: kLemonColor, fontWeight: FontWeight.w600)),
+            ),
+          ),
+        ]);
+        return fill ? SizedBox.expand(child: Align(alignment: Alignment.topLeft, child: hint)) : hint;
+      },
+    );
+  }
+
+  /// A lemon tint and outline on whatever the songs are held over. The outline is
+  /// drawn on top, so nothing shifts when it appears.
+  static Widget _dropHighlight(bool over, Widget child) => AnimatedContainer(
+        duration: const Duration(milliseconds: 90),
+        decoration: BoxDecoration(
+          color: over ? kLemonColor.withValues(alpha: 0.22) : Colors.transparent,
+          borderRadius: BorderRadius.circular(7),
+        ),
+        foregroundDecoration: over
+            ? BoxDecoration(border: Border.all(color: kLemonColor, width: 1.5), borderRadius: BorderRadius.circular(7))
+            : null,
+        child: child,
+      );
+
+  static void _tell(BuildContext context, String text) {
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 2)));
+  }
+
   @override
   Widget build(BuildContext context) {
     const header = TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white38, letterSpacing: 1);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [
-        const Expanded(child: Text('PLAYLISTS', style: header)),
-        PopupMenuButton<String>(
-          tooltip: 'New playlist',
-          padding: EdgeInsets.zero,
-          iconSize: 16,
-          icon: const Icon(Icons.add, size: 16, color: Colors.white54),
-          onSelected: (v) => _newPlaylist(context, smart: v == 'smart'),
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'plain', child: Text('New Playlist')),
-            PopupMenuItem(value: 'smart', child: Text('New Smart Playlist…')),
-          ],
-        ),
-      ]),
+      _newPlaylistDropTarget(
+          context,
+          Row(children: [
+            const Expanded(child: Text('PLAYLISTS', style: header)),
+            PopupMenuButton<String>(
+              tooltip: 'New playlist',
+              padding: EdgeInsets.zero,
+              iconSize: 16,
+              icon: const Icon(Icons.add, size: 16, color: Colors.white54),
+              onSelected: (v) => _newPlaylist(context, smart: v == 'smart'),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'plain', child: Text('New Playlist')),
+                PopupMenuItem(value: 'smart', child: Text('New Smart Playlist…')),
+              ],
+            ),
+          ])),
       Expanded(
         child: library.playlists.isEmpty
-            ? const Padding(
-                padding: EdgeInsets.only(top: 4),
-                child: Text('Click + to make one', style: TextStyle(fontSize: 12, color: Colors.white30)),
-              )
+            ? _newPlaylistDropTarget(
+                context,
+                const Padding(
+                  padding: EdgeInsets.only(top: 4),
+                  child: Text('Click + to make one, or drag songs here',
+                      style: TextStyle(fontSize: 12, color: Colors.white30)),
+                ),
+                fill: true)
             : ListView(
                 children: [
                   for (final pl in library.playlists)
-                    GestureDetector(
-                      onTap: () => onSelect(pl),
-                      onSecondaryTapDown: (d) => _menu(context, pl, d.globalPosition),
-                      onLongPressStart: (d) => _menu(context, pl, d.globalPosition),
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 2),
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: pl.id == selectedId ? kLemonColor.withValues(alpha: 0.18) : null,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Row(children: [
-                          Icon(pl.isSmart ? Icons.auto_awesome : Icons.queue_music,
-                              size: 15, color: pl.id == selectedId ? kLemonColor : Colors.white54),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(pl.name, style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis),
+                    _dropTarget(
+                        context,
+                        pl,
+                        GestureDetector(
+                          onTap: () => onSelect(pl),
+                          onSecondaryTapDown: (d) => _menu(context, pl, d.globalPosition),
+                          onLongPressStart: (d) => _menu(context, pl, d.globalPosition),
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 2),
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: pl.id == selectedId ? kLemonColor.withValues(alpha: 0.18) : null,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Row(children: [
+                              Icon(pl.isSmart ? Icons.auto_awesome : Icons.queue_music,
+                                  size: 15, color: pl.id == selectedId ? kLemonColor : Colors.white54),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(pl.name,
+                                    style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis),
+                              ),
+                            ]),
                           ),
-                        ]),
-                      ),
-                    ),
+                        )),
                 ],
               ),
       ),
@@ -170,8 +247,8 @@ class _SmartDialogState extends State<_SmartDialog> {
 
   SmartRules get r => widget.rules;
 
-  TextEditingController _valueFor(Rule rule) =>
-      _values.putIfAbsent(rule, () => TextEditingController(text: rule.value)..addListener(() => rule.value = _values[rule]!.text));
+  TextEditingController _valueFor(Rule rule) => _values.putIfAbsent(
+      rule, () => TextEditingController(text: rule.value)..addListener(() => rule.value = _values[rule]!.text));
 
   @override
   void dispose() {
@@ -233,7 +310,8 @@ class _SmartDialogState extends State<_SmartDialog> {
                     isExpanded: true,
                     isDense: true,
                     items: [
-                      for (final (op, label) in kRuleOps[rule.field.kind]!) DropdownMenuItem(value: op, child: Text(label)),
+                      for (final (op, label) in kRuleOps[rule.field.kind]!)
+                        DropdownMenuItem(value: op, child: Text(label)),
                     ],
                     onChanged: (op) => setState(() => rule.op = op ?? rule.op),
                   ),
