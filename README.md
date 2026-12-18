@@ -20,6 +20,10 @@ Rating progress: a ring on each album cover fills as you rate its songs, and the
 
 Albums: Cmd-click (Ctrl-click on Windows) a cover to select more than one album, Shift-click to select a run of them; the songs underneath are all of theirs.
 
+## Genres
+
+Right-click songs or albums → **Fetch Genres…** finds one genre per album and puts it on every song on that album. It uses MusicBrainz's voted genres first, fills gaps with Last.fm's top tags (only those on MusicBrainz's official genre list), and settles ties with Discogs styles. Last.fm and Discogs need a free key each, entered in Settings → Genres. Nothing is written until you press Apply.
+
 ## Build plan
 
 1. Mac player: library, playback and ratings ← *in progress*

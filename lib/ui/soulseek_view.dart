@@ -14,6 +14,7 @@ import '../soulseek/search_covers.dart';
 import '../tags.dart';
 import '../updater.dart';
 import 'soulseek_sign_in.dart';
+import 'fetch_genres_dialog.dart';
 import 'walkthrough.dart';
 import 'widgets.dart';
 
@@ -838,12 +839,16 @@ class _SettingsDialog extends StatefulWidget {
 
 class _SettingsDialogState extends State<_SettingsDialog> {
   late final _port = TextEditingController(text: widget.library.getSetting('slsk_port') ?? '2234');
+  late final _lastFm = TextEditingController(text: widget.library.getSetting(kLastFmKeySetting) ?? '');
+  late final _discogs = TextEditingController(text: widget.library.getSetting(kDiscogsTokenSetting) ?? '');
   late List<String> _shared = widget.library.sharedFolders;
   final Future<String> _version = Updater.currentVersion();
 
   @override
   void dispose() {
     _port.dispose();
+    _lastFm.dispose();
+    _discogs.dispose();
     super.dispose();
   }
 
@@ -980,6 +985,27 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                   ArtistPhotos.instance.setEnabled(on);
                   widget.library.setSetting('artist_photos', on ? 'on' : 'off');
                 }),
+              ),
+              const SizedBox(height: 20),
+              const Text('GENRES', style: h),
+              const SizedBox(height: 4),
+              const Text(
+                  'Fetch Genres asks MusicBrainz first. With these it also asks Last.fm (keeping only tags that are real genres) '
+                  'and Discogs (to settle ties). Both are free: get a Last.fm API key at last.fm/api/account/create and a Discogs '
+                  'token at discogs.com/settings/developers. Only artist and album names are sent.',
+                  style: note),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _lastFm,
+                decoration: const InputDecoration(labelText: 'Last.fm API key', isDense: true),
+                onChanged: (v) => widget.library.setSetting(kLastFmKeySetting, v.trim()),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _discogs,
+                decoration: const InputDecoration(labelText: 'Discogs personal access token', isDense: true),
+                obscureText: true,
+                onChanged: (v) => widget.library.setSetting(kDiscogsTokenSetting, v.trim()),
               ),
               if (Updater.supported) ...[
                 const SizedBox(height: 20),
