@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../library.dart';
 import 'album_grid.dart';
 import 'artist_photo.dart';
+import 'track_drag.dart';
 import 'widgets.dart';
 
 /// What a page is about.
@@ -331,7 +332,10 @@ class _CollectionPageState extends State<CollectionPage> {
               separatorBuilder: (_, __) => const SizedBox(width: 6),
               itemBuilder: (context, i) {
                 final al = widget.albums[i];
-                return Listener(
+                // Drag a cover onto a playlist to add the album's songs.
+                return TrackDraggable(
+                  tracks: () => al.tracks,
+                  child: Listener(
                   onPointerDown: (e) => _down(al, e),
                   child: AlbumTile(
                     key: ValueKey('$_prefix-album-${al.key}'),
@@ -344,7 +348,7 @@ class _CollectionPageState extends State<CollectionPage> {
                     detail: genre ? al.artist : (al.year.isEmpty ? ' ' : al.year),
                     detailMuted: true,
                   ),
-                );
+                ));
               },
             ),
           ),
