@@ -43,12 +43,12 @@ void main() {
         ['Other/Later', 'Velvet/Earlier', 'Velvet/Later', 'Velvet/Loose']);
   });
 
-  testWidgets('clicking an album picks it, double-clicking plays it, Back goes back', (tester) async {
+  testWidgets('clicking an album picks it, double-clicking opens its page, Back goes back', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1200, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final albums = artistPageAlbums(artist, RatingPrior.none);
     String? selected;
-    Album? played;
+    Album? opened;
     var back = 0;
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
@@ -59,7 +59,7 @@ void main() {
             albums: albums,
             selectedAlbum: selected,
             onSelectAlbum: (a) => setState(() => selected = a?.key),
-            onPlayAlbum: (a) => played = a,
+            onOpenAlbum: (a) => opened = a,
             onAlbumMenu: (_, __) {},
             onBack: () => back++,
             onPlay: () {},
@@ -83,7 +83,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     await tester.tap(later);
     await tester.pump();
-    expect(played?.title, 'Later');
+    expect(opened?.title, 'Later');
 
     await tester.tap(find.byKey(const ValueKey('artist-page-back')));
     expect(back, 1);
