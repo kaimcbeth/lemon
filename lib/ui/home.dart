@@ -18,6 +18,7 @@ import '../visualizer.dart';
 import 'album_grid.dart';
 import 'artist_page.dart';
 import 'artist_photo.dart';
+import 'playlist_page.dart';
 import 'playlists_ui.dart';
 import 'soulseek_view.dart';
 import 'fetch_genres_dialog.dart';
@@ -79,6 +80,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// The library page (all music, or a playlist) that stays put while Soulseek, Downloads or Duplicates is open.
   Section _libSection = Section.music;
   int? _playlistId;
+
+  /// Playlists show as their own page (big header, sub-playlists, notes) unless switched to the plain list.
+  bool _playlistAsList = false;
   bool _dragging = false;
 
   // Album view (cover grid on top, the selected album's songs underneath).
@@ -543,7 +547,12 @@ class _HomeScreenState extends State<HomeScreen> {
       items: [
         const PopupMenuItem(value: -1, child: Text('New Playlist…')),
         if (normal.isNotEmpty) const PopupMenuDivider(),
-        for (final p in normal) PopupMenuItem(value: p.id, child: Text(p.name)),
+        for (final (p, depth) in playlistOutline(lib.playlists))
+          if (!p.isSmart)
+            PopupMenuItem(
+              value: p.id,
+              child: Padding(padding: EdgeInsets.only(left: depth * 14.0), child: Text(p.name)),
+            ),
       ],
     );
     if (choice == null || !mounted) return;
@@ -1238,6 +1247,7 @@ class _HomeScreenState extends State<HomeScreen> {
         dragTracks: _dragTracks,
         onDragStarted: () => _narrowTo = null,
         onRate: _rateFromList,
+        numberRows: _playlist != null && _sortKey == null,
       );
 
   static final _digitKeys = [
@@ -1321,6 +1331,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 onVisualizer: () => openVisualizer(context, player, widget.analyzer),
                 onOpenAlbum: () => _openNowPlaying(SortKey.album),
                 onOpenArtist: () => _openNowPlaying(SortKey.artist),
+                note: _nowPlayingNote(),
                 onRateCurrent: (v) {
                   final c = player.current;
                   if (c != null) _rate([c], v);
@@ -1351,17 +1362,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       playlists: PlaylistSidebar(
                         library: lib,
                         selectedId: _section == Section.playlist ? _playlistId : null,
-                        onSelect: (p) => setState(() {
-                          final same = _libSection == Section.playlist && _playlistId == p.id;
-                          _section = _libSection = Section.playlist;
-                          if (same) return;
-                          _playlistId = p.id;
-                          _selected.clear();
-                          _genre = _artist = _album = null;
-                          _gridAlbums = {};
-                          _clearPages();
-                          _sortKey = p.isSmart ? SortKey.artist : null;
-                        }),
+                        onSelect: _openPlaylist,
                       ),
                       onSettings: _openSettings,
                       downloadsActive: widget.downloads.activeCount,
@@ -1377,7 +1378,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         offstage: !inLibrary,
                         child: TickerMode(
                           enabled: inLibrary,
-                          child: _libSection == Section.playlist && _playlist != null && all.isEmpty && _query.isEmpty
+                          child: _libSection == Section.playlist && _playlist != null && page == null && !_playlistAsList
+                        ? _playlistPage(_playlist!, all)
+                        : _libSection == Section.playlist && _playlist != null && all.isEmpty && _query.isEmpty
                         ? _emptyPlaylist(_playlist!)
                         : lib.tracks.isEmpty
                         ? _emptyState()
@@ -1466,6 +1469,58 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// The playing song's note, from the open playlist if it has one there, else from any playlist.
+  String? _nowPlayingNote() {
+    final c = player.current;
+    if (c == null) return null;
+    final n = lib.noteFor(c, within: _playlist);
+    return n == null ? null : '“${n.note}” · ${n.playlist.name}';
+  }
+
+  void _openPlaylist(Playlist p) => setState(() {
+        final same = _libSection == Section.playlist && _playlistId == p.id;
+        _section = _libSection = Section.playlist;
+        if (same) return;
+        _playlistId = p.id;
+        _selected.clear();
+        _genre = _artist = _album = null;
+        _gridAlbums = {};
+        _clearPages();
+        _sortKey = p.isSmart ? SortKey.artist : null;
+      });
+
+  /// The playlist's own page. [shown] is every song on it after any search, which is also what the keys act on.
+  Widget _playlistPage(Playlist p, List<Track> shown) {
+    _view = shown;
+    return PlaylistPage(
+      key: ValueKey('playlist-${p.id}'),
+      library: lib,
+      playlist: p,
+      shown: shown,
+      current: player.current,
+      playing: player.playing,
+      selected: _selected,
+      onRowDown: _onRowDown,
+      onRowUp: _onRowUp,
+      dragTracks: _dragTracks,
+      onDragStarted: () => _narrowTo = null,
+      onRate: _rateFromList,
+      onPlay: (list) => player.playList(list),
+      onShuffle: (list) => player.playShuffled(list),
+      onOpen: _openPlaylist,
+      onMenu: (pl, pos) async {
+        final choice = await showPlaylistMenu(context, pl, pos, all: lib.playlists);
+        if (choice != null && mounted) {
+          await runPlaylistAction(context, lib, pl, choice, onSelect: _openPlaylist, position: pos);
+        }
+      },
+      onListView: () => setState(() {
+        _playlistAsList = true;
+        _sortKey = null;
+      }),
+    );
+  }
+
   Widget _emptyPlaylist(Playlist p) => Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(p.isSmart ? Icons.auto_awesome : Icons.queue_music, size: 48, color: Colors.white24),
@@ -1525,6 +1580,15 @@ class _HomeScreenState extends State<HomeScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 10),
         alignment: Alignment.centerLeft,
         child: Row(children: [
+          if (_playlist != null) ...[
+            TextButton.icon(
+              key: const ValueKey('playlist-page-view'),
+              onPressed: () => setState(() => _playlistAsList = false),
+              icon: const Icon(Icons.auto_stories, size: 15),
+              label: const Text('Playlist page', style: TextStyle(fontSize: 12)),
+            ),
+            const SizedBox(width: 8),
+          ],
           _viewSwitch(),
           if (_tracksView) ...[
             const Spacer(),

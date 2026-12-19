@@ -85,7 +85,11 @@ class PlayerBar extends StatelessWidget {
     this.searchFocus,
     this.onOpenAlbum,
     this.onOpenArtist,
+    this.note,
   });
+
+  /// The playing song's note from a playlist (why it's there), shown under its name.
+  final String? note;
 
   /// Double-click on the playing song's cover, title or album: opens its album page.
   final VoidCallback? onOpenAlbum;
@@ -139,6 +143,12 @@ class PlayerBar extends StatelessWidget {
                       Text(t.title,
                           maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
                       _NowPlayingSubtitle(track: t, onOpenArtist: onOpenArtist),
+                      if (note != null)
+                        Text(note!,
+                            key: const ValueKey('now-playing-note'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11.5, fontStyle: FontStyle.italic, color: kLemonColor, height: 1.2)),
                     ]),
                   ),
                   PositionSlider(player: player),
@@ -604,6 +614,7 @@ class TrackTable extends StatelessWidget {
     this.onRowUp,
     this.dragTracks,
     this.onDragStarted,
+    this.numberRows = false,
   });
 
   /// Called when the mouse button comes up over a row.
@@ -614,6 +625,9 @@ class TrackTable extends StatelessWidget {
 
   /// Called when a drag from a row begins.
   final VoidCallback? onDragStarted;
+
+  /// The # column counts the rows (a playlist in its own order) instead of showing track numbers.
+  final bool numberRows;
 
   /// Row height; null uses [TrackColumns.rowHeight]. The Tracks view's Size slider sets it.
   final double? rowHeight;
@@ -815,6 +829,8 @@ class TrackTable extends StatelessWidget {
                     child: Text(
                       c.key == SortKey.albumAverage
                           ? (albumAverages[albumKeyOf(t)]?.toStringAsFixed(1) ?? '')
+                          : numberRows && c.key == SortKey.track
+                          ? '${i + 1}'
                           : _cell(t, c.key),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

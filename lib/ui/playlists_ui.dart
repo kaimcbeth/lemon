@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../library.dart';
@@ -5,8 +8,14 @@ import '../playlists.dart';
 import 'track_drag.dart';
 import 'widgets.dart';
 
-/// The PLAYLISTS part of the sidebar.
-class PlaylistSidebar extends StatelessWidget {
+/// What is carried while a playlist is dragged in the sidebar (onto another one, to put it inside).
+class PlaylistDrag {
+  const PlaylistDrag(this.playlist);
+  final Playlist playlist;
+}
+
+/// The PLAYLISTS part of the sidebar: playlists, with their sub-playlists folded underneath.
+class PlaylistSidebar extends StatefulWidget {
   const PlaylistSidebar({
     super.key,
     required this.library,
@@ -18,92 +27,123 @@ class PlaylistSidebar extends StatelessWidget {
   final int? selectedId;
   final ValueChanged<Playlist> onSelect;
 
-  Future<void> _newPlaylist(BuildContext context, {required bool smart}) async {
+  @override
+  State<PlaylistSidebar> createState() => _PlaylistSidebarState();
+}
+
+class _PlaylistSidebarState extends State<PlaylistSidebar> {
+  /// Playlists whose sub-playlists are showing.
+  final Set<int> _open = {};
+  int? _openedFor;
+
+  LibraryStore get library => widget.library;
+
+  @override
+  void didUpdateWidget(PlaylistSidebar old) {
+    super.didUpdateWidget(old);
+    _revealSelected();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _revealSelected();
+  }
+
+  /// Unfolds the playlists the selected one sits inside, so it can be seen.
+  void _revealSelected() {
+    final id = widget.selectedId;
+    if (id == null || id == _openedFor) return;
+    _openedFor = id;
+    final pl = library.playlists.where((p) => p.id == id).firstOrNull;
+    if (pl == null) return;
+    _open.addAll(playlistAncestors(pl, library.playlists).map((p) => p.id));
+  }
+
+  Future<void> _newPlaylist(BuildContext context, {required bool smart, Playlist? parent}) async {
     if (smart) {
       final r = await showSmartPlaylistDialog(context, name: 'Smart Playlist', rules: null);
-      if (r != null) onSelect(library.createPlaylist(r.$1, smart: r.$2));
+      if (r != null) widget.onSelect(library.createPlaylist(r.$1, smart: r.$2, parent: parent));
     } else {
-      final name = await askName(context, 'New Playlist', 'Untitled Playlist');
-      if (name != null) onSelect(library.createPlaylist(name));
+      final name = await askName(context, parent == null ? 'New Playlist' : 'New Sub-playlist in “${parent.name}”',
+          parent == null ? 'Untitled Playlist' : 'Untitled');
+      if (name != null) {
+        if (parent != null) setState(() => _open.add(parent.id));
+        widget.onSelect(library.createPlaylist(name, parent: parent));
+      }
     }
   }
 
   Future<void> _menu(BuildContext context, Playlist pl, Offset pos) async {
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final choice = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromRect(pos & const Size(1, 1), Offset.zero & overlay.size),
-      items: [
-        const PopupMenuItem(value: 'rename', child: Text('Rename…')),
-        if (pl.isSmart) const PopupMenuItem(value: 'edit', child: Text('Edit Rules…')),
-        const PopupMenuItem(value: 'delete', child: Text('Delete Playlist')),
-      ],
-    );
-    if (!context.mounted) return;
-    switch (choice) {
-      case 'rename':
-        final name = await askName(context, 'Rename Playlist', pl.name);
-        if (name != null) library.renamePlaylist(pl, name);
-      case 'edit':
-        final r = await showSmartPlaylistDialog(context, name: pl.name, rules: pl.smart);
-        if (r != null) {
-          if (r.$1 != pl.name) library.renamePlaylist(pl, r.$1);
-          library.updateRules(pl, r.$2);
-        }
-      case 'delete':
-        final ok = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text('Delete “${pl.name}”?'),
-            content: const Text('The songs stay in your library.'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
-            ],
-          ),
-        );
-        if (ok == true) library.deletePlaylist(pl);
-    }
+    final all = library.playlists;
+    final siblings = childPlaylists(pl.parentId, all);
+    final i = siblings.indexWhere((s) => s.id == pl.id);
+    final choice = await showPlaylistMenu(context, pl, pos, all: all, first: i == 0, last: i == siblings.length - 1);
+    if (!context.mounted || choice == null) return;
+    if (choice == 'sub') setState(() => _open.add(pl.id));
+    await runPlaylistAction(context, library, pl, choice, onSelect: widget.onSelect, position: pos);
   }
 
-  /// Songs dropped on a normal playlist are added to its end. Smart playlists
-  /// pick their own songs, so they don't take drops.
+  /// A normal playlist takes dropped songs (added to its end). Any playlist takes another playlist dropped
+  /// on it, which then goes inside it.
   Widget _dropTarget(BuildContext context, Playlist pl, Widget child) {
-    if (pl.isSmart) return child;
-    return DragTarget<TrackDrag>(
-      onWillAcceptWithDetails: (d) => d.data.tracks.isNotEmpty,
+    return DragTarget<Object>(
+      onWillAcceptWithDetails: (d) => switch (d.data) {
+        TrackDrag t => !pl.isSmart && t.tracks.isNotEmpty,
+        PlaylistDrag p =>
+          p.playlist.id != pl.id && p.playlist.parentId != pl.id && canNest(p.playlist, pl, library.playlists),
+        _ => false,
+      },
       onAcceptWithDetails: (d) {
-        final dropped = d.data.tracks;
-        final added = library.addToPlaylist(pl, dropped);
-        _tell(context, playlistDropMessage(pl.name, dropped.length, added));
+        switch (d.data) {
+          case TrackDrag t:
+            final dropped = t.tracks;
+            final added = library.addToPlaylist(pl, dropped);
+            _tell(context, playlistDropMessage(pl.name, dropped.length, added));
+          case PlaylistDrag p:
+            if (library.movePlaylist(p.playlist, pl)) {
+              setState(() => _open.add(pl.id));
+              _tell(context, '“${p.playlist.name}” is now inside “${pl.name}”');
+            }
+        }
       },
       builder: (context, candidates, _) => _dropHighlight(candidates.isNotEmpty, child),
     );
   }
 
-  /// Songs dropped on the PLAYLISTS heading (or the empty space under it) make a new playlist.
+  /// Songs dropped on the PLAYLISTS heading (or the empty space under it) make a new playlist. A sub-playlist
+  /// dropped there goes back to the top level.
   Widget _newPlaylistDropTarget(BuildContext context, Widget child, {bool fill = false}) {
-    return DragTarget<TrackDrag>(
-      onWillAcceptWithDetails: (d) => d.data.tracks.isNotEmpty,
+    return DragTarget<Object>(
+      onWillAcceptWithDetails: (d) => switch (d.data) {
+        TrackDrag t => t.tracks.isNotEmpty,
+        PlaylistDrag p => p.playlist.parentId != null,
+        _ => false,
+      },
       onAcceptWithDetails: (d) async {
-        final tracks = d.data.tracks;
-        final name = await askName(context, 'New Playlist', 'Untitled Playlist');
-        if (name == null || !context.mounted) return;
-        onSelect(library.createPlaylist(name, tracks: tracks));
+        switch (d.data) {
+          case PlaylistDrag p:
+            library.movePlaylist(p.playlist, null);
+          case TrackDrag t:
+            final tracks = t.tracks;
+            final name = await askName(context, 'New Playlist', 'Untitled Playlist');
+            if (name == null || !context.mounted) return;
+            widget.onSelect(library.createPlaylist(name, tracks: tracks));
+        }
       },
       builder: (context, candidates, _) {
         final over = candidates.isNotEmpty;
         final box = _dropHighlight(over, child);
         if (!over) return fill ? SizedBox.expand(child: Align(alignment: Alignment.topLeft, child: box)) : box;
+        final label = candidates.first is PlaylistDrag ? 'Top level' : 'New playlist';
         final hint = Stack(clipBehavior: Clip.none, children: [
           box,
-          const Positioned(
+          Positioned(
             right: 30,
             top: 0,
             bottom: 0,
             child: Center(
-              child:
-                  Text('New playlist', style: TextStyle(fontSize: 11, color: kLemonColor, fontWeight: FontWeight.w600)),
+              child: Text(label, style: const TextStyle(fontSize: 11, color: kLemonColor, fontWeight: FontWeight.w600)),
             ),
           ),
         ]);
@@ -130,6 +170,87 @@ class PlaylistSidebar extends StatelessWidget {
     ScaffoldMessenger.maybeOf(context)
       ?..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 2)));
+  }
+
+  /// The playlists to show: the top level, and the sub-playlists of every unfolded one.
+  List<(Playlist, int)> _rows() {
+    final out = <(Playlist, int)>[];
+    void walk(int? parent, int depth) {
+      for (final pl in childPlaylists(parent, library.playlists)) {
+        out.add((pl, depth));
+        if (_open.contains(pl.id)) walk(pl.id, depth + 1);
+      }
+    }
+
+    walk(null, 0);
+    return out;
+  }
+
+  Widget _row(BuildContext context, Playlist pl, int depth) {
+    final sel = pl.id == widget.selectedId;
+    final hasChildren = library.playlists.any((c) => c.parentId == pl.id);
+    final open = _open.contains(pl.id);
+    final row = Container(
+      margin: const EdgeInsets.only(bottom: 2),
+      padding: EdgeInsets.only(left: 2.0 + depth * 14, right: 8, top: 5, bottom: 5),
+      decoration: BoxDecoration(
+        color: sel ? kLemonColor.withValues(alpha: 0.18) : null,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(children: [
+        SizedBox(
+          width: 16,
+          child: hasChildren
+              ? GestureDetector(
+                  key: ValueKey('playlist-fold-${pl.id}'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => open ? _open.remove(pl.id) : _open.add(pl.id)),
+                  child: Icon(open ? Icons.expand_more : Icons.chevron_right, size: 15, color: Colors.white54),
+                )
+              : null,
+        ),
+        const SizedBox(width: 2),
+        Icon(
+            pl.isSmart
+                ? Icons.auto_awesome
+                : hasChildren
+                    ? Icons.auto_stories
+                    : Icons.queue_music,
+            size: 15,
+            color: sel ? kLemonColor : Colors.white54),
+        const SizedBox(width: 8),
+        Expanded(child: Text(pl.name, style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+      ]),
+    );
+    return _dropTarget(
+      context,
+      pl,
+      Draggable<PlaylistDrag>(
+        data: PlaylistDrag(pl),
+        dragAnchorStrategy: pointerDragAnchorStrategy,
+        feedback: Transform.translate(
+          offset: const Offset(12, 8),
+          child: Material(
+            color: Colors.transparent,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFF2E2E31),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: kLemonColor.withValues(alpha: 0.7)),
+              ),
+              child: Text(pl.name, style: const TextStyle(fontSize: 12, color: Colors.white)),
+            ),
+          ),
+        ),
+        child: GestureDetector(
+          onTap: () => widget.onSelect(pl),
+          onSecondaryTapDown: (d) => _menu(context, pl, d.globalPosition),
+          onLongPressStart: (d) => _menu(context, pl, d.globalPosition),
+          child: row,
+        ),
+      ),
+    );
   }
 
   @override
@@ -162,39 +283,217 @@ class PlaylistSidebar extends StatelessWidget {
                       style: TextStyle(fontSize: 12, color: Colors.white30)),
                 ),
                 fill: true)
-            : ListView(
-                children: [
-                  for (final pl in library.playlists)
-                    _dropTarget(
-                        context,
-                        pl,
-                        GestureDetector(
-                          onTap: () => onSelect(pl),
-                          onSecondaryTapDown: (d) => _menu(context, pl, d.globalPosition),
-                          onLongPressStart: (d) => _menu(context, pl, d.globalPosition),
-                          child: Container(
-                            margin: const EdgeInsets.only(bottom: 2),
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                            decoration: BoxDecoration(
-                              color: pl.id == selectedId ? kLemonColor.withValues(alpha: 0.18) : null,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Row(children: [
-                              Icon(pl.isSmart ? Icons.auto_awesome : Icons.queue_music,
-                                  size: 15, color: pl.id == selectedId ? kLemonColor : Colors.white54),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(pl.name,
-                                    style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis),
-                              ),
-                            ]),
-                          ),
-                        )),
-                ],
-              ),
+            : ListView(children: [for (final (pl, depth) in _rows()) _row(context, pl, depth)]),
       ),
     ]);
   }
+}
+
+/// The right-click menu of a playlist (in the sidebar, or the "…" on its page). [first] and [last]: where it sits
+/// among its parent's sub-playlists, for Move Up and Move Down.
+Future<String?> showPlaylistMenu(BuildContext context, Playlist pl, Offset pos,
+    {required List<Playlist> all, bool first = true, bool last = true}) {
+  final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+  final nested = pl.parentId != null;
+  final canMoveInto = playlistOutline(all).any((e) => canNest(pl, e.$1, all) && e.$1.id != pl.parentId);
+  return showMenu<String>(
+    context: context,
+    position: RelativeRect.fromRect(pos & const Size(1, 1), Offset.zero & overlay.size),
+    items: [
+      const PopupMenuItem(value: 'details', child: Text('Edit Details…')),
+      if (pl.isSmart) const PopupMenuItem(value: 'edit', child: Text('Edit Rules…')),
+      const PopupMenuItem(value: 'sub', child: Text('New Sub-playlist…')),
+      const PopupMenuDivider(),
+      if (nested && !first) const PopupMenuItem(value: 'up', child: Text('Move Up')),
+      if (nested && !last) const PopupMenuItem(value: 'down', child: Text('Move Down')),
+      if (canMoveInto) const PopupMenuItem(value: 'into', child: Text('Move Into…')),
+      if (nested) const PopupMenuItem(value: 'top', child: Text('Move to Top Level')),
+      const PopupMenuItem(value: 'delete', child: Text('Delete Playlist')),
+    ],
+  );
+}
+
+/// Does what [showPlaylistMenu] picked.
+Future<void> runPlaylistAction(BuildContext context, LibraryStore library, Playlist pl, String choice,
+    {required ValueChanged<Playlist> onSelect, required Offset position}) async {
+  switch (choice) {
+    case 'details':
+      await showPlaylistDetailsDialog(context, library, pl);
+    case 'edit':
+      final r = await showSmartPlaylistDialog(context, name: pl.name, rules: pl.smart);
+      if (r != null) {
+        if (r.$1 != pl.name) library.renamePlaylist(pl, r.$1);
+        library.updateRules(pl, r.$2);
+      }
+    case 'sub':
+      final name = await askName(context, 'New Sub-playlist in “${pl.name}”', 'Untitled');
+      if (name != null) onSelect(library.createPlaylist(name, parent: pl));
+    case 'up':
+      library.reorderPlaylist(pl, -1);
+    case 'down':
+      library.reorderPlaylist(pl, 1);
+    case 'top':
+      library.movePlaylist(pl, null);
+    case 'into':
+      final all = library.playlists;
+      final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+      final target = await showMenu<int>(
+        context: context,
+        position: RelativeRect.fromRect(position & const Size(1, 1), Offset.zero & overlay.size),
+        items: [
+          for (final (p, depth) in playlistOutline(all))
+            if (canNest(pl, p, all) && p.id != pl.parentId)
+              PopupMenuItem(
+                value: p.id,
+                child: Padding(padding: EdgeInsets.only(left: depth * 14.0), child: Text(p.name)),
+              ),
+        ],
+      );
+      final to = all.where((p) => p.id == target).firstOrNull;
+      if (to != null) library.movePlaylist(pl, to);
+    case 'delete':
+      final subs = childPlaylists(pl.id, library.playlists).length;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Delete “${pl.name}”?'),
+          content: Text(subs == 0
+              ? 'The songs stay in your library.'
+              : 'The songs stay in your library, and its $subs sub-playlist${subs == 1 ? '' : 's'} '
+                  'move${subs == 1 ? 's' : ''} up a level.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+          ],
+        ),
+      );
+      if (ok == true) library.deletePlaylist(pl);
+  }
+}
+
+/// Edits a playlist's name, dates, description and picture.
+Future<void> showPlaylistDetailsDialog(BuildContext context, LibraryStore library, Playlist pl) =>
+    showDialog<void>(context: context, builder: (_) => _DetailsDialog(library: library, playlist: pl));
+
+class _DetailsDialog extends StatefulWidget {
+  const _DetailsDialog({required this.library, required this.playlist});
+  final LibraryStore library;
+  final Playlist playlist;
+
+  @override
+  State<_DetailsDialog> createState() => _DetailsDialogState();
+}
+
+class _DetailsDialogState extends State<_DetailsDialog> {
+  late final _name = TextEditingController(text: widget.playlist.name);
+  late final _dates = TextEditingController(text: widget.playlist.dates);
+  late final _about = TextEditingController(text: widget.playlist.description);
+  // Picked but not yet saved: a file to use, or '' to remove the picture.
+  String? _photo;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _dates.dispose();
+    _about.dispose();
+    super.dispose();
+  }
+
+  Future<void> _choose() async {
+    final r = await FilePicker.platform.pickFiles(type: FileType.image, dialogTitle: 'Choose a picture');
+    final path = r?.files.single.path;
+    if (path != null) setState(() => _photo = path);
+  }
+
+  Future<void> _save() async {
+    final pl = widget.playlist;
+    final name = _name.text.trim().isEmpty ? pl.name : _name.text.trim();
+    widget.library.updatePlaylistDetails(pl, name: name, dates: _dates.text, description: _about.text);
+    if (_photo != null) await widget.library.setPlaylistPhoto(pl, _photo!.isEmpty ? null : _photo);
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = _photo == null ? widget.playlist.photo : (_photo!.isEmpty ? null : _photo);
+    return AlertDialog(
+      title: const Text('Playlist Details'),
+      content: SizedBox(
+        width: 520,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Column(children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                width: 150,
+                height: 150,
+                color: Colors.white10,
+                child: shown == null
+                    ? const Icon(Icons.add_photo_alternate_outlined, size: 40, color: Colors.white38)
+                    : Image.file(File(shown),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: Colors.white38)),
+              ),
+            ),
+            const SizedBox(height: 6),
+            TextButton(onPressed: _choose, child: Text(shown == null ? 'Choose Picture…' : 'Change Picture…')),
+            if (shown != null) TextButton(onPressed: () => setState(() => _photo = ''), child: const Text('Remove')),
+          ]),
+          const SizedBox(width: 18),
+          Expanded(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(
+                  controller: _name,
+                  autofocus: true,
+                  decoration: const InputDecoration(labelText: 'Name', isDense: true)),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _dates,
+                decoration: const InputDecoration(labelText: 'When', hintText: 'Feb 2017 – Nov 2017', isDense: true),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _about,
+                minLines: 3,
+                maxLines: 5,
+                decoration: const InputDecoration(labelText: 'Description', isDense: true),
+              ),
+            ]),
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(onPressed: _save, child: const Text('Save')),
+      ],
+    );
+  }
+}
+
+/// Asks for a song's note in a playlist: why it's there. Returns the new note ('' to clear it), or null if cancelled.
+Future<String?> askNote(BuildContext context, Track track, String initial) {
+  final c = TextEditingController(text: initial);
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('Note for “${track.title}”'),
+      content: SizedBox(
+        width: 460,
+        child: TextField(
+          controller: c,
+          autofocus: true,
+          minLines: 2,
+          maxLines: 4,
+          decoration: const InputDecoration(hintText: 'What this song reminds you of'),
+        ),
+      ),
+      actions: [
+        if (initial.isNotEmpty) TextButton(onPressed: () => Navigator.pop(ctx, ''), child: const Text('Remove Note')),
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Save')),
+      ],
+    ),
+  );
 }
 
 Future<String?> askName(BuildContext context, String title, String initial) {
