@@ -118,10 +118,90 @@ class SmartRules {
 }
 
 class Playlist {
-  Playlist(this.id, this.name, {this.smart, List<int>? trackIds}) : trackIds = trackIds ?? [];
+  Playlist(
+    this.id,
+    this.name, {
+    this.smart,
+    List<int>? trackIds,
+    this.parentId,
+    this.position = 0,
+    this.description = '',
+    this.dates = '',
+    this.photo,
+    Map<int, String>? notes,
+  })  : trackIds = trackIds ?? [],
+        notes = notes ?? {};
   final int id;
   String name;
   SmartRules? smart;
   final List<int> trackIds;
   bool get isSmart => smart != null;
+
+  /// The playlist this one sits inside (a sub-playlist, like a chapter), or null at the top level.
+  int? parentId;
+
+  /// Where it sits among its parent's sub-playlists.
+  int position;
+
+  /// A line or two about it, shown under its name on its page.
+  String description;
+
+  /// When it was, in your own words: "Feb 2017 – Nov 2017", "Summer 2019".
+  String dates;
+
+  /// A picture for it (a file Lemon keeps a copy of), or null to use its album covers.
+  String? photo;
+
+  /// Why a song is here, by song id: shown under the song and while it plays.
+  final Map<int, String> notes;
+}
+
+/// [pl] and every playlist inside it, at any depth, parents before their sub-playlists.
+List<Playlist> playlistTree(Playlist pl, List<Playlist> all) => [
+      pl,
+      for (final c in childPlaylists(pl.id, all)) ...playlistTree(c, all),
+    ];
+
+/// The sub-playlists directly inside [parentId] (null: the top level), in order.
+List<Playlist> childPlaylists(int? parentId, List<Playlist> all) {
+  final out = all.where((p) => p.parentId == parentId).toList();
+  if (parentId == null) {
+    out.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  } else {
+    out.sort((a, b) => a.position != b.position ? a.position.compareTo(b.position) : a.id.compareTo(b.id));
+  }
+  return out;
+}
+
+/// The playlists [pl] sits inside, outermost first.
+List<Playlist> playlistAncestors(Playlist pl, List<Playlist> all) {
+  final out = <Playlist>[];
+  var at = pl;
+  final seen = {pl.id};
+  while (at.parentId != null) {
+    final up = all.where((p) => p.id == at.parentId).firstOrNull;
+    if (up == null || !seen.add(up.id)) break;
+    out.insert(0, up);
+    at = up;
+  }
+  return out;
+}
+
+/// Whether [pl] could move inside [target] (not into itself or one of its own sub-playlists).
+bool canNest(Playlist pl, Playlist target, List<Playlist> all) =>
+    !playlistTree(pl, all).any((p) => p.id == target.id);
+
+/// Every playlist in sidebar order (top level by name, each followed by its sub-playlists), with how deep it sits.
+List<(Playlist, int)> playlistOutline(List<Playlist> all) {
+  final out = <(Playlist, int)>[];
+  void walk(int? parent, int depth, Set<int> seen) {
+    for (final pl in childPlaylists(parent, all)) {
+      if (!seen.add(pl.id)) continue;
+      out.add((pl, depth));
+      walk(pl.id, depth + 1, seen);
+    }
+  }
+
+  walk(null, 0, {});
+  return out;
 }

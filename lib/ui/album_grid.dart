@@ -765,7 +765,7 @@ class _AlbumTileState extends State<AlbumTile> with SingleTickerProviderStateMix
                   if (a.isGenre)
                     CoverMosaic(album: a, size: s)
                   else
-                    ArtworkThumb(path: a.coverPath, size: s, radius: 3, placeholder: _Placeholder(album: a, size: s)),
+                    ArtworkThumb(path: a.coverPath, size: s, radius: 3, placeholder: CoverPlaceholder(album: a, size: s)),
                   if (widget.isNew)
                     Positioned(
                       top: 6,
@@ -947,10 +947,10 @@ class CoverMosaic extends StatelessWidget {
     final paths = album.mosaicPaths;
     final Widget child;
     if (paths.length < 4) {
-      child = ArtworkThumb(path: album.coverPath, size: size, radius: 0, placeholder: _Placeholder(album: album, size: size));
+      child = ArtworkThumb(path: album.coverPath, size: size, radius: 0, placeholder: CoverPlaceholder(album: album, size: size));
     } else {
       final h = size / 2;
-      Widget cell(int i) => ArtworkThumb(path: paths[i], size: h, radius: 0, placeholder: _Placeholder(album: album, size: h));
+      Widget cell(int i) => ArtworkThumb(path: paths[i], size: h, radius: 0, placeholder: CoverPlaceholder(album: album, size: h));
       child = Column(children: [
         Row(children: [cell(0), cell(1)]),
         Row(children: [cell(2), cell(3)]),
@@ -965,8 +965,8 @@ class CoverMosaic extends StatelessWidget {
 }
 
 /// For albums without cover art: a soft colour picked from the album's name, with its initial.
-class _Placeholder extends StatelessWidget {
-  const _Placeholder({required this.album, required this.size});
+class CoverPlaceholder extends StatelessWidget {
+  const CoverPlaceholder({required this.album, required this.size});
   final Album album;
   final double size;
 

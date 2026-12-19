@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.37",
+    "date": "2026-12-19",
+    "title": "Playlist pages and sub-playlists",
+    "changes": [
+      "Every playlist now opens as its own page, with a big header, its album covers (or a picture you choose), and Play and Shuffle buttons.",
+      "Any playlist can hold sub-playlists, like chapters. Each gets its own picture, dates and description, and shows as a section on the parent's page, with a strip along the top to jump between them.",
+      "Make one with + Sub-playlist on the page, or right-click a playlist and choose New Sub-playlist. Drag a playlist onto another in the sidebar to put it inside, or onto the PLAYLISTS heading to take it back out.",
+      "Add a note to any song in a playlist (hover the song and click + Add a note). It shows under the song, and in the now playing bar while it plays.",
+      "Drag songs up and down to reorder a playlist, or from one sub-playlist to another to move them, notes and all.",
+      "In the plain list view, a playlist's # column now counts its own order instead of showing album track numbers."
+    ]
+  },
+  {
     "version": "0.36",
     "date": "2026-12-19",
     "title": "Resize the sidebar",

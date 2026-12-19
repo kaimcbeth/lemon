@@ -171,7 +171,12 @@ class _MobileHomeState extends State<MobileHome> {
           builder: (ctx) => SafeArea(
             child: ListView(shrinkWrap: true, children: [
               ListTile(leading: const Icon(Icons.add), title: const Text('New playlist…'), onTap: () => Navigator.pop(ctx, -1)),
-              for (final p in normal) ListTile(title: Text(p.name), onTap: () => Navigator.pop(ctx, p.id)),
+              for (final (p, depth) in playlistOutline(lib.playlists))
+                if (!p.isSmart) ListTile(
+                  contentPadding: EdgeInsets.only(left: 16.0 + depth * 20, right: 16),
+                  title: Text(p.name),
+                  onTap: () => Navigator.pop(ctx, p.id),
+                ),
             ]),
           ),
         );
@@ -378,8 +383,9 @@ class _MobileHomeState extends State<MobileHome> {
         },
       ),
       const Divider(),
-      for (final p in lib.playlists)
+      for (final (p, depth) in playlistOutline(lib.playlists))
         ListTile(
+          contentPadding: EdgeInsets.only(left: 16.0 + depth * 20, right: 16),
           leading: Icon(p.isSmart ? Icons.auto_awesome : Icons.queue_music, color: kLemonColor),
           title: Text(p.name),
           subtitle: Text('${lib.tracksFor(p).length} songs', style: const TextStyle(fontSize: 12, color: Colors.white54)),
