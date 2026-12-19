@@ -225,7 +225,7 @@ class _PlaylistSidebarState extends State<PlaylistSidebar> {
     return _dropTarget(
       context,
       pl,
-      Draggable<PlaylistDrag>(
+      SlopDraggable<PlaylistDrag>(
         data: PlaylistDrag(pl),
         dragAnchorStrategy: pointerDragAnchorStrategy,
         feedback: Transform.translate(

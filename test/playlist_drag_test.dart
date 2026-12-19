@@ -113,7 +113,30 @@ void main() {
     expect(rated, hasLength(1));
     expect(rated.single, isNotNull);
     expect(lib.playlists.first.trackIds, isEmpty);
-    expect(find.byType(Draggable<TrackDrag>), findsWidgets);
+    expect(find.byType(SlopDraggable<TrackDrag>), findsWidgets);
+  });
+
+  testWidgets('a click that wobbles a few pixels does not show the drag label', (tester) async {
+    await pump(tester, {});
+    final g = await tester.startGesture(tester.getCenter(find.text('Song 2')), kind: PointerDeviceKind.mouse);
+    await tester.pump();
+    expect(find.byIcon(Icons.music_note), findsNothing);
+    await g.moveBy(const Offset(3, 2));
+    await tester.pump();
+    expect(find.byIcon(Icons.music_note), findsNothing);
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.music_note), findsNothing);
+  });
+
+  testWidgets('the drag label shows once the pointer really moves', (tester) async {
+    await pump(tester, {});
+    final g = await tester.startGesture(tester.getCenter(find.text('Song 2')), kind: PointerDeviceKind.mouse);
+    await g.moveBy(const Offset(-12, 0));
+    await tester.pump();
+    expect(find.byIcon(Icons.music_note), findsOneWidget);
+    await g.up();
+    await tester.pumpAndSettle();
   });
 
   test('drop messages', () {
