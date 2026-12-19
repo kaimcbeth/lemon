@@ -423,6 +423,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _showContextMenu(Offset position, {String? artist}) async {
     final targets = _selectedTracks;
     if (targets.isEmpty) return;
+    final extras = targets.length > 1 ? extraCopies(findDuplicates(targets)) : const <Track>[];
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     final choice = await showMenu<String>(
       context: context,
@@ -445,6 +446,11 @@ class _HomeScreenState extends State<HomeScreen> {
         const PopupMenuDivider(),
         if (Platform.isMacOS) const PopupMenuItem(value: 'reveal', child: Text('Show in Finder')),
         if (Platform.isWindows) const PopupMenuItem(value: 'reveal', child: Text('Show in File Explorer')),
+        if (extras.isNotEmpty)
+          PopupMenuItem(
+            value: 'dupes',
+            child: Text('Remove ${extras.length} Duplicate${extras.length == 1 ? '' : 's'}…'),
+          ),
         PopupMenuItem(
           value: 'trash',
           child: Row(children: [
@@ -491,6 +497,8 @@ class _HomeScreenState extends State<HomeScreen> {
       case 'rmpl':
         lib.removeFromPlaylist(_playlist!, targets);
         setState(_selected.clear);
+      case 'dupes':
+        await _trashDuplicates(extras);
       case 'trash':
         await _trash(targets);
     }
@@ -564,14 +572,25 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<bool> _confirmTrash(List<Track> targets) async {
+  /// Moves [extras] (from [extraCopies]) to the Trash after one prompt, keeping one copy of each song.
+  Future<void> _trashDuplicates(List<Track> extras) async {
+    if (extras.isEmpty) return;
+    final ok = await _confirmTrash(extras,
+        title: extras.length == 1 ? 'Remove 1 duplicate?' : 'Remove ${extras.length} duplicates?',
+        intro: 'One copy of each song stays: the one you rated or played most, otherwise the best quality file. ');
+    if (ok) await _trash(extras, ask: false);
+  }
+
+  Future<bool> _confirmTrash(List<Track> targets, {String? title, String intro = ''}) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(targets.length == 1 ? 'Move “${targets.first.title}” to the $trashName?' : 'Move ${targets.length} songs to the $trashName?'),
-        content: Text(Platform.isMacOS || Platform.isWindows
+        title: Text(title ??
+            (targets.length == 1 ? 'Move “${targets.first.title}” to the $trashName?' : 'Move ${targets.length} songs to the $trashName?')),
+        content: Text(intro +
+            (Platform.isMacOS || Platform.isWindows
             ? 'The files go to the $trashName, so you can still get them back from there. A folder left with no music in it goes too.'
-            : 'The files are deleted from this device. A folder left with no music in it is deleted too.'),
+            : 'The files are deleted from this device. A folder left with no music in it is deleted too.')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Move to $trashName')),
@@ -1434,7 +1453,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       else if (_section == Section.downloads)
                         DownloadsView(downloads: widget.downloads, client: widget.client, onReveal: _revealInLibrary)
                       else if (_section == Section.duplicates)
-                        DuplicatesView(library: lib, onTrash: _trash)
+                        DuplicatesView(library: lib, onTrash: _trash, onTrashExtras: _trashDuplicates)
                       else if (_section == Section.timeline)
                         RatingTimelineView(library: lib, onPlay: (t) => player.playList(t)),
                     ]),
