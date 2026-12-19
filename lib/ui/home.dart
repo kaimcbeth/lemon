@@ -120,6 +120,7 @@ class _HomeScreenState extends State<HomeScreen> {
   // Double-click detection.
   DateTime _lastClick = DateTime(0);
   int _lastClickIndex = -1;
+  SortKey? _lastClickColumn;
 
   // Number-key rating: "7" then "." within 2 seconds = 7.5.
   int? _pendingDigit;
@@ -378,12 +379,14 @@ class _HomeScreenState extends State<HomeScreen> {
     final onRating = DragRating.pressedOnRating(e);
     if (!onRating && i == _lastClickIndex && now.difference(_lastClick) < const Duration(milliseconds: 400)) {
       _lastClickIndex = -1;
-      // On an artist, album or genre name it opens that page; anywhere else it plays.
-      if (!_openPageFor(t, TrackTable.pressedColumn(e))) _playFrom(i);
+      // With both clicks on an artist, album or genre name it opens that page; anywhere else it plays.
+      final column = TrackTable.pressedColumn(e);
+      if (column != _lastClickColumn || !_openPageFor(t, column)) _playFrom(i);
       return;
     }
     _lastClick = now;
     _lastClickIndex = onRating ? -1 : i;
+    _lastClickColumn = TrackTable.pressedColumn(e);
     final kb = HardwareKeyboard.instance;
     setState(() {
       if (kb.isShiftPressed && _anchor != null && _anchor! < _view.length) {

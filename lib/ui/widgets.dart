@@ -699,6 +699,18 @@ class TrackTable extends StatelessWidget {
         )
       : cell;
 
+  /// A cell's text. An artist, album or genre name only counts as a link where the name itself is: the blank
+  /// space after it is ordinary row, so double-clicking there plays the song. Hovering the name underlines it.
+  Widget _cellText(SortKey key, String text, TextStyle style, {bool right = false}) {
+    final label = Text(text,
+        maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: right ? TextAlign.right : TextAlign.left, style: style);
+    if (!pageColumns.contains(key) || text.isEmpty) return label;
+    return Align(
+      alignment: right ? Alignment.centerRight : Alignment.centerLeft,
+      child: _pageCell(key, _PageName(text: text, style: style, right: right)),
+    );
+  }
+
   /// How wide the table must be before it scrolls sideways: fixed columns at
   /// their width, columns that share the leftover space at least 60 each.
   double get _minTableWidth {
@@ -824,25 +836,24 @@ class TrackTable extends StatelessWidget {
                                     fontSize: 13, fontWeight: FontWeight.w500, color: isCurrent ? kLemonColor : null)),
                           ),
                         ])
-                      : _pageCell(c.key, Padding(
+                      : Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Text(
+                    child: _cellText(
+                      c.key,
                       c.key == SortKey.albumAverage
                           ? (albumAverages[albumKeyOf(t)]?.toStringAsFixed(1) ?? '')
                           : numberRows && c.key == SortKey.track
                           ? '${i + 1}'
                           : _cell(t, c.key),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: c.right ? TextAlign.right : TextAlign.left,
-                      style: c.key == SortKey.rating
+                      c.key == SortKey.rating
                           ? style.copyWith(color: kLemonColor, fontWeight: FontWeight.w600)
                           // Quiet on purpose: it's about the album, not this song.
                           : c.key == SortKey.albumAverage
                           ? style.copyWith(fontSize: 11, color: Colors.white38)
                           : (isCurrent ? style.copyWith(color: kLemonColor) : style),
+                      right: c.right,
                     ),
-                  )),
+                  ),
                 ),
               ),
             );
@@ -856,6 +867,38 @@ class TrackTable extends StatelessWidget {
       ),
     ]);
   }
+}
+
+/// An artist, album or genre name in a song row: a pointer cursor and an underline on hover show that
+/// double-clicking it opens the page.
+class _PageName extends StatefulWidget {
+  const _PageName({required this.text, required this.style, this.right = false});
+  final String text;
+  final TextStyle style;
+  final bool right;
+
+  @override
+  State<_PageName> createState() => _PageNameState();
+}
+
+class _PageNameState extends State<_PageName> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: Text(
+          widget.text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: widget.right ? TextAlign.right : TextAlign.left,
+          style: _hover
+              ? widget.style.copyWith(decoration: TextDecoration.underline, decorationColor: widget.style.color)
+              : widget.style,
+        ),
+      );
 }
 
 extension on TrackTable {

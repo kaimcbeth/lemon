@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.38",
+    "date": "2026-12-19",
+    "title": "Fewer accidental page jumps",
+    "changes": [
+      "Double-clicking a song to play it no longer jumps to its artist, album or genre unless you double-click right on the name. The blank space after a name now plays the song like the rest of the row.",
+      "Both clicks have to land on the name to open its page, so a double-click that starts elsewhere in the row just plays.",
+      "Names underline and the pointer changes when you hover them, so you can see when a double-click will open a page."
+    ]
+  },
+  {
     "version": "0.37",
     "date": "2026-12-19",
     "title": "Playlist pages and sub-playlists",

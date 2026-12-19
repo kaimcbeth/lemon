@@ -172,4 +172,68 @@ void main() {
     expect(shown('artist-page-name'), song.artist);
     expect(find.byType(SoulseekView), findsNothing);
   });
+
+  testWidgets('double-clicking the blank space beside a name plays the song instead of opening a page',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final dir = Directory.systemTemp.createTempSync('lemon-blank');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'), (_) async => dir.path);
+    final lib = LibraryStore();
+    await tester.runAsync(lib.open);
+    lib.loadDemo(demoTracks());
+    lib.setSetting('onboarded', '1');
+    final client = SoulseekClient(ShareIndex());
+    final player = _RecordingPlayer(lib);
+    await tester.pumpWidget(MaterialApp(
+      home: HomeScreen(
+        library: lib,
+        player: player,
+        client: client,
+        downloads: DownloadManager(client, lib),
+        onSharesChanged: () async {},
+        analyzer: AudioAnalyzer(),
+      ),
+    ));
+    await tester.pump();
+
+    Future<void> doubleClickAt(Offset first, [Offset? second]) async {
+      await tester.tapAt(first);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(second ?? first);
+      await tester.pumpAndSettle();
+    }
+
+    final name = find.descendant(of: find.byType(TrackTable), matching: find.text('Juniper Drive')).first;
+    // The far end of the Artist column, past the end of the name.
+    final column = tester.getRect(find.ancestor(of: find.text('Artist'), matching: find.byType(InkWell)).first);
+    final blank = Offset(column.right - 10, tester.getCenter(name).dy);
+    expect(tester.getRect(name).right, lessThan(blank.dx));
+
+    // Just past the end of the artist's name is ordinary row: the song plays.
+    await doubleClickAt(blank);
+    expect(find.byType(CollectionPage), findsNothing);
+    expect(player.played, hasLength(1));
+
+    // A double-click that starts on the blank space and ends on the name plays too.
+    await doubleClickAt(blank, tester.getCenter(name));
+    expect(find.byType(CollectionPage), findsNothing);
+    expect(player.played, hasLength(2));
+
+    // Both clicks on the name still open the artist's page.
+    await doubleClickAt(tester.getCenter(name));
+    expect(tester.widget<Text>(find.byKey(const ValueKey('artist-page-name'))).data, 'Juniper Drive');
+    expect(player.played, hasLength(2));
+  });
+}
+
+/// Notes which songs were asked to play instead of loading any audio.
+class _RecordingPlayer extends PlayerController {
+  _RecordingPlayer(super.library);
+  final played = <Track>[];
+
+  @override
+  Future<void> playList(List<Track> tracks, [int? start]) async => played.add(tracks[start ?? 0]);
 }
