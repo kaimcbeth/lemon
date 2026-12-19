@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.36",
+    "version": "0.37",
     "date": "2026-12-19",
     "title": "Playlist pages and sub-playlists",
     "changes": [
@@ -10,6 +10,15 @@
       "Add a note to any song in a playlist (hover the song and click + Add a note). It shows under the song, and in the now playing bar while it plays.",
       "Drag songs up and down to reorder a playlist, or from one sub-playlist to another to move them, notes and all.",
       "In the plain list view, a playlist's # column now counts its own order instead of showing album track numbers."
+    ]
+  },
+  {
+    "version": "0.36",
+    "date": "2026-12-19",
+    "title": "Resize the sidebar",
+    "changes": [
+      "Drag the line between the sidebar and the library to make the sidebar wider or narrower. Long playlist names have room to show in full.",
+      "Lemon remembers the width next time. Double-click the line to put it back to the usual size."
     ]
   },
   {

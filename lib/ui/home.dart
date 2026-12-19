@@ -96,6 +96,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Row height in the Tracks view (its Size slider): the covers are this minus a little.
   double _trackRowHeight = kBigRowHeight;
   double _gridShare = 0.62; // how much of the height the grid gets
+  double _sidebarWidth = kDefaultSidebarWidth;
   final _columnLayout = <TrackColumns, ColumnLayout>{}; // column order and hidden columns, per table
   final _hScroll = <TrackColumns, ScrollController>{};
   final _saveColumns = <TrackColumns, Timer>{};
@@ -141,6 +142,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _trackRowHeight = (double.tryParse(lib.getSetting('tracks_row_height') ?? '') ?? kBigRowHeight)
         .clamp(kMinTrackRowHeight, kMaxTrackRowHeight);
     _gridShare = (double.tryParse(lib.getSetting('album_grid_share') ?? '') ?? _gridShare).clamp(0.2, 0.85);
+    _sidebarWidth = (double.tryParse(lib.getSetting('sidebar_width') ?? '') ?? kDefaultSidebarWidth)
+        .clamp(kMinSidebarWidth, kMaxSidebarWidth);
     for (final c in TrackColumns.values) {
       _columnLayout[c] = ColumnLayout.parse(c, lib.getSetting(columnOrderSettingKey(c)));
     }
@@ -814,6 +817,7 @@ class _HomeScreenState extends State<HomeScreen> {
       lib.setSetting('album_cover_size', _coverSize.toStringAsFixed(0));
       lib.setSetting('album_grid_share', _gridShare.toStringAsFixed(3));
       lib.setSetting('tracks_row_height', _trackRowHeight.toStringAsFixed(0));
+      lib.setSetting('sidebar_width', _sidebarWidth.toStringAsFixed(0));
     });
   }
 
@@ -1341,7 +1345,7 @@ class _HomeScreenState extends State<HomeScreen> {
               Expanded(
                 child: Row(children: [
                   SizedBox(
-                    width: 200,
+                    width: _sidebarWidth,
                     child: Sidebar(
                       library: lib,
                       onChooseFolder: _chooseFolder,
@@ -1369,7 +1373,28 @@ class _HomeScreenState extends State<HomeScreen> {
                       soulseekConnected: widget.client.isConnected,
                     ),
                   ),
-                  const VerticalDivider(width: 1),
+                  // Drag this line to make the sidebar wider or narrower; double-click it to put it back.
+                  MouseRegion(
+                    cursor: SystemMouseCursors.resizeColumn,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      // The sidebar starts at the window's left edge, so its width is just where the pointer is: the line
+                      // stays under the pointer even after it hits a limit and comes back.
+                      onHorizontalDragUpdate: (d) => setState(
+                        () => _sidebarWidth = d.globalPosition.dx.clamp(kMinSidebarWidth, kMaxSidebarWidth),
+                      ),
+                      onHorizontalDragEnd: (_) => _saveViewSettings(),
+                      onDoubleTap: () {
+                        setState(() => _sidebarWidth = kDefaultSidebarWidth);
+                        _saveViewSettings();
+                      },
+                      child: Container(
+                        width: 5,
+                        alignment: Alignment.center,
+                        child: const VerticalDivider(width: 1, thickness: 1),
+                      ),
+                    ),
+                  ),
                   Expanded(
                     child: Stack(fit: StackFit.expand, children: [
                       // The library stays built (just hidden) while another page is open, so its scroll position,

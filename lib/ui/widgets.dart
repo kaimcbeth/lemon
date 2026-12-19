@@ -992,6 +992,11 @@ bool isSecondaryClick(PointerDownEvent e) => (e.buttons & kSecondaryMouseButton)
 
 enum Section { music, playlist, timeline, duplicates, soulseek, downloads }
 
+/// How wide the main sidebar starts out, and how far dragging its edge can take it.
+const kDefaultSidebarWidth = 200.0;
+const kMinSidebarWidth = 150.0;
+const kMaxSidebarWidth = 420.0;
+
 class Sidebar extends StatelessWidget {
   const Sidebar({
     super.key,
