@@ -963,7 +963,7 @@ class _ReorderableHeader extends StatelessWidget {
           decoration: BoxDecoration(
             border: moving == null ? null : Border(left: after ? BorderSide.none : bar, right: after ? bar : BorderSide.none),
           ),
-          child: Draggable<SortKey>(
+          child: SlopDraggable<SortKey>(
             data: col.key,
             axis: Axis.horizontal,
             dragAnchorStrategy: pointerDragAnchorStrategy,
