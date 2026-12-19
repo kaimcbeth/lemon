@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.38",
+    "date": "2026-12-19",
+    "title": "Open an album from an artist's or genre's page",
+    "changes": [
+      "Double-click an album in the row of albums on an artist's or genre's page to open that album's own page. Back takes you to where you were.",
+      "To play the whole album, use Play on its page, or right-click the cover."
+    ]
+  },
+  {
     "version": "0.37",
     "date": "2026-12-19",
     "title": "Playlist pages and sub-playlists",

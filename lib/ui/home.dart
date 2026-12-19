@@ -1106,7 +1106,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (_scroll.hasClients) _scroll.jumpTo(0);
         _focus.requestFocus();
       },
-      onPlayAlbum: (al) => player.playList(al.tracks),
+      onOpenAlbum: (al) => _openPage(PageKind.album, al.key),
       onAlbumMenu: (al, position) => songsMenu(al.tracks, position, albumKey: al.key),
       onBack: _closePage,
       backLabel: _pageBackLabel,

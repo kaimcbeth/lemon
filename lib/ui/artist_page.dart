@@ -1,5 +1,5 @@
 // A whole page for one artist, album or genre. Opened by double-clicking an artist in the Artists view, a genre in
-// the Genres view, or an artist, album or genre name in any song list.
+// the Genres view, an album in an artist's or genre's row of albums, or an artist, album or genre name in any song list.
 // The top has a big picture and the numbers; artists and genres then get a row of their albums; the songs go
 // underneath. (The song list itself is the same table as everywhere else, built in home.dart.)
 import 'package:flutter/material.dart';
@@ -78,7 +78,7 @@ class CollectionPage extends StatefulWidget {
     this.albums = const [],
     this.selectedAlbum,
     this.onSelectAlbum,
-    this.onPlayAlbum,
+    this.onOpenAlbum,
     this.onAlbumMenu,
     required this.onBack,
     this.backLabel = 'Back',
@@ -102,7 +102,8 @@ class CollectionPage extends StatefulWidget {
   /// The album whose songs are listed, or null for all of them.
   final String? selectedAlbum;
   final ValueChanged<Album?>? onSelectAlbum;
-  final ValueChanged<Album>? onPlayAlbum;
+  /// Double-click on an album in the row: opens the album's own page.
+  final ValueChanged<Album>? onOpenAlbum;
   final void Function(Album album, Offset position)? onAlbumMenu;
 
   /// Back to where the page was opened from; [backLabel] names that place.
@@ -146,7 +147,7 @@ class _CollectionPageState extends State<CollectionPage> {
     final now = DateTime.now();
     if (_lastClickKey == a.key && now.difference(_lastClick) < const Duration(milliseconds: 400)) {
       _lastClickKey = null;
-      widget.onPlayAlbum?.call(a);
+      widget.onOpenAlbum?.call(a);
       return;
     }
     _lastClick = now;
