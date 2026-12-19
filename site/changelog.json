@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.35",
+    "date": "2026-12-19",
+    "title": "Remove duplicates in one go",
+    "changes": [
+      "Right-click an album, or a set of songs, that has the same song more than once and choose Remove Duplicates to move every extra copy to the Trash at once.",
+      "The Duplicates page has the same button for your whole library.",
+      "One copy of each song stays: the one you rated, then the one you've played most, then the better quality file, then the one added first."
+    ]
+  },
+  {
     "version": "0.34",
     "date": "2026-12-18",
     "title": "Drag songs into playlists",

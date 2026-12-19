@@ -231,14 +231,47 @@ List<List<Track>> findDuplicates(List<Track> tracks) {
   return out;
 }
 
+/// The copy of a duplicate group worth keeping: the one you rated, then the one
+/// you've played most, then the better-quality file, then the one added first.
+Track keeperOf(List<Track> group) {
+  final sorted = [...group]..sort((a, b) {
+      final r = (b.rating ?? -1).compareTo(a.rating ?? -1);
+      if (r != 0) return r;
+      final p = b.playCount.compareTo(a.playCount);
+      if (p != 0) return p;
+      final q = b.bitrate.compareTo(a.bitrate);
+      if (q != 0) return q;
+      final d = a.dateAdded.compareTo(b.dateAdded);
+      if (d != 0) return d;
+      // "Song.mp3" over "Song 1.mp3" or "Song (2).mp3".
+      final l = a.path.length.compareTo(b.path.length);
+      return l != 0 ? l : a.path.compareTo(b.path);
+    });
+  return sorted.first;
+}
+
+/// Every copy in [groups] except the one [keeperOf] keeps.
+List<Track> extraCopies(List<List<Track>> groups) {
+  final out = <Track>[];
+  for (final g in groups) {
+    final keep = keeperOf(g);
+    out.addAll(g.where((t) => t.id != keep.id));
+  }
+  return out;
+}
+
 class DuplicatesView extends StatelessWidget {
-  const DuplicatesView({super.key, required this.library, required this.onTrash});
+  const DuplicatesView({super.key, required this.library, required this.onTrash, required this.onTrashExtras});
   final LibraryStore library;
   final Future<void> Function(List<Track>) onTrash;
+
+  /// Moves every extra copy to the Trash, keeping one of each song.
+  final Future<void> Function(List<Track>) onTrashExtras;
 
   @override
   Widget build(BuildContext context) {
     final groups = findDuplicates(library.tracks);
+    final extras = extraCopies(groups);
     const dim = TextStyle(fontSize: 11, color: Colors.white38);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
@@ -247,6 +280,16 @@ class DuplicatesView extends StatelessWidget {
           const Text('Duplicates', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
           const SizedBox(width: 12),
           Text('${groups.length} songs appear more than once', style: const TextStyle(color: Colors.white54, fontSize: 12)),
+          const Spacer(),
+          if (extras.isNotEmpty)
+            Tooltip(
+              message: 'Keeps the copy you rated or played most, else the best quality one',
+              child: FilledButton.tonalIcon(
+                icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                label: Text('Remove ${extras.length} Duplicate${extras.length == 1 ? '' : 's'}…'),
+                onPressed: () => onTrashExtras(extras),
+              ),
+            ),
         ]),
       ),
       const Divider(height: 1),
