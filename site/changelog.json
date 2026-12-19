@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.36",
+    "date": "2026-12-19",
+    "title": "Resize the sidebar",
+    "changes": [
+      "Drag the line between the sidebar and the library to make the sidebar wider or narrower. Long playlist names have room to show in full.",
+      "Lemon remembers the width next time. Double-click the line to put it back to the usual size."
+    ]
+  },
+  {
     "version": "0.35",
     "date": "2026-12-19",
     "title": "Remove duplicates in one go",
