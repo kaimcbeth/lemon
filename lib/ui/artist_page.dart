@@ -4,6 +4,7 @@
 // underneath. (The song list itself is the same table as everywhere else, built in home.dart.)
 import 'package:flutter/material.dart';
 
+import '../id3.dart';
 import '../library.dart';
 import 'album_grid.dart';
 import 'art_drop.dart';
@@ -91,6 +92,8 @@ class CollectionPage extends StatefulWidget {
     this.onArt,
     required this.songs,
     this.newSince,
+    this.minRating,
+    this.onMinRating,
   });
 
   final PageKind kind;
@@ -126,6 +129,10 @@ class CollectionPage extends StatefulWidget {
   /// The song table (and anything under it).
   final Widget songs;
   final int? newSince;
+
+  /// The quick filter over the songs (artists and genres): only songs rated at least this, or null for all of them.
+  final double? minRating;
+  final ValueChanged<double?>? onMinRating;
 
   @override
   State<CollectionPage> createState() => _CollectionPageState();
@@ -372,23 +379,36 @@ class _CollectionPageState extends State<CollectionPage> {
 
   Widget _songsBar() {
     final sel = widget.albums.where((x) => x.key == widget.selectedAlbum).firstOrNull;
-    final n = sel?.tracks.length ?? widget.collection.tracks.length;
+    final songs = sel?.tracks ?? widget.collection.tracks;
+    final min = widget.minRating;
+    final n = songs.length;
+    final shown = min == null ? n : songs.where((t) => passesMinRating(t, min)).length;
     return Container(
-      height: 32,
+      height: 36,
       color: const Color(0xFF262628),
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Row(children: [
-        Text(sel == null ? 'All songs' : sel.title, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+        Flexible(
+          child: Text(sel == null ? 'All songs' : sel.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+        ),
         const SizedBox(width: 8),
-        Text(_plural(n, 'song'), style: const TextStyle(fontSize: 11.5, color: Colors.white38)),
-        const Spacer(),
-        if (sel != null)
+        Text(min == null ? _plural(n, 'song') : '$shown of ${_plural(n, 'song')}',
+            key: ValueKey('$_prefix-page-song-count'), style: const TextStyle(fontSize: 11.5, color: Colors.white38)),
+        if (sel != null) ...[
+          const SizedBox(width: 6),
           TextButton(
             key: ValueKey('$_prefix-page-all-songs'),
             onPressed: () => widget.onSelectAlbum?.call(null),
             style: TextButton.styleFrom(minimumSize: const Size(0, 24), textStyle: const TextStyle(fontSize: 12)),
             child: const Text('Show all songs'),
           ),
+        ],
+        const Spacer(),
+        if (widget.onMinRating != null)
+          RatingQuickFilter(keyPrefix: _prefix, value: min, onChanged: widget.onMinRating!),
       ]),
     );
   }
@@ -428,5 +448,76 @@ class _ArtistLinkState extends State<_ArtistLink> {
             )),
       ),
     );
+  }
+}
+
+/// The ratings the quick filter offers, lowest first.
+const kQuickFilterRatings = [7.5, 8.0, 9.0];
+
+/// Whether [t] stays in a list filtered to songs rated [min] or higher. Unrated songs never do.
+bool passesMinRating(Track t, double min) => (t.rating ?? -1) >= min;
+
+/// A small segmented switch over a page's songs: All, 7.5+, 8+ or 9+. Click the chosen one again to go back to All.
+class RatingQuickFilter extends StatelessWidget {
+  const RatingQuickFilter({super.key, required this.value, required this.onChanged, this.keyPrefix = 'page'});
+
+  /// The lowest rating shown, or null for every song.
+  final double? value;
+  final ValueChanged<double?> onChanged;
+  final String keyPrefix;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget segment(double? r) {
+      final on = r == value;
+      final label = r == null ? 'All' : '${formatRating(r)}+';
+      return Tooltip(
+        message: r == null ? 'Show every song' : 'Show only songs rated ${formatRating(r)} or higher',
+        waitDuration: const Duration(milliseconds: 500),
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            key: ValueKey('$keyPrefix-min-rating-${r == null ? 'all' : formatRating(r)}'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onChanged(on ? null : r),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              curve: Curves.easeOut,
+              height: 22,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: on ? kLemonColor : Colors.transparent,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Text(label,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                    color: on ? Colors.black87 : Colors.white60,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  )),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(Icons.star_rounded, size: 14, color: value == null ? Colors.white38 : kLemonColor),
+      const SizedBox(width: 6),
+      Container(
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1C1C1E),
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(color: Colors.white12),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          segment(null),
+          for (final r in kQuickFilterRatings) segment(r),
+        ]),
+      ),
+    ]);
   }
 }

@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.46",
+    "date": "2026-12-20",
+    "title": "Show only your top-rated songs",
+    "changes": [
+      "On an artist's or genre's page, the bar above the songs has a quick filter: All, 7.5+, 8+ or 9+. Pick one to see only the songs rated that high or higher. Click it again (or All) to see every song.",
+      "The bar shows how many songs pass, for example \"4 of 9 songs\". Play and Shuffle play just those songs.",
+      "The filter stays set as you move from one artist or genre to the next. An album's page always shows the whole album."
+    ]
+  },
+  {
     "version": "0.45",
     "date": "2026-12-20",
     "title": "Jump to an artist or album from a playlist",
