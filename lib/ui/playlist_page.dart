@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../library.dart';
 import '../playlists.dart';
 import 'album_grid.dart';
+import 'art_drop.dart';
 import 'playlists_ui.dart';
 import 'track_drag.dart';
 import 'widgets.dart';
@@ -22,7 +23,14 @@ String _duration(List<Track> tracks) {
   return h > 0 ? '$h h $m min' : '$m min';
 }
 
-/// The facts under a playlist's name, e.g. "4 sub-playlists · 62 songs · 4 h 3 min · 12 notes".
+/// The plain average of [tracks]' ratings, e.g. "avg 8.3", or '' when none are rated.
+String _average(List<Track> tracks) {
+  final rated = [for (final t in tracks) if (t.rating != null) t.rating!];
+  if (rated.isEmpty) return '';
+  return 'avg ${(rated.reduce((a, b) => a + b) / rated.length).toStringAsFixed(1)}';
+}
+
+/// The facts under a playlist's name, e.g. "4 sub-playlists · 62 songs · 4 h 3 min · avg 8.3 · 12 notes".
 String playlistFacts(LibraryStore lib, Playlist pl) {
   final tracks = lib.tracksFor(pl);
   final subs = childPlaylists(pl.id, lib.playlists).length;
@@ -31,6 +39,7 @@ String playlistFacts(LibraryStore lib, Playlist pl) {
     if (subs > 0) _plural(subs, 'sub-playlist'),
     _plural(tracks.length, 'song'),
     if (_duration(tracks) case final d when d.isNotEmpty) d,
+    if (_average(tracks) case final r when r.isNotEmpty) r,
     if (notes > 0) _plural(notes, 'note'),
   ].join(' · ');
 }
@@ -558,9 +567,17 @@ class _Hero extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.fromLTRB(32, 28, 32, 22),
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          // Click for the details; drop a picture on it, or right-click → Paste, to change it.
           GestureDetector(
             onTap: onDetails,
-            child: PlaylistPicture(library: library, playlist: pl, width: 190, height: 190, grid: 3),
+            child: ArtDropZone(
+              onArt: (art) async => library.setPlaylistPhoto(pl, await art.toTempFile()),
+              extraMenu: [
+                ('Choose Picture…', onDetails),
+                if (pl.photo != null) ('Remove Picture', () => library.setPlaylistPhoto(pl, null)),
+              ],
+              child: PlaylistPicture(library: library, playlist: pl, width: 190, height: 190, grid: 3),
+            ),
           ),
           const SizedBox(width: 28),
           Expanded(
