@@ -608,7 +608,8 @@ class _HomeScreenState extends State<HomeScreen> {
             : 'The files are deleted from this device. A folder left with no music in it is deleted too.')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Move to $trashName')),
+          // Focused from the start, so Enter (or Space) moves the files, as in Finder.
+          FilledButton(autofocus: true, onPressed: () => Navigator.pop(ctx, true), child: Text('Move to $trashName')),
         ],
       ),
     );
