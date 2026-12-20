@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../library.dart';
+import 'art_drop.dart';
 import 'artist_photo.dart';
 import 'confetti.dart';
 import 'track_drag.dart';
@@ -264,6 +265,7 @@ class AlbumGrid extends StatefulWidget {
     required this.coverSize,
     required this.onCoverSize,
     this.newSince,
+    this.onArt,
   });
 
   final List<Album> albums;
@@ -285,6 +287,9 @@ class AlbumGrid extends StatefulWidget {
 
   /// Albums added after this (milliseconds) that nobody has played yet get a small "new" dot. Null: no dots.
   final int? newSince;
+
+  /// A picture dropped on an album's cover: that album's new artwork. Null: covers don't take drops.
+  final void Function(Album album, PickedArt art)? onArt;
 
   @override
   State<AlbumGrid> createState() => _AlbumGridState();
@@ -447,6 +452,7 @@ class _AlbumGridState extends State<AlbumGrid> {
                           rating: ratingBadge(a),
                           detail: a.isArtist ? artistSummary(a) : (a.isGenre ? genreSummary(a) : null),
                           detailMuted: true,
+                          onArt: widget.onArt == null || a.isGroup ? null : (art) => widget.onArt!(a, art),
                         ),
                       );
                       // Drag a cover (or several selected ones) onto a playlist to add all their songs.
@@ -608,7 +614,8 @@ class AlbumTile extends StatefulWidget {
       this.detail,
       this.detailMuted = false,
       this.isNew = false,
-      this.rating});
+      this.rating,
+      this.onArt});
   final Album album;
   final double size;
   final bool selected;
@@ -624,6 +631,9 @@ class AlbumTile extends StatefulWidget {
 
   /// Grey instead of lemon (for counts rather than ratings).
   final bool detailMuted;
+
+  /// A picture dropped on the cover: the album's new artwork. Null: drops aren't taken.
+  final ValueChanged<PickedArt>? onArt;
 
   @override
   State<AlbumTile> createState() => _AlbumTileState();
@@ -764,6 +774,13 @@ class _AlbumTileState extends State<AlbumTile> with SingleTickerProviderStateMix
                 child: Stack(key: _coverKey, children: [
                   if (a.isGenre)
                     CoverMosaic(album: a, size: s)
+                  else if (widget.onArt != null)
+                    ArtDropZone(
+                      onArt: widget.onArt!,
+                      contextMenu: false, // The album's own menu has Paste Artwork.
+                      radius: 3,
+                      child: ArtworkThumb(path: a.coverPath, size: s, radius: 3, placeholder: CoverPlaceholder(album: a, size: s)),
+                    )
                   else
                     ArtworkThumb(path: a.coverPath, size: s, radius: 3, placeholder: CoverPlaceholder(album: a, size: s)),
                   if (widget.isNew)

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../library.dart';
 import 'album_grid.dart';
+import 'art_drop.dart';
 import 'artist_photo.dart';
 import 'track_drag.dart';
 import 'widgets.dart';
@@ -87,6 +88,7 @@ class CollectionPage extends StatefulWidget {
     this.onMenu,
     this.menuTooltip = 'More',
     this.onOpenArtist,
+    this.onArt,
     required this.songs,
     this.newSince,
   });
@@ -117,6 +119,9 @@ class CollectionPage extends StatefulWidget {
 
   /// On an album's page: open its artist's page (their name under the title).
   final VoidCallback? onOpenArtist;
+
+  /// On an album's page: a picture dropped on the cover becomes the album's artwork.
+  final ValueChanged<PickedArt>? onArt;
 
   /// The song table (and anything under it).
   final Widget songs;
@@ -179,7 +184,14 @@ class _CollectionPageState extends State<CollectionPage> {
             decoration: const BoxDecoration(boxShadow: [
               BoxShadow(color: Colors.black54, blurRadius: 14, offset: Offset(0, 4)),
             ]),
-            child: ArtworkThumb(path: a.coverPath, size: size, radius: 4),
+            child: widget.onArt == null
+                ? ArtworkThumb(path: a.coverPath, size: size, radius: 4)
+                : ArtDropZone(
+                    onArt: widget.onArt!,
+                    contextMenu: false, // The album's own menu has Paste Artwork.
+                    radius: 4,
+                    child: ArtworkThumb(path: a.coverPath, size: size, radius: 4),
+                  ),
           ),
         PageKind.genre => Container(
             decoration: const BoxDecoration(boxShadow: [

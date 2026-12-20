@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../library.dart';
 import '../playlists.dart';
+import 'art_drop.dart';
 import 'track_drag.dart';
 import 'widgets.dart';
 
@@ -477,6 +478,11 @@ class _DetailsDialogState extends State<_DetailsDialog> {
     if (path != null) setState(() => _photo = path);
   }
 
+  Future<void> _useArt(PickedArt art) async {
+    final path = await art.toTempFile();
+    if (mounted) setState(() => _photo = path);
+  }
+
   Future<void> _save() async {
     final pl = widget.playlist;
     final name = _name.text.trim().isEmpty ? pl.name : _name.text.trim();
@@ -488,27 +494,34 @@ class _DetailsDialogState extends State<_DetailsDialog> {
   @override
   Widget build(BuildContext context) {
     final shown = _photo == null ? widget.playlist.photo : (_photo!.isEmpty ? null : _photo);
-    return AlertDialog(
+    return ArtPasteShortcut(
+        onArt: _useArt,
+        child: AlertDialog(
       title: const Text('Playlist Details'),
       content: SizedBox(
         width: 520,
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Column(children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                width: 150,
-                height: 150,
-                color: Colors.white10,
-                child: shown == null
-                    ? const Icon(Icons.add_photo_alternate_outlined, size: 40, color: Colors.white38)
-                    : Image.file(File(shown),
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: Colors.white38)),
+            ArtDropZone(
+              onArt: _useArt,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  width: 150,
+                  height: 150,
+                  color: Colors.white10,
+                  child: shown == null
+                      ? const Icon(Icons.add_photo_alternate_outlined, size: 40, color: Colors.white38)
+                      : Image.file(File(shown),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: Colors.white38)),
+                ),
               ),
             ),
             const SizedBox(height: 6),
             TextButton(onPressed: _choose, child: Text(shown == null ? 'Choose Picture…' : 'Change Picture…')),
+            if (canPasteArt)
+              const Text('or drop or paste one', style: TextStyle(fontSize: 11, color: Colors.white38)),
             if (shown != null) TextButton(onPressed: () => setState(() => _photo = ''), child: const Text('Remove')),
           ]),
           const SizedBox(width: 18),
@@ -538,7 +551,7 @@ class _DetailsDialogState extends State<_DetailsDialog> {
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
         FilledButton(onPressed: _save, child: const Text('Save')),
       ],
-    );
+    ));
   }
 }
 

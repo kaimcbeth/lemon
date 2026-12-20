@@ -20,6 +20,10 @@ Rating progress: a ring on each album cover fills as you rate its songs, and the
 
 Albums: Cmd-click (Ctrl-click on Windows) a cover to select more than one album, Shift-click to select a run of them; the songs underneath are all of theirs.
 
+## Artwork
+
+Drop a picture on an album's cover (in the grid or on its page), or right-click songs or albums → **Paste Artwork**, to make it their artwork. With songs selected, `Cmd+V` (`Ctrl+V` on Windows) does the same. A playlist's picture works the same way: drop on it, right-click → Paste, or `Cmd+V` with the playlist open and no songs selected. The Edit Info and Playlist Details boxes take drops, right-click → Paste and `Cmd+V` too. A picture can be a file, an image copied from a browser, or a copied image link.
+
 ## Genres
 
 Right-click songs or albums → **Fetch Genres…** finds one genre per album and puts it on every song on that album. It uses MusicBrainz's voted genres first, fills gaps with Last.fm's top tags (only those on MusicBrainz's official genre list), and settles ties with Discogs styles. Last.fm and Discogs need a free key each, entered in Settings → Genres. Nothing is written until you press Apply.
