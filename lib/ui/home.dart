@@ -14,8 +14,10 @@ import '../library.dart';
 import '../player.dart';
 import '../playlists.dart';
 import '../soulseek/client.dart';
+import '../tags.dart';
 import '../visualizer.dart';
 import 'album_grid.dart';
+import 'art_drop.dart';
 import 'artist_page.dart';
 import 'artist_photo.dart';
 import 'playlist_page.dart';
@@ -320,6 +322,75 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// Files and folders dragged onto the window from Finder.
+  Future<void> _pastePlaylistPicture(Playlist pl) async {
+    final art = await artFromClipboard();
+    if (!mounted) return;
+    if (art == null) {
+      _say('Copy a picture first (or drop one on the playlist\'s picture).');
+      return;
+    }
+    await lib.setPlaylistPhoto(pl, await art.toTempFile());
+  }
+
+  void _dragOver(Offset global) {
+    final overArt = ArtDrops.hover(global);
+    final music = !overArt && (ModalRoute.of(context)?.isCurrent ?? true);
+    if (music != _dragging) setState(() => _dragging = music);
+  }
+
+  /// Puts [art] on [songs] as their artwork.
+  Future<void> _setArtwork(List<Track> songs, PickedArt art) async {
+    if (songs.isEmpty) return;
+    final paths = songs.map((t) => t.path).toList();
+    _say('Setting artwork…');
+    final failed = await writeFieldsInBackground([for (final p in paths) (p, const <String, String>{})],
+        picture: art.bytes, pictureMime: art.mime);
+    await lib.addFiles(paths);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    final n = paths.length - failed;
+    _say(failed == 0
+        ? 'New artwork on ${n == 1 ? 'the song' : 'all $n songs'}.'
+        : "Couldn't save the artwork to $failed file${failed == 1 ? '' : 's'}.");
+  }
+
+  /// Cmd+V, or Paste Artwork in the menu: the copied picture becomes the artwork of [songs]. Asks first
+  /// when they're on more than one album.
+  Future<void> _pasteArtwork(List<Track> songs) async {
+    final art = await artFromClipboard();
+    if (!mounted) return;
+    if (art == null) {
+      _say('Copy a picture first (or drop one on a cover).');
+      return;
+    }
+    final albums = songs.map(albumKeyOf).toSet().length;
+    if (albums > 1) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Use this picture for $albums albums?'),
+          content: SizedBox(
+            width: 360,
+            child: Row(children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: Image.memory(art.bytes, width: 72, height: 72, fit: BoxFit.cover),
+              ),
+              const SizedBox(width: 14),
+              Expanded(child: Text('It becomes the artwork of all ${songs.length} selected songs.')),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Use Picture')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    await _setArtwork(songs, art);
+  }
+
   Future<void> _onDrop(List<String> paths) async {
     if (paths.isEmpty) return;
     if (lib.musicFolder == null) {
@@ -447,6 +518,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const PopupMenuItem(value: 'clear', child: Text('Clear Rating')),
         const PopupMenuDivider(),
         PopupMenuItem(value: 'edit', child: Text(targets.length > 1 ? 'Edit Info for ${targets.length} Songs…' : 'Edit Info…')),
+        if (canPasteArt) const PopupMenuItem(value: 'pasteart', child: Text('Paste Artwork')),
         const PopupMenuItem(value: 'genre', child: Text('Set Genre…')),
         const PopupMenuItem(value: 'fetchgenre', child: Text('Fetch Genres…')),
         const PopupMenuItem(value: 'mb', child: Text('Match with MusicBrainz…')),
@@ -496,6 +568,8 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       case 'edit':
         await showTagEditor(context, lib, targets);
+      case 'pasteart':
+        await _pasteArtwork(targets);
       case 'genre':
         await showGenreDialog(context, lib, targets);
       case 'fetchgenre':
@@ -706,6 +780,18 @@ class _HomeScreenState extends State<HomeScreen> {
       });
       return KeyEventResult.handled;
     }
+    // Cmd+V: a copied picture becomes the selected songs' artwork, or with no songs picked, the open playlist's picture.
+    if (k == LogicalKeyboardKey.keyV &&
+        canPasteArt &&
+        (HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isControlPressed)) {
+      final s = _selectedTracks;
+      if (s.isNotEmpty) {
+        _pasteArtwork(s);
+      } else if (_playlist != null) {
+        _pastePlaylistPicture(_playlist!);
+      }
+      return KeyEventResult.handled;
+    }
     if (k == LogicalKeyboardKey.keyI && (HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isControlPressed)) {
       final s = _selectedTracks;
       if (s.isNotEmpty) showTagEditor(context, lib, s);
@@ -914,6 +1000,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ? _openPage(PageKind.genre, a.title)
                 : player.playList(a.tracks),
             onContextMenu: (a, position) => _albumContextMenu(a, position, albums),
+            onArt: (a, art) => _setArtwork(a.tracks, art),
             sort: _albumSort,
             ascending: _albumAscending,
             onSort: (sort, asc) {
@@ -1126,6 +1213,7 @@ class _HomeScreenState extends State<HomeScreen> {
         PageKind.genre => 'Genre',
       },
       onOpenArtist: ref.kind == PageKind.album ? () => _openPage(PageKind.artist, c.artist) : null,
+      onArt: ref.kind == PageKind.album ? (art) => _setArtwork(c.tracks, art) : null,
       newSince: lib.newSince,
       songs: Column(children: [
         Expanded(child: _trackTable(TrackColumns.albums)),
@@ -1273,11 +1361,21 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       body: DropTarget(
         enable: widget.demo == null,
-        onDragEntered: (_) => setState(() => _dragging = true),
-        onDragExited: (_) => setState(() => _dragging = false),
+        // Over a picture box (an album cover, a playlist's picture, a dialog's artwork) the drop is a
+        // new picture for it; anywhere else in the main window it's music to add.
+        onDragEntered: (d) => _dragOver(d.globalPosition),
+        onDragUpdated: (d) => _dragOver(d.globalPosition),
+        onDragExited: (_) {
+          ArtDrops.clear();
+          setState(() => _dragging = false);
+        },
         onDragDone: (d) {
           setState(() => _dragging = false);
-          _onDrop(d.files.map((f) => f.path).where((p) => p.isNotEmpty).toList());
+          final paths = d.files.map((f) => f.path).where((p) => p.isNotEmpty).toList();
+          if (ArtDrops.drop(d.globalPosition, paths)) return;
+          // A dialog is open over the window: it isn't a place to drop music.
+          if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+          _onDrop(paths);
         },
         child: Stack(children: [
           Positioned.fill(child: _body()),

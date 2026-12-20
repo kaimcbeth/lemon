@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../library.dart';
 import '../playlists.dart';
 import 'album_grid.dart';
+import 'art_drop.dart';
 import 'playlists_ui.dart';
 import 'track_drag.dart';
 import 'widgets.dart';
@@ -566,9 +567,17 @@ class _Hero extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.fromLTRB(32, 28, 32, 22),
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          // Click for the details; drop a picture on it, or right-click → Paste, to change it.
           GestureDetector(
             onTap: onDetails,
-            child: PlaylistPicture(library: library, playlist: pl, width: 190, height: 190, grid: 3),
+            child: ArtDropZone(
+              onArt: (art) async => library.setPlaylistPhoto(pl, await art.toTempFile()),
+              extraMenu: [
+                ('Choose Picture…', onDetails),
+                if (pl.photo != null) ('Remove Picture', () => library.setPlaylistPhoto(pl, null)),
+              ],
+              child: PlaylistPicture(library: library, playlist: pl, width: 190, height: 190, grid: 3),
+            ),
           ),
           const SizedBox(width: 28),
           Expanded(

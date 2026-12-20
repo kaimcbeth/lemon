@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../id3.dart';
 import '../tags.dart';
 import '../library.dart';
+import 'art_drop.dart';
 import 'genre_dialog.dart';
 import 'widgets.dart';
 
@@ -98,6 +99,12 @@ class _TagEditorState extends State<_TagEditor> {
     });
   }
 
+  void _useArt(PickedArt art) => setState(() {
+        _newArt = art.bytes;
+        _newArtMime = art.mime;
+        _removeArt = false;
+      });
+
   Future<void> _save() async {
     final changes = <String, String>{};
     for (final (key, _) in _fields) {
@@ -136,25 +143,34 @@ class _TagEditorState extends State<_TagEditor> {
   @override
   Widget build(BuildContext context) {
     final shownArt = _removeArt ? null : (_newArt ?? _art);
-    return AlertDialog(
+    return ArtPasteShortcut(
+        onArt: _useArt,
+        child: AlertDialog(
       title: Text(many ? 'Edit ${tracks.length} songs' : 'Edit song info'),
       content: SizedBox(
         width: 560,
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Column(children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Container(
-                width: 160,
-                height: 160,
-                color: Colors.white10,
-                child: shownArt == null
-                    ? const Icon(Icons.music_note, size: 60, color: Colors.white24)
-                    : Image.memory(shownArt, fit: BoxFit.cover),
+            ArtDropZone(
+              onArt: _useArt,
+              radius: 6,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Container(
+                  width: 160,
+                  height: 160,
+                  color: Colors.white10,
+                  child: shownArt == null
+                      ? const Icon(Icons.music_note, size: 60, color: Colors.white24)
+                      : Image.memory(shownArt, fit: BoxFit.cover),
+                ),
               ),
             ),
             const SizedBox(height: 6),
             TextButton(onPressed: _pickArt, child: const Text('Choose artwork…')),
+            if (canPasteArt)
+              const Text('or drop or paste a picture',
+                  style: TextStyle(fontSize: 11, color: Colors.white38)),
             if (shownArt != null)
               TextButton(
                 onPressed: () => setState(() {
@@ -190,7 +206,7 @@ class _TagEditorState extends State<_TagEditor> {
               : const Text('Save'),
         ),
       ],
-    );
+    ));
   }
 }
 
