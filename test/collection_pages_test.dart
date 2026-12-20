@@ -154,15 +154,19 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 
-    // So does the album's name (the end of "Artist — Album") and the cover.
+    // So does the album's name (the end of "Artist — Album").
     await doubleClickAt(tester.getTopRight(subtitle) + const Offset(-4, 6));
     expect(shown('album-page-name'), 'Golden Hour Tapes');
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
+
+    // The cover opens a big preview of itself instead; a click anywhere closes it.
     await doubleClickAt(tester.getCenter(find.byKey(const ValueKey('now-playing-cover'))));
-    expect(shown('album-page-name'), 'Golden Hour Tapes');
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    expect(find.byKey(const ValueKey('cover-preview')), findsOneWidget);
+    expect(find.byKey(const ValueKey('album-page-name')), findsNothing);
+    await tester.tapAt(const Offset(20, 500));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('cover-preview')), findsNothing);
 
     // The artist's name (the start of the line) opens the artist's page instead, even from the Search section.
     await tester.tap(find.byIcon(Icons.travel_explore));
