@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.41",
+    "date": "2026-12-20",
+    "title": "Drag the playing song onto a playlist",
+    "changes": [
+      "Grab any part of the bar at the top (the cover, the song's name or the empty space around them) and drag it onto a playlist in the sidebar to add the song that's playing.",
+      "Seeking with the slider, dragging the rating and selecting text in Search work just as before."
+    ]
+  },
+  {
     "version": "0.40",
     "date": "2026-12-20",
     "title": "Drag sub-playlists into any order",
