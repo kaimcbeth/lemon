@@ -570,6 +570,30 @@ class LibraryStore extends ChangeNotifier {
     return true;
   }
 
+  /// Puts [pl] just before (or, with [after], just after) the sub-playlist [beside], in the same parent. [pl] can
+  /// come from anywhere: it moves into that parent if it isn't already there. Refuses a move that would put a
+  /// playlist inside itself, and does nothing beside a top-level playlist (the top level is in name order).
+  bool placePlaylist(Playlist pl, Playlist beside, {bool after = false}) {
+    pl = _current(pl);
+    beside = _current(beside);
+    final parentId = beside.parentId;
+    if (parentId == null || pl.id == beside.id) return false;
+    final parent = playlists.where((p) => p.id == parentId).firstOrNull;
+    if (parent == null || !canNest(pl, parent, playlists)) return false;
+    final siblings = childPlaylists(parentId, playlists).where((s) => s.id != pl.id).toList();
+    final at = siblings.indexWhere((s) => s.id == beside.id);
+    siblings.insert(after ? at + 1 : at, pl);
+    _db.execute('BEGIN');
+    _db.execute('UPDATE playlists SET parent_id = ? WHERE id = ?', [parentId, pl.id]);
+    for (var k = 0; k < siblings.length; k++) {
+      _db.execute('UPDATE playlists SET position = ? WHERE id = ?', [k, siblings[k].id]);
+    }
+    _db.execute('COMMIT');
+    _loadPlaylists();
+    notifyListeners();
+    return true;
+  }
+
   /// Moves a sub-playlist one place earlier ([by] = -1) or later (1) among its parent's.
   void reorderPlaylist(Playlist pl, int by) {
     pl = _current(pl);
