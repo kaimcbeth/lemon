@@ -1,10 +1,18 @@
 [
   {
-    "version": "0.41",
+    "version": "0.42",
     "date": "2026-12-20",
     "title": "Press Enter to move to the Trash",
     "changes": [
       "When Lemon asks whether to move songs to the Trash, press Enter to say yes, or Escape to cancel."
+    ]
+  },
+  {
+    "version": "0.41",
+    "date": "2026-12-20",
+    "title": "Average rating on playlists",
+    "changes": [
+      "A playlist's page now shows the average rating of its rated songs beside its song count and time, e.g. \"62 songs · 4 h 3 min · avg 8.3\". Songs in its sub-playlists count too, and unrated songs are left out."
     ]
   },
   {
