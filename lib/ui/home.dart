@@ -904,6 +904,8 @@ class _HomeScreenState extends State<HomeScreen> {
         SizedBox(
           height: gridHeight,
           child: AlbumGrid(
+            // Remembers how far down the covers were, so coming back from a page (or another view) finds them there.
+            key: PageStorageKey('grid-$_scrollScope-${_gridGroup.name}'),
             albums: albums,
             selected: _gridAlbums,
             onSelect: _selectGridAlbums,
@@ -951,7 +953,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         if (artist != null) _artistHeader(artist),
-        Expanded(child: _trackTable(TrackColumns.albums)),
+        Expanded(child: _libraryTable(TrackColumns.albums)),
         _statusBar(),
       ]);
     });
@@ -1002,7 +1004,8 @@ class _HomeScreenState extends State<HomeScreen> {
       _selected.clear();
       _anchor = null;
     });
-    if (_scroll.hasClients) _scroll.jumpTo(0);
+    // No jump to the top here: the page's list starts there anyway, and jumping the library's list first would make
+    // it forget where it was.
     _focus.requestFocus();
   }
 
@@ -1221,6 +1224,14 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Which list the library is showing (all music or one playlist), so each keeps its own scroll position.
+  String get _scrollScope => _libSection == Section.playlist ? 'playlist-$_playlistId' : 'music';
+
+  /// The library's own song list (not a page's). It remembers how far down it was, so coming back from an artist's,
+  /// album's or genre's page, a playlist or another view puts it back where it was instead of at the top.
+  Widget _libraryTable(TrackColumns columns) =>
+      KeyedSubtree(key: PageStorageKey('songs-$_scrollScope-${columns.name}'), child: _trackTable(columns));
+
   Widget _trackTable(TrackColumns columns) => TrackTable(
         tracks: _view,
         current: player.current,
@@ -1420,7 +1431,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ? Column(children: [
                             _songsToolbar(),
                             const Divider(height: 1),
-                            Expanded(child: _trackTable(TrackColumns.tracks)),
+                            Expanded(child: _libraryTable(TrackColumns.tracks)),
                             _statusBar(),
                           ])
                         : Column(children: [
@@ -1474,7 +1485,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               ]),
                             ),
                             const Divider(height: 1),
-                            Expanded(child: _trackTable(TrackColumns.standard)),
+                            Expanded(child: _libraryTable(TrackColumns.standard)),
                             _statusBar(),
                           ]),
                         ),
