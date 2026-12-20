@@ -26,7 +26,10 @@ void main() {
 
   Playlist byName(String n) => lib.playlists.firstWhere((p) => p.name == n);
 
+  final opened = <String>[];
+
   Future<void> pump(WidgetTester tester, Playlist pl) async {
+    opened.clear();
     await tester.binding.setSurfaceSize(const Size(1200, 1400));
     await tester.pumpWidget(MaterialApp(
       theme: ThemeData.dark(),
@@ -50,6 +53,8 @@ void main() {
             onOpen: (_) {},
             onMenu: (_, __) {},
             onListView: () {},
+            onOpenArtist: (t) => opened.add('artist ${t.artist}'),
+            onOpenAlbum: (t) => opened.add('album ${t.album}'),
           ),
         ),
       ),
@@ -69,6 +74,20 @@ void main() {
     // Rows are numbered in playlist order, not by track number.
     final row = find.byKey(const ValueKey('song-row-4'));
     expect(find.descendant(of: row, matching: find.text('4')), findsOneWidget);
+  });
+
+  testWidgets("clicking a song's artist or album name under its title opens that page", (tester) async {
+    await pump(tester, byName('Uni year 2'));
+    final names = find.byKey(const ValueKey('song-names-3'));
+    expect(find.descendant(of: names, matching: find.text('Artist · Album 3', findRichText: true)), findsOneWidget);
+    await tester.tapAt(tester.getTopLeft(names) + const Offset(4, 6));
+    await tester.pump();
+    await tester.tapAt(tester.getTopRight(names) + const Offset(-4, 6));
+    await tester.pump();
+    // The dot between them is neither.
+    await tester.tapAt(tester.getCenter(names));
+    await tester.pump();
+    expect(opened, ['artist Artist', 'album Album 3']);
   });
 
   test('the facts include the average rating of the rated songs', () {

@@ -4,6 +4,7 @@
 // one sub-playlist to another.
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../library.dart';
@@ -25,7 +26,10 @@ String _duration(List<Track> tracks) {
 
 /// The plain average of [tracks]' ratings, e.g. "avg 8.3", or '' when none are rated.
 String _average(List<Track> tracks) {
-  final rated = [for (final t in tracks) if (t.rating != null) t.rating!];
+  final rated = [
+    for (final t in tracks)
+      if (t.rating != null) t.rating!
+  ];
   if (rated.isEmpty) return '';
   return 'avg ${(rated.reduce((a, b) => a + b) / rated.length).toStringAsFixed(1)}';
 }
@@ -72,6 +76,8 @@ class PlaylistPage extends StatefulWidget {
     required this.onOpen,
     required this.onMenu,
     required this.onListView,
+    this.onOpenArtist,
+    this.onOpenAlbum,
   });
 
   final LibraryStore library;
@@ -97,6 +103,9 @@ class PlaylistPage extends StatefulWidget {
 
   /// Shows the songs as a plain sortable list instead.
   final VoidCallback onListView;
+
+  /// A click on a song's artist or album name, under its title: opens that artist's or album's page.
+  final ValueChanged<Track>? onOpenArtist, onOpenAlbum;
 
   @override
   State<PlaylistPage> createState() => _PlaylistPageState();
@@ -357,6 +366,8 @@ class _PlaylistPageState extends State<PlaylistPage> {
       dropLine: dropHere,
       onRate: (v) => widget.onRate(t, v),
       onNote: owner == null ? null : () => _editNote(owner, t, note ?? ''),
+      onOpenArtist: widget.onOpenArtist == null ? null : () => widget.onOpenArtist!(t),
+      onOpenAlbum: widget.onOpenAlbum == null ? null : () => widget.onOpenAlbum!(t),
     );
     final listened = Listener(
       onPointerDown: (e) => widget.onRowDown(i, e),
@@ -408,6 +419,8 @@ class _SongRow extends StatefulWidget {
     required this.dropLine,
     required this.onRate,
     required this.onNote,
+    this.onOpenArtist,
+    this.onOpenAlbum,
   });
 
   final Track track;
@@ -415,7 +428,7 @@ class _SongRow extends StatefulWidget {
   final String? note;
   final bool canNote, isCurrent, playing, selected, odd, dropLine;
   final ValueChanged<double?> onRate;
-  final VoidCallback? onNote;
+  final VoidCallback? onNote, onOpenArtist, onOpenAlbum;
 
   @override
   State<_SongRow> createState() => _SongRowState();
@@ -465,8 +478,13 @@ class _SongRowState extends State<_SongRow> {
                   style: TextStyle(
                       fontSize: 14, fontWeight: FontWeight.w500, color: widget.isCurrent ? kLemonColor : null)),
               const SizedBox(height: 1),
-              Text([t.artist, if (t.album.isNotEmpty) t.album].join(' · '),
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: quiet),
+              _NameLinks(
+                  key: ValueKey('song-names-${t.id}'),
+                  artist: t.artist,
+                  album: t.album,
+                  style: quiet,
+                  onArtist: widget.onOpenArtist,
+                  onAlbum: widget.onOpenAlbum),
               if (note != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
@@ -511,6 +529,62 @@ class _SongRowState extends State<_SongRow> {
           ),
         ]),
       ),
+    );
+  }
+}
+
+/// "Artist · Album" under a song's title, each name a link to its page: underlined in lemon while the mouse is on it.
+class _NameLinks extends StatefulWidget {
+  const _NameLinks(
+      {super.key, required this.artist, required this.album, required this.style, this.onArtist, this.onAlbum});
+  final String artist, album;
+  final TextStyle style;
+  final VoidCallback? onArtist, onAlbum;
+
+  @override
+  State<_NameLinks> createState() => _NameLinksState();
+}
+
+class _NameLinksState extends State<_NameLinks> {
+  final _artistTap = TapGestureRecognizer(), _albumTap = TapGestureRecognizer();
+
+  /// The name under the mouse: 0 the artist, 1 the album.
+  int? _hover;
+
+  @override
+  void dispose() {
+    _artistTap.dispose();
+    _albumTap.dispose();
+    super.dispose();
+  }
+
+  TextSpan _link(int i, String text, TapGestureRecognizer tap, VoidCallback? onTap) {
+    tap.onTap = onTap;
+    final on = onTap != null && _hover == i;
+    return TextSpan(
+      text: text,
+      recognizer: onTap == null ? null : tap,
+      mouseCursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = i),
+      onExit: (_) => setState(() => _hover = _hover == i ? null : _hover),
+      style: on
+          ? const TextStyle(color: kLemonColor, decoration: TextDecoration.underline, decorationColor: kLemonColor)
+          : null,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final artist = widget.artist, album = widget.album;
+    return Text.rich(
+      TextSpan(children: [
+        if (artist.isNotEmpty) _link(0, artist, _artistTap, widget.onArtist),
+        if (artist.isNotEmpty && album.isNotEmpty) const TextSpan(text: ' · '),
+        if (album.isNotEmpty) _link(1, album, _albumTap, widget.onAlbum),
+      ]),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: widget.style,
     );
   }
 }
