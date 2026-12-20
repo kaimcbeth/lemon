@@ -65,6 +65,9 @@ void main() {
     final all = lib.tracks.where((t) => t.browseArtist == 'Juniper Drive').toList();
     expect(rows(), hasLength(all.length));
 
+    // The filter sits at the far right of the bar above the songs.
+    expect(tester.getRect(find.byKey(const ValueKey('artist-min-rating-9'))).right, greaterThan(1600 - 40));
+
     // 8+ keeps only the songs rated 8 or higher, and the bar says how many of them there are.
     await pick('artist-min-rating-8');
     final eight = all.where((t) => (t.rating ?? 0) >= 8).toList();

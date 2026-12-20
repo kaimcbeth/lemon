@@ -388,25 +388,30 @@ class _CollectionPageState extends State<CollectionPage> {
       color: const Color(0xFF262628),
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Row(children: [
-        Flexible(
-          child: Text(sel == null ? 'All songs' : sel.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+        // The name and count take the room on the left; the quick filter keeps to the far right.
+        Expanded(
+          child: Row(children: [
+            Flexible(
+              child: Text(sel == null ? 'All songs' : sel.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+            ),
+            const SizedBox(width: 8),
+            Text(min == null ? _plural(n, 'song') : '$shown of ${_plural(n, 'song')}',
+                key: ValueKey('$_prefix-page-song-count'),
+                style: const TextStyle(fontSize: 11.5, color: Colors.white38)),
+            if (sel != null) ...[
+              const SizedBox(width: 6),
+              TextButton(
+                key: ValueKey('$_prefix-page-all-songs'),
+                onPressed: () => widget.onSelectAlbum?.call(null),
+                style: TextButton.styleFrom(minimumSize: const Size(0, 24), textStyle: const TextStyle(fontSize: 12)),
+                child: const Text('Show all songs'),
+              ),
+            ],
+          ]),
         ),
-        const SizedBox(width: 8),
-        Text(min == null ? _plural(n, 'song') : '$shown of ${_plural(n, 'song')}',
-            key: ValueKey('$_prefix-page-song-count'), style: const TextStyle(fontSize: 11.5, color: Colors.white38)),
-        if (sel != null) ...[
-          const SizedBox(width: 6),
-          TextButton(
-            key: ValueKey('$_prefix-page-all-songs'),
-            onPressed: () => widget.onSelectAlbum?.call(null),
-            style: TextButton.styleFrom(minimumSize: const Size(0, 24), textStyle: const TextStyle(fontSize: 12)),
-            child: const Text('Show all songs'),
-          ),
-        ],
-        const Spacer(),
         if (widget.onMinRating != null)
           RatingQuickFilter(keyPrefix: _prefix, value: min, onChanged: widget.onMinRating!),
       ]),
