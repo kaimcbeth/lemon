@@ -1,12 +1,21 @@
 [
   {
-    "version": "0.43",
+    "version": "0.44",
     "date": "2026-12-20",
     "title": "The list stays where you left it",
     "changes": [
       "Coming back from an artist's, album's or genre's page now puts the song list back where it was, instead of at the top. This works in Tracks, Albums, Artists, Genres and Browse.",
       "The covers in Albums, Artists and Genres stay scrolled where they were too.",
       "Switching to another view or a playlist and back also keeps your place."
+    ]
+  },
+  {
+    "version": "0.43",
+    "date": "2026-12-20",
+    "title": "Drag the playing song onto a playlist",
+    "changes": [
+      "Grab any part of the bar at the top (the cover, the song's name or the empty space around them) and drag it onto a playlist in the sidebar to add the song that's playing.",
+      "Seeking with the slider, dragging the rating and selecting text in Search work just as before."
     ]
   },
   {

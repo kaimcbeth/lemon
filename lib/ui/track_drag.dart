@@ -18,7 +18,11 @@ class TrackDrag {
 /// Makes [child] draggable as songs. A press-and-move past a few pixels starts
 /// the drag, so plain clicks, double-clicks and right-clicks act as before.
 class TrackDraggable extends StatelessWidget {
-  const TrackDraggable({super.key, required this.tracks, required this.child, this.onDragStarted});
+  const TrackDraggable(
+      {super.key, required this.tracks, required this.child, this.onDragStarted, this.enabled = true});
+
+  /// When false, nothing can be dragged from [child] (it still gets its clicks).
+  final bool enabled;
 
   /// The songs to drag, asked for once when the drag starts.
   final List<Track> Function() tracks;
@@ -32,6 +36,7 @@ class TrackDraggable extends StatelessWidget {
       data: data,
       dragAnchorStrategy: pointerDragAnchorStrategy,
       onDragStarted: onDragStarted,
+      maxSimultaneousDrags: enabled ? null : 0,
       feedback: _DragBadge(data: data),
       child: child,
     );
@@ -54,6 +59,7 @@ class SlopDraggable<T extends Object> extends Draggable<T> {
     super.data,
     super.axis,
     super.childWhenDragging,
+    super.maxSimultaneousDrags,
     super.dragAnchorStrategy,
     super.onDragStarted,
     super.onDragEnd,

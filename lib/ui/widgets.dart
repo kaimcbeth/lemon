@@ -107,6 +107,20 @@ class PlayerBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = player.current;
+    final bar = _bar(context, t);
+    // Press anywhere on the bar and move to drag the playing song onto a playlist. The slider, the
+    // rating and the search box claim their own drags first, so seeking, rating and selecting text
+    // work as before. It's always wrapped (just switched off when nothing plays) so the search box
+    // keeps its focus when the first song starts.
+    return TrackDraggable(
+      key: const ValueKey('now-playing-drag'),
+      enabled: t != null,
+      tracks: () => [if (t != null) t],
+      child: bar,
+    );
+  }
+
+  Widget _bar(BuildContext context, Track? t) {
     return Container(
       height: 78,
       padding: const EdgeInsets.symmetric(horizontal: 12),
