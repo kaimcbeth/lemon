@@ -91,7 +91,7 @@ class PlayerBar extends StatelessWidget {
   /// The playing song's note from a playlist (why it's there), shown under its name.
   final String? note;
 
-  /// Double-click on the playing song's cover, title or album: opens its album page.
+  /// Double-click on the playing song's title or album: opens its album page. (The cover opens a big preview.)
   final VoidCallback? onOpenAlbum;
 
   /// Double-click on the playing song's artist name: opens the artist's page.
@@ -126,7 +126,7 @@ class PlayerBar extends StatelessWidget {
         if (t != null)
           GestureDetector(
             key: const ValueKey('now-playing-cover'),
-            onDoubleTap: onOpenAlbum,
+            onDoubleTap: () => showCoverPreview(context, t),
             child: ArtworkThumb(path: t.path, size: 56),
           ),
         const SizedBox(width: 12),
@@ -279,6 +279,86 @@ class _PositionSliderState extends State<PositionSlider> {
       },
     );
   }
+}
+
+/// A big preview of a song's cover, at full resolution, over a dimmed window. Click anywhere or press Esc to close.
+Future<void> showCoverPreview(BuildContext context, Track track) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: Colors.black87,
+    builder: (context) => _CoverPreview(track: track),
+  );
+}
+
+class _CoverPreview extends StatefulWidget {
+  const _CoverPreview({required this.track});
+  final Track track;
+
+  @override
+  State<_CoverPreview> createState() => _CoverPreviewState();
+}
+
+class _CoverPreviewState extends State<_CoverPreview> {
+  Uint8List? _bytes;
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final path = widget.track.path;
+    if (ArtworkCache.has(path)) {
+      _bytes = ArtworkCache.peek(path);
+      _loaded = true;
+    } else {
+      ArtworkCache.load(path).then((b) {
+        if (mounted) setState(() => (_bytes = b, _loaded = true));
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.track;
+    final screen = MediaQuery.sizeOf(context);
+    // As big as fits, leaving room for the caption underneath.
+    final side = (screen.shortestSide - 120).clamp(120.0, 1400.0);
+    final Widget art = _bytes != null
+        ? Image.memory(_bytes!, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const _NoCover())
+        : _loaded
+            ? const _NoCover()
+            : const SizedBox.shrink();
+    return GestureDetector(
+      key: const ValueKey('cover-preview'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => Navigator.of(context).pop(),
+      child: Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: SizedBox(width: side, height: side, child: art),
+          ),
+          const SizedBox(height: 16),
+          DefaultTextStyle(
+            style: (Theme.of(context).textTheme.bodyMedium ?? const TextStyle())
+                .copyWith(color: Colors.white70, fontSize: 14, decoration: TextDecoration.none),
+            textAlign: TextAlign.center,
+            child: Column(children: [
+              Text(t.album.isEmpty ? t.title : t.album,
+                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
+              if (t.artist.isNotEmpty) Text(t.artist),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _NoCover extends StatelessWidget {
+  const _NoCover();
+  @override
+  Widget build(BuildContext context) =>
+      Container(color: Colors.white10, child: const Icon(Icons.music_note, color: Colors.white24, size: 120));
 }
 
 class ArtworkThumb extends StatefulWidget {
