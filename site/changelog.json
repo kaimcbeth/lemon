@@ -1,11 +1,19 @@
 [
   {
-    "version": "0.41",
+    "version": "0.42",
     "date": "2026-12-20",
     "title": "Drag the playing song onto a playlist",
     "changes": [
       "Grab any part of the bar at the top (the cover, the song's name or the empty space around them) and drag it onto a playlist in the sidebar to add the song that's playing.",
       "Seeking with the slider, dragging the rating and selecting text in Search work just as before."
+    ]
+  },
+  {
+    "version": "0.41",
+    "date": "2026-12-20",
+    "title": "Average rating on playlists",
+    "changes": [
+      "A playlist's page now shows the average rating of its rated songs beside its song count and time, e.g. \"62 songs · 4 h 3 min · avg 8.3\". Songs in its sub-playlists count too, and unrated songs are left out."
     ]
   },
   {

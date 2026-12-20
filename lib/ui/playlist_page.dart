@@ -22,7 +22,14 @@ String _duration(List<Track> tracks) {
   return h > 0 ? '$h h $m min' : '$m min';
 }
 
-/// The facts under a playlist's name, e.g. "4 sub-playlists · 62 songs · 4 h 3 min · 12 notes".
+/// The plain average of [tracks]' ratings, e.g. "avg 8.3", or '' when none are rated.
+String _average(List<Track> tracks) {
+  final rated = [for (final t in tracks) if (t.rating != null) t.rating!];
+  if (rated.isEmpty) return '';
+  return 'avg ${(rated.reduce((a, b) => a + b) / rated.length).toStringAsFixed(1)}';
+}
+
+/// The facts under a playlist's name, e.g. "4 sub-playlists · 62 songs · 4 h 3 min · avg 8.3 · 12 notes".
 String playlistFacts(LibraryStore lib, Playlist pl) {
   final tracks = lib.tracksFor(pl);
   final subs = childPlaylists(pl.id, lib.playlists).length;
@@ -31,6 +38,7 @@ String playlistFacts(LibraryStore lib, Playlist pl) {
     if (subs > 0) _plural(subs, 'sub-playlist'),
     _plural(tracks.length, 'song'),
     if (_duration(tracks) case final d when d.isNotEmpty) d,
+    if (_average(tracks) case final r when r.isNotEmpty) r,
     if (notes > 0) _plural(notes, 'note'),
   ].join(' · ');
 }

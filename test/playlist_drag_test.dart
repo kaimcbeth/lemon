@@ -218,6 +218,8 @@ void main() {
       final cover = tester.getRect(find.byKey(const ValueKey('now-playing-cover')));
       await dragFrom(tester, Offset(cover.right + 40, tester.getTopLeft(bar).dy + 4));
       expect(lib.playlists.first.trackIds, [3]);
+      // Let the pending click timers run out.
+      await tester.pumpAndSettle(const Duration(seconds: 1));
     });
 
     testWidgets('the rating and the search box keep their own drags', (tester) async {
