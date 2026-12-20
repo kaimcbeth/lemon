@@ -112,6 +112,10 @@ class _HomeScreenState extends State<HomeScreen> {
   /// The album picked in the top page's row of albums.
   String? _pageAlbum;
 
+  /// The rating quick filter on artists' and genres' pages: only songs rated at least this (null: every song).
+  /// It stays as set while moving between pages, so 8+ on one artist is 8+ on the next.
+  double? _pageMinRating;
+
   /// The song list's sort from before the first page opened (an album's page lists its songs in album order).
   (SortKey?, bool)? _sortBeforePages;
   Timer? _saveViewTimer;
@@ -1171,7 +1175,10 @@ class _HomeScreenState extends State<HomeScreen> {
     };
     final pick = albums.where((a) => a.key == _pageAlbum).firstOrNull;
     if (pick == null) _pageAlbum = null;
-    _view = sortTracks(pick?.tracks ?? c.tracks, _sortKey, _ascending, albumAverage: _albumAvg);
+    // Albums have no quick filter: their page always lists the whole album.
+    final min = ref.kind == PageKind.album ? null : _pageMinRating;
+    List<Track> rated(List<Track> songs) => min == null ? songs : songs.where((t) => passesMinRating(t, min)).toList();
+    _view = sortTracks(rated(pick?.tracks ?? c.tracks), _sortKey, _ascending, albumAverage: _albumAvg);
 
     Future<void> songsMenu(List<Track> songs, Offset position, {String? albumKey}) async {
       setState(() {
@@ -1204,8 +1211,9 @@ class _HomeScreenState extends State<HomeScreen> {
       onAlbumMenu: (al, position) => songsMenu(al.tracks, position, albumKey: al.key),
       onBack: _closePage,
       backLabel: _pageBackLabel,
-      onPlay: () => player.playList(c.tracks),
-      onShuffle: () => player.playShuffled(c.tracks),
+      // With the quick filter on, Play and Shuffle play just the songs that pass it.
+      onPlay: () => player.playList(rated(c.tracks)),
+      onShuffle: () => player.playShuffled(rated(c.tracks)),
       onMenu: switch (ref.kind) {
         PageKind.artist => (position) => _artistPhotoMenu(c.title, position),
         PageKind.album => (position) => songsMenu(c.tracks, position),
@@ -1219,8 +1227,28 @@ class _HomeScreenState extends State<HomeScreen> {
       onOpenArtist: ref.kind == PageKind.album ? () => _openPage(PageKind.artist, c.artist) : null,
       onArt: ref.kind == PageKind.album ? (art) => _setArtwork(c.tracks, art) : null,
       newSince: lib.newSince,
+      minRating: min,
+      onMinRating: ref.kind == PageKind.album
+          ? null
+          : (v) {
+              setState(() {
+                _pageMinRating = v;
+                _selected.clear();
+                _anchor = null;
+              });
+              if (_scroll.hasClients) _scroll.jumpTo(0);
+              _focus.requestFocus();
+            },
       songs: Column(children: [
-        Expanded(child: _trackTable(TrackColumns.albums)),
+        Expanded(
+          child: min != null && _view.isEmpty
+              ? Center(
+                  key: const ValueKey('page-min-rating-empty'),
+                  child: Text('No songs rated ${formatRating(min)} or higher here yet',
+                      style: const TextStyle(fontSize: 13, color: Colors.white38)),
+                )
+              : _trackTable(TrackColumns.albums),
+        ),
         _statusBar(),
       ]),
     );
