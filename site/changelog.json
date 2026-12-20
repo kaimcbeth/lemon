@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.40",
+    "date": "2026-12-20",
+    "title": "Press Enter to move to the Trash",
+    "changes": [
+      "When Lemon asks whether to move songs to the Trash, press Enter to say yes, or Escape to cancel."
+    ]
+  },
+  {
     "version": "0.39",
     "date": "2026-12-19",
     "title": "Fewer accidental page jumps",
