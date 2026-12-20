@@ -71,6 +71,15 @@ void main() {
     expect(find.descendant(of: row, matching: find.text('4')), findsOneWidget);
   });
 
+  test('the facts include the average rating of the rated songs', () {
+    final life = byName('Soundtrack to Life');
+    expect(playlistFacts(lib, life), isNot(contains('avg')));
+    songs[0].rating = 8;
+    songs[4].rating = 7;
+    expect(playlistFacts(lib, life), endsWith('6 songs · avg 7.5 · 1 note'));
+    expect(playlistFacts(lib, byName('Sydney')), '2 songs · avg 7.0');
+  });
+
   testWidgets('dragging a song onto another puts it before that one', (tester) async {
     await pump(tester, byName('Soundtrack to Life'));
     final g = await tester.startGesture(tester.getCenter(find.text('Song 4')), kind: PointerDeviceKind.mouse);
