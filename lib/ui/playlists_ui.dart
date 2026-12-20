@@ -8,6 +8,8 @@ import '../playlists.dart';
 import 'track_drag.dart';
 import 'widgets.dart';
 
+enum _Zone { before, inside, after }
+
 /// What is carried while a playlist is dragged in the sidebar (onto another one, to put it inside).
 class PlaylistDrag {
   const PlaylistDrag(this.playlist);
@@ -84,32 +86,102 @@ class _PlaylistSidebarState extends State<PlaylistSidebar> {
     await runPlaylistAction(context, library, pl, choice, onSelect: widget.onSelect, position: pos);
   }
 
-  /// A normal playlist takes dropped songs (added to its end). Any playlist takes another playlist dropped
-  /// on it, which then goes inside it.
-  Widget _dropTarget(BuildContext context, Playlist pl, Widget child) {
-    return DragTarget<Object>(
-      onWillAcceptWithDetails: (d) => switch (d.data) {
-        TrackDrag t => !pl.isSmart && t.tracks.isNotEmpty,
-        PlaylistDrag p =>
-          p.playlist.id != pl.id && p.playlist.parentId != pl.id && canNest(p.playlist, pl, library.playlists),
-        _ => false,
-      },
-      onAcceptWithDetails: (d) {
-        switch (d.data) {
-          case TrackDrag t:
-            final dropped = t.tracks;
-            final added = library.addToPlaylist(pl, dropped);
-            _tell(context, playlistDropMessage(pl.name, dropped.length, added));
-          case PlaylistDrag p:
-            if (library.movePlaylist(p.playlist, pl)) {
-              setState(() => _open.add(pl.id));
-              _tell(context, '“${p.playlist.name}” is now inside “${pl.name}”');
-            }
-        }
-      },
-      builder: (context, candidates, _) => _dropHighlight(candidates.isNotEmpty, child),
-    );
+  /// Where a dragged playlist would land on a sub-playlist's row: just above it, inside it, or just below it.
+  /// Rows at the top level only take playlists inside them, since the top level is in name order.
+  ({int id, _Zone zone})? _over;
+
+  _Zone _zoneAt(BuildContext rowContext, Playlist target, Offset global) {
+    if (target.parentId == null) return _Zone.inside;
+    final box = rowContext.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return _Zone.inside;
+    final y = box.globalToLocal(global).dy / box.size.height;
+    // A sub-playlist that holds others gets a bigger middle, so it's easy to drop into.
+    final edge = library.playlists.any((c) => c.parentId == target.id) ? 0.28 : 0.4;
+    if (y < edge) return _Zone.before;
+    if (y > 1 - edge) return _Zone.after;
+    return _Zone.inside;
   }
+
+  bool _canDrop(Playlist dragged, Playlist target, _Zone zone) {
+    final all = library.playlists;
+    if (dragged.id == target.id) return false;
+    if (zone == _Zone.inside) return dragged.parentId != target.id && canNest(dragged, target, all);
+    final parent = all.where((p) => p.id == target.parentId).firstOrNull;
+    return parent != null && canNest(dragged, parent, all);
+  }
+
+  /// A normal playlist takes dropped songs (added to its end). A playlist dragged onto a sub-playlist's top or
+  /// bottom edge moves just above or below it; dropped on the middle of any playlist, it goes inside.
+  Widget _dropTarget(BuildContext context, Playlist pl, Widget child) {
+    return Builder(builder: (rowContext) {
+      return DragTarget<Object>(
+        onWillAcceptWithDetails: (d) => switch (d.data) {
+          TrackDrag t => !pl.isSmart && t.tracks.isNotEmpty,
+          PlaylistDrag p => p.playlist.id != pl.id,
+          _ => false,
+        },
+        onMove: (d) {
+          if (d.data is! PlaylistDrag) return;
+          final zone = _zoneAt(rowContext, pl, d.offset);
+          if (_over?.id != pl.id || _over?.zone != zone) setState(() => _over = (id: pl.id, zone: zone));
+        },
+        onLeave: (_) {
+          if (_over?.id == pl.id) setState(() => _over = null);
+        },
+        onAcceptWithDetails: (d) {
+          switch (d.data) {
+            case TrackDrag t:
+              final dropped = t.tracks;
+              final added = library.addToPlaylist(pl, dropped);
+              _tell(context, playlistDropMessage(pl.name, dropped.length, added));
+            case PlaylistDrag p:
+              final zone = _zoneAt(rowContext, pl, d.offset);
+              setState(() => _over = null);
+              if (!_canDrop(p.playlist, pl, zone)) return;
+              if (zone == _Zone.inside) {
+                if (library.movePlaylist(p.playlist, pl)) {
+                  setState(() => _open.add(pl.id));
+                  _tell(context, '“${p.playlist.name}” is now inside “${pl.name}”');
+                }
+              } else {
+                library.placePlaylist(p.playlist, pl, after: zone == _Zone.after);
+              }
+          }
+        },
+        builder: (context, candidates, _) {
+          if (candidates.isEmpty) return _dropHighlight(false, child);
+          final dragged = candidates.first;
+          if (dragged is! PlaylistDrag) return _dropHighlight(true, child);
+          final zone = _over?.id == pl.id ? _over!.zone : _Zone.inside;
+          if (!_canDrop(dragged.playlist, pl, zone)) return child;
+          if (zone == _Zone.inside) return _dropHighlight(true, child);
+          return _insertLine(child, after: zone == _Zone.after, indent: 2.0 + 16 + 2 + (_depthOf(pl)) * 14);
+        },
+      );
+    });
+  }
+
+  int _depthOf(Playlist pl) => playlistAncestors(pl, library.playlists).length;
+
+  /// A lemon line along the top or bottom of a row: where a dragged playlist will go.
+  static Widget _insertLine(Widget child, {required bool after, required double indent}) => Stack(
+        clipBehavior: Clip.none,
+        children: [
+          child,
+          Positioned(
+            left: indent,
+            right: 4,
+            top: after ? null : -2,
+            bottom: after ? 0 : null,
+            child: IgnorePointer(
+              child: Container(
+                height: 2.5,
+                decoration: BoxDecoration(color: kLemonColor, borderRadius: BorderRadius.circular(2)),
+              ),
+            ),
+          ),
+        ],
+      );
 
   /// Songs dropped on the PLAYLISTS heading (or the empty space under it) make a new playlist. A sub-playlist
   /// dropped there goes back to the top level.

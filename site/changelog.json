@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.40",
+    "date": "2026-12-20",
+    "title": "Drag sub-playlists into any order",
+    "changes": [
+      "Drag a sub-playlist in the sidebar onto the top or bottom edge of another one to put it just above or below. A yellow line shows where it will land.",
+      "Dropping it on the middle of a playlist still puts it inside, as before.",
+      "You can also drag a top-level playlist in among another playlist's sub-playlists, at the exact spot you want."
+    ]
+  },
+  {
     "version": "0.39",
     "date": "2026-12-19",
     "title": "Fewer accidental page jumps",
