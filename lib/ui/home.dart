@@ -1646,6 +1646,8 @@ class _HomeScreenState extends State<HomeScreen> {
       onPlay: (list) => player.playList(list),
       onShuffle: (list) => player.playShuffled(list),
       onOpen: _openPlaylist,
+      onOpenArtist: (t) => _openPageFor(t, SortKey.artist),
+      onOpenAlbum: (t) => _openPageFor(t, SortKey.album),
       onMenu: (pl, pos) async {
         final choice = await showPlaylistMenu(context, pl, pos, all: lib.playlists);
         if (choice != null && mounted) {

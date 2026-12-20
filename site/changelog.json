@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.45",
+    "date": "2026-12-20",
+    "title": "Jump to an artist or album from a playlist",
+    "changes": [
+      "On a playlist's page, the artist and album under each song's name are now links. Click the artist to open their page, or the album to open its page. Esc or Back takes you back to the playlist."
+    ]
+  },
+  {
     "version": "0.44",
     "date": "2026-12-20",
     "title": "The list stays where you left it",
