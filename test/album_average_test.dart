@@ -41,6 +41,26 @@ void main() {
     expect(s[albumKeyOf(tracks[4])], closeTo((24 + 5 * 7.8) / 9, 1e-9)); // 4 of 5 rated is enough
   });
 
+  test('singles are known by having one song or by name', () {
+    expect(isSingle('Song', 1), isTrue);
+    expect(isSingle('Song - Single', 3), isTrue);
+    expect(isSingle('Song (Single)', 2), isTrue);
+    expect(isSingle('Song [single]', 2), isTrue);
+    expect(isSingle('Short Album', 2), isFalse);
+    expect(isSingle('Every Single', 10), isFalse);
+    expect(isSingle('The Singles', 10), isFalse);
+  });
+
+  test('singles get no album score', () {
+    final all = [
+      ...tracks,
+      ...album('D', 'Lone', [10]),
+      ...album('D', 'Hit - Single', [10, 9]),
+    ];
+    final s = albumScores(all, RatingPrior.of(all));
+    expect(s.keys, {albumKeyOf(tracks[0]), albumKeyOf(tracks[4])});
+  });
+
   test('songs sort by their album score; albums without one go last', () {
     final s = albumScores(tracks, RatingPrior.of(tracks));
     final sorted = sortTracks(tracks, SortKey.albumAverage, false, albumAverage: s);

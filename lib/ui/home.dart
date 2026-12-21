@@ -1153,7 +1153,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// The page for [ref], from the whole library (and sets [_view] to its songs). Null when nothing in the library
   /// belongs to it any more (renamed or deleted).
-  Widget? _pageView(({PageKind kind, String key}) ref, RatingPrior prior) {
+  Widget? _pageView(({PageKind kind, String key}) ref, RatingPrior prior, Set<String> singles) {
     final tracks = lib.tracks
         .where((t) => switch (ref.kind) {
               PageKind.artist => t.browseArtist == ref.key,
@@ -1167,10 +1167,10 @@ class _HomeScreenState extends State<HomeScreen> {
       PageKind.album => GridGroup.albums,
       PageKind.genre => GridGroup.genres,
     };
-    final c = groupAlbums(tracks, AlbumSort.artist, true, group: group, prior: prior).first;
+    final c = groupAlbums(tracks, AlbumSort.artist, true, group: group, prior: prior, singles: singles).first;
     final albums = switch (ref.kind) {
-      PageKind.artist => artistPageAlbums(c, prior),
-      PageKind.genre => genrePageAlbums(c, prior),
+      PageKind.artist => artistPageAlbums(c, prior, singles: singles),
+      PageKind.genre => genrePageAlbums(c, prior, singles: singles),
       PageKind.album => const <Album>[],
     };
     final pick = albums.where((a) => a.key == _pageAlbum).firstOrNull;
@@ -1437,10 +1437,12 @@ class _HomeScreenState extends State<HomeScreen> {
             final pl = _playlist;
             final all = _searchFilter(pl == null ? lib.tracks : lib.tracksFor(pl));
             final prior = lib.ratingPrior;
+            final singles = singleKeys(lib.tracks);
             _albumAvg = albumScores(lib.tracks, prior);
             var albums = const <Album>[];
             if (_albumView) {
-              albums = groupAlbums(all, _albumSort, _albumAscending, group: _gridGroup, prior: prior);
+              albums = groupAlbums(all, _albumSort, _albumAscending,
+                  group: _gridGroup, prior: prior, singles: singles);
               // The songs of every picked album, in grid order (all songs when none is picked).
               final sel = albums.where((a) => _gridAlbums.contains(a.key)).toList();
               if (sel.length != _gridAlbums.length) _gridAlbums = {for (final a in sel) a.key};
@@ -1456,7 +1458,7 @@ class _HomeScreenState extends State<HomeScreen> {
             if (!_albumView) _view = sortTracks(inAlbum, _sortKey, _ascending, albumAverage: _albumAvg);
             // An artist's, album's or genre's page, when one is open (dropping any whose songs are gone).
             Widget? page;
-            while (_pages.isNotEmpty && (page = _pageView(_pages.last, prior)) == null) {
+            while (_pages.isNotEmpty && (page = _pageView(_pages.last, prior, singles)) == null) {
               _pages.removeLast();
               _pageAlbum = null;
               _applyPageSort();

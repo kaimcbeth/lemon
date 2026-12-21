@@ -131,8 +131,31 @@ String albumKeyOf(Track t) => '${t.browseArtist}\u0000${t.browseAlbum}';
   return (all: matched == songs.length, matched: matched, total: songs.length);
 }
 
-/// The score of each album in [tracks] that has more than half its songs rated (see [bayesianScore]).
+final _singleName = RegExp(r'(\s[-–—]\s*single|[(\[]single[)\]])\s*$', caseSensitive: false);
+
+/// Whether an album called [name] with [songs] songs is a single: it has just one song, or its name ends in
+/// "- Single" or "(Single)". Singles never get an album score or a place in a ranking.
+bool isSingle(String name, int songs) => songs == 1 || _singleName.hasMatch(name);
+
+/// The [albumKeyOf] of every single in [library]. Pass the whole library, not just the songs shown, so an album
+/// with one song matching a search isn't taken for a single.
+Set<String> singleKeys(Iterable<Track> library) {
+  final count = <String, int>{}, name = <String, String>{};
+  for (final t in library) {
+    final k = albumKeyOf(t);
+    count[k] = (count[k] ?? 0) + 1;
+    name[k] = t.album;
+  }
+  return {
+    for (final e in count.entries)
+      if (isSingle(name[e.key]!, e.value)) e.key,
+  };
+}
+
+/// The score of each album in [tracks] (the whole library) that has more than half its songs rated
+/// (see [bayesianScore]). Singles have none.
 Map<String, double> albumScores(Iterable<Track> tracks, RatingPrior prior) {
+  final singles = singleKeys(tracks);
   final count = <String, int>{}, rated = <String, int>{}, sum = <String, double>{};
   for (final t in tracks) {
     final k = albumKeyOf(t);
@@ -143,7 +166,8 @@ Map<String, double> albumScores(Iterable<Track> tracks, RatingPrior prior) {
   }
   return {
     for (final e in rated.entries)
-      if (hasEnoughRatedForScore(e.value, count[e.key]!)) e.key: bayesianScore(sum[e.key]!, e.value, prior)!,
+      if (!singles.contains(e.key) && hasEnoughRatedForScore(e.value, count[e.key]!))
+        e.key: bayesianScore(sum[e.key]!, e.value, prior)!,
   };
 }
 

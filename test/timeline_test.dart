@@ -56,6 +56,14 @@ void main() {
     expect(y97.albums.first.tracks.length, 6); // the unrated song still plays with its album
   });
 
+  test('singles are listed after the ranked albums, without a score', () {
+    final all = [...tracks, ...album('F', 'Hit', '1997', [10])];
+    final y97 = ratingTimeline(all, RatingPrior.none).firstWhere((p) => p.start == 1997);
+    expect(y97.albums.map((a) => a.title), ['Peak', 'Also 97', 'Hit']);
+    expect(y97.albums.last.score, isNull);
+    expect(y97.rated, 8); // its rating still counts for the year
+  });
+
   test('decades group years together', () {
     final pts = ratingTimeline(tracks, RatingPrior.none, decades: true);
     expect(pts.map((p) => p.label), ['1990s', '2000s']);
