@@ -51,16 +51,19 @@ class Album {
   /// What the score is pulled toward (set by [groupAlbums]).
   RatingPrior prior = RatingPrior.none;
 
+  /// An album that's really a single (see [isSingle]; set by [groupAlbums]): never scored.
+  bool single = false;
+
   /// How many songs have a rating.
   int get ratedCount => _ratings.length;
 
   /// Artists need this many rated songs before their score shows.
   static const minRatedForArtistScore = 10;
 
-  /// An album needs more than half its songs rated for a score; an artist (or genre) needs [minRatedForArtistScore]
-  /// rated songs.
+  /// An album needs more than half its songs rated for a score, and a single never gets one; an artist (or
+  /// genre) needs [minRatedForArtistScore] rated songs.
   bool get hasScore =>
-      isGroup ? ratedCount >= minRatedForArtistScore : hasEnoughRatedForScore(ratedCount, tracks.length);
+      isGroup ? ratedCount >= minRatedForArtistScore : !single && hasEnoughRatedForScore(ratedCount, tracks.length);
 
   /// The Bayesian average of the rated songs (see [bayesianScore]), or -1 when there's no score.
   late final double score = hasScore ? bayesianScore(_ratings.fold(0.0, (a, r) => a + r), ratedCount, prior)! : -1;
@@ -111,9 +114,10 @@ int _cmpStr(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
 /// Ties fall back to artist, then album title. When sorting by score,
 /// anything without one goes last either way.
 /// [prior] is what scores are pulled toward; pass the whole library's ([LibraryStore.ratingPrior]), not just
-/// the songs shown, so a search doesn't change the scores.
+/// the songs shown, so a search doesn't change the scores. The same goes for [singles] ([singleKeys]); left out,
+/// they're worked out from [tracks].
 List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending,
-    {GridGroup group = GridGroup.albums, RatingPrior prior = RatingPrior.none}) {
+    {GridGroup group = GridGroup.albums, RatingPrior prior = RatingPrior.none, Set<String>? singles}) {
   final byArtist = group == GridGroup.artists, byGenre = group == GridGroup.genres;
   final byKey = <String, Album>{};
   for (final t in tracks) {
@@ -129,8 +133,10 @@ List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending,
         .tracks
         .add(t);
   }
+  final singleOnes = singles ?? singleKeys(tracks);
   for (final a in byKey.values) {
     a.prior = prior;
+    a.single = !a.isGroup && singleOnes.contains(a.key);
   }
   int base(Album a, Album b) {
     final c = _cmpStr(a.artist, b.artist);
@@ -138,7 +144,7 @@ List<Album> groupAlbums(List<Track> tracks, AlbumSort sort, bool ascending,
   }
 
   int cmp(Album a, Album b) {
-    // Nothing to rank by (no ratings, or an artist with too few for a score): last either way.
+    // Nothing to rank by (no ratings, a single, or an artist with too few for a score): last either way.
     if (sort == AlbumSort.score && a.hasScore != b.hasScore) return a.hasScore ? -1 : 1;
     var c = switch (sort) {
       AlbumSort.artist => _cmpStr(a.artist, b.artist),
@@ -194,6 +200,7 @@ String genreSummary(Album a) {
 /// The line describing a tile's score, e.g. "Score 8.4".
 String ratingSummary(Album a) {
   if (a.ratedCount == 0) return 'Not rated';
+  if (a.single) return 'Single';
   if (!a.hasScore) {
     return a.isGroup ? '${a.ratedCount} of ${Album.minRatedForArtistScore} rated' : 'Too few rated';
   }
@@ -201,9 +208,9 @@ String ratingSummary(Album a) {
 }
 
 /// How far an album is toward showing its score, for the ring on its cover: (rated, songs, still needed).
-/// Null for artists and genres, and for albums with nothing rated yet.
+/// Null for artists, genres and singles, and for albums with nothing rated yet.
 ({int rated, int songs, int needed})? albumProgress(Album a) {
-  if (a.isGroup || a.ratedCount == 0) return null;
+  if (a.isGroup || a.single || a.ratedCount == 0) return null;
   final n = a.tracks.length;
   final needed = ratedNeededForScore(n) - a.ratedCount;
   return (rated: a.ratedCount, songs: n, needed: needed < 0 ? 0 : needed);

@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.47",
+    "date": "2026-12-22",
+    "title": "Singles aren't scored like albums",
+    "changes": [
+      "Singles no longer get an album score. When you sort by Score they go after the albums that have one, and the Timeline lists them below a year's ranked albums.",
+      "A single is anything with just one song in your library, or with a name ending in \"- Single\" or \"(Single)\".",
+      "The songs on them keep their own ratings, which still count toward the artist's, genre's and year's score."
+    ]
+  },
+  {
     "version": "0.46",
     "date": "2026-12-20",
     "title": "Show only your top-rated songs",
