@@ -105,6 +105,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// The albums (or artists) picked in the grid. Cmd-click picks more than one.
   Set<String> _gridAlbums = {};
 
+  /// Every tile the grid shows right now, so keys can find the picked ones' names.
+  List<Album> _gridAlbumList = const [];
+
   /// Pages open over the library (double-click an artist, album or genre), newest last; Back goes down one.
   /// Artists and genres are keyed by their name, albums by [albumKeyOf].
   final _pages = <({PageKind kind, String key})>[];
@@ -653,18 +656,30 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Moves [targets] to the Trash. With [ask] false (Cmd+Delete on Mac) there is
   /// no prompt: the files still go to the Trash, where Put Back restores them.
-  Future<void> _trash(List<Track> targets, {bool ask = true}) async {
-    final ok = !ask || await _confirmTrash(targets);
+  /// [name] is the album (or artist) they all belong to, when a picked cover is going.
+  Future<void> _trash(List<Track> targets, {bool ask = true, String? name}) async {
+    final ok = !ask ||
+        await _confirmTrash(targets,
+            title: name == null
+                ? null
+                : 'Move “$name” (${targets.length == 1 ? '1 song' : '${targets.length} songs'}) to the $trashName?');
     if (!ok) return;
     final failed = await lib.trashTracks(targets);
     if (!mounted) return;
-    setState(_selected.clear);
+    setState(() {
+      _selected.clear();
+      if (name != null) _gridAlbums = {};
+    });
     final moved = targets.length - failed;
     if (failed > 0) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Couldn't move $failed file(s) to the $trashName.")));
     } else if (!ask && moved > 0) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(moved == 1 ? 'Moved “${targets.first.title}” to the $trashName.' : 'Moved $moved songs to the $trashName.')));
+          content: Text(name != null
+              ? 'Moved “$name” to the $trashName.'
+              : moved == 1
+              ? 'Moved “${targets.first.title}” to the $trashName.'
+              : 'Moved $moved songs to the $trashName.')));
     }
   }
 
@@ -805,12 +820,19 @@ class _HomeScreenState extends State<HomeScreen> {
       if (s.isNotEmpty) showTagEditor(context, lib, s);
       return KeyEventResult.handled;
     }
-    // Delete asks first; Cmd+Delete (as in Finder) moves straight to the Trash.
+    // Delete asks first; Cmd+Delete or Ctrl+Delete (as in Finder) moves straight to the Trash.
     // Elsewhere files are deleted for good, so the prompt always shows.
+    // With covers picked in the grid and no songs, it's those albums (or artists) that go.
     if (k == LogicalKeyboardKey.backspace || k == LogicalKeyboardKey.delete) {
+      final quick = Platform.isMacOS &&
+          (HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isControlPressed);
       final s = _selectedTracks;
-      final quick = Platform.isMacOS && HardwareKeyboard.instance.isMetaPressed;
-      if (s.isNotEmpty) _trash(s, ask: !quick);
+      if (s.isNotEmpty) {
+        _trash(s, ask: !quick);
+      } else if (_albumView && _gridAlbums.isNotEmpty && _view.isNotEmpty) {
+        final picked = _gridAlbumList.where((a) => _gridAlbums.contains(a.key)).toList();
+        _trash(List.of(_view), ask: !quick, name: picked.length == 1 ? picked.first.title : null);
+      }
       return KeyEventResult.handled;
     }
     // Space plays the selected song straight away. When that song is already
@@ -1446,6 +1468,7 @@ class _HomeScreenState extends State<HomeScreen> {
             if (_albumView) {
               albums = groupAlbums(all, _albumSort, _albumAscending,
                   group: _gridGroup, prior: prior, singles: singles);
+              _gridAlbumList = albums;
               // The songs of every picked album, in grid order (all songs when none is picked).
               final sel = albums.where((a) => _gridAlbums.contains(a.key)).toList();
               if (sel.length != _gridAlbums.length) _gridAlbums = {for (final a in sel) a.key};
