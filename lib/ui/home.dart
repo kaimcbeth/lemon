@@ -291,7 +291,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// Dragging a rating in the list. Holding Shift rates every selected song
-  /// (Shift-pressing the rating also extends the selection down to that row).
+  /// (Shift-pressing the rating of a song outside the selection first extends
+  /// the selection to that row).
   Future<void> _rateFromList(Track t, double? rating) {
     final bulk = HardwareKeyboard.instance.isShiftPressed && _selected.contains(t.id) && _selected.length > 1;
     return _rate(bulk ? _selectedTracks : [t], rating);
@@ -463,6 +464,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _lastClickIndex = onRating ? -1 : i;
     _lastClickColumn = TrackTable.pressedColumn(e);
     final kb = HardwareKeyboard.instance;
+    // Shift on the rating of a selected song rates the whole selection (see [_rateFromList]), so leave it as it is.
+    if (onRating && kb.isShiftPressed && _selected.length > 1 && _selected.contains(t.id)) return;
     setState(() {
       if (kb.isShiftPressed && _anchor != null && _anchor! < _view.length) {
         final a = math.min(_anchor!, i), b = math.max(_anchor!, i);

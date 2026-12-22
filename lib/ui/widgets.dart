@@ -918,9 +918,11 @@ class TrackTable extends StatelessWidget {
               onPointerDown: (e) => onRowDown(i, e),
               onPointerUp: onRowUp == null ? null : (_) => onRowUp!(i),
               child: Container(
+                // Never null: a Container without a color builds a different tree, so selecting the row would
+                // rebuild its rating from scratch and drop the drag that had just started on it.
                 color: sel
                     ? kLemonColor.withValues(alpha: 0.28)
-                    : (i.isOdd ? Colors.white.withValues(alpha: 0.03) : null),
+                    : (i.isOdd ? Colors.white.withValues(alpha: 0.03) : Colors.transparent),
                 child: _cells(
                   lead: isCurrent
                       ? Icon(playing ? Icons.volume_up : Icons.volume_mute, size: 14, color: kLemonColor)
