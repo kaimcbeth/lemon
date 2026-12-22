@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemon/library.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 void main() {
   var id = 0;
@@ -25,6 +26,13 @@ void main() {
     expect(RatingPrior.of(album('A', 'Y', [null])).weight, 0); // nothing rated: nothing to pull toward
   });
 
+  test('every library uses the same pull, even one with a value saved by the old slider', () {
+    final library = LibraryStore()..openDatabase(sqlite3.openInMemory());
+    library.setSetting('score_weight', '0');
+    library.tracks.addAll(album('A', 'X', [6, 8]));
+    expect(library.ratingPrior.weight, kScoreWeight);
+  });
+
   final tracks = [
     ...album('A', 'Good', [8, 8, 9, 9]), // avg 8.5
     ...album('A', 'Okay', [6, 6, 6, null, 6]), // avg 6.0
@@ -37,8 +45,28 @@ void main() {
     final s = albumScores(tracks, prior);
     expect(s.length, 2);
     expect(s.containsKey(albumKeyOf(tracks[9])), isFalse);
-    expect(s[albumKeyOf(tracks.first)], closeTo((34 + 5 * 7.8) / 9, 1e-9));
-    expect(s[albumKeyOf(tracks[4])], closeTo((24 + 5 * 7.8) / 9, 1e-9)); // 4 of 5 rated is enough
+    expect(s[albumKeyOf(tracks.first)], closeTo((34 + kScoreWeight * 7.8) / (4 + kScoreWeight), 1e-9));
+    expect(s[albumKeyOf(tracks[4])], closeTo((24 + kScoreWeight * 7.8) / (4 + kScoreWeight), 1e-9)); // 4 of 5 rated is enough
+  });
+
+  test('singles are known by having one song or by name', () {
+    expect(isSingle('Song', 1), isTrue);
+    expect(isSingle('Song - Single', 3), isTrue);
+    expect(isSingle('Song (Single)', 2), isTrue);
+    expect(isSingle('Song [single]', 2), isTrue);
+    expect(isSingle('Short Album', 2), isFalse);
+    expect(isSingle('Every Single', 10), isFalse);
+    expect(isSingle('The Singles', 10), isFalse);
+  });
+
+  test('singles get no album score', () {
+    final all = [
+      ...tracks,
+      ...album('D', 'Lone', [10]),
+      ...album('D', 'Hit - Single', [10, 9]),
+    ];
+    final s = albumScores(all, RatingPrior.of(all));
+    expect(s.keys, {albumKeyOf(tracks[0]), albumKeyOf(tracks[4])});
   });
 
   test('songs sort by their album score; albums without one go last', () {

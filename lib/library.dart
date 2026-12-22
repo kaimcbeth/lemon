@@ -12,6 +12,7 @@ import 'id3.dart';
 import 'playlists.dart';
 
 import 'tags.dart';
+import 'timeline.dart';
 
 /// What the system calls the place deleted files go: "the Trash" or "the Recycle Bin".
 String get trashName => Platform.isWindows ? 'Recycle Bin' : 'Trash';
@@ -80,12 +81,12 @@ class Track {
   late final String searchText = '$title $artist $album $albumArtist $genre'.toLowerCase();
 }
 
-enum SortKey { track, title, artist, album, genre, time, rating, plays, added, albumAverage, path }
+enum SortKey { track, title, artist, album, genre, year, time, rating, plays, added, albumAverage, path }
 
 /// How many "ghost" songs at your library-wide average each album's score is padded with (see [bayesianScore]).
 /// The bigger it is, the more a short album or EP has to prove before it ranks with long albums.
-const kDefaultScoreWeight = 5;
-const kMaxScoreWeight = 15;
+/// The same for everyone: there's no setting for it.
+const kScoreWeight = 10;
 
 /// What every score is pulled toward: the average of every rated song in the library, and how hard
 /// (the number of ghost songs, [weight]).
@@ -93,7 +94,7 @@ class RatingPrior {
   const RatingPrior(this.mean, this.weight);
 
   /// Builds the prior from the whole library. With nothing rated there's nothing to pull toward.
-  factory RatingPrior.of(Iterable<Track> library, {int weight = kDefaultScoreWeight}) {
+  factory RatingPrior.of(Iterable<Track> library, {int weight = kScoreWeight}) {
     var n = 0;
     var sum = 0.0;
     for (final t in library) {
@@ -131,8 +132,31 @@ String albumKeyOf(Track t) => '${t.browseArtist}\u0000${t.browseAlbum}';
   return (all: matched == songs.length, matched: matched, total: songs.length);
 }
 
-/// The score of each album in [tracks] that has more than half its songs rated (see [bayesianScore]).
+final _singleName = RegExp(r'(\s[-–—]\s*single|[(\[]single[)\]])\s*$', caseSensitive: false);
+
+/// Whether an album called [name] with [songs] songs is a single: it has just one song, or its name ends in
+/// "- Single" or "(Single)". Singles never get an album score or a place in a ranking.
+bool isSingle(String name, int songs) => songs == 1 || _singleName.hasMatch(name);
+
+/// The [albumKeyOf] of every single in [library]. Pass the whole library, not just the songs shown, so an album
+/// with one song matching a search isn't taken for a single.
+Set<String> singleKeys(Iterable<Track> library) {
+  final count = <String, int>{}, name = <String, String>{};
+  for (final t in library) {
+    final k = albumKeyOf(t);
+    count[k] = (count[k] ?? 0) + 1;
+    name[k] = t.album;
+  }
+  return {
+    for (final e in count.entries)
+      if (isSingle(name[e.key]!, e.value)) e.key,
+  };
+}
+
+/// The score of each album in [tracks] (the whole library) that has more than half its songs rated
+/// (see [bayesianScore]). Singles have none.
 Map<String, double> albumScores(Iterable<Track> tracks, RatingPrior prior) {
+  final singles = singleKeys(tracks);
   final count = <String, int>{}, rated = <String, int>{}, sum = <String, double>{};
   for (final t in tracks) {
     final k = albumKeyOf(t);
@@ -143,7 +167,8 @@ Map<String, double> albumScores(Iterable<Track> tracks, RatingPrior prior) {
   }
   return {
     for (final e in rated.entries)
-      if (hasEnoughRatedForScore(e.value, count[e.key]!)) e.key: bayesianScore(sum[e.key]!, e.value, prior)!,
+      if (!singles.contains(e.key) && hasEnoughRatedForScore(e.value, count[e.key]!))
+        e.key: bayesianScore(sum[e.key]!, e.value, prior)!,
   };
 }
 
@@ -189,12 +214,18 @@ int _baseOrder(Track a, Track b) {
 List<Track> sortTracks(List<Track> list, SortKey? key, bool ascending, {Map<String, double>? albumAverage}) {
   if (key == null) return List.of(list);
   int cmp(Track a, Track b) {
+    if (key == SortKey.year) {
+      // Songs without a year go last whichever way it's sorted.
+      final ya = releaseYear(a.year), yb = releaseYear(b.year);
+      if ((ya == null) != (yb == null)) return ya == null ? 1 : -1;
+    }
     var c = switch (key) {
       SortKey.track => (a.trackNo ?? 0).compareTo(b.trackNo ?? 0),
       SortKey.title => _cmpStr(a.title, b.title),
       SortKey.artist => _cmpStr(a.browseArtist, b.browseArtist),
       SortKey.album => _albumOrder(a, b),
       SortKey.genre => _cmpStr(a.genre, b.genre),
+      SortKey.year => (releaseYear(a.year) ?? 0).compareTo(releaseYear(b.year) ?? 0),
       SortKey.time => a.durationMs.compareTo(b.durationMs),
       SortKey.rating => (a.rating ?? -1).compareTo(b.rating ?? -1),
       SortKey.plays => a.playCount.compareTo(b.playCount),
@@ -448,17 +479,8 @@ class LibraryStore extends ChangeNotifier {
       _db.execute('INSERT INTO settings(key, value) VALUES(?, ?) '
           'ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value]);
 
-  /// How many ghost songs pad each album's score (Settings > Ratings). 0 means plain averages.
-  int get scoreWeight =>
-      (int.tryParse(getSetting('score_weight') ?? '') ?? kDefaultScoreWeight).clamp(0, kMaxScoreWeight);
-
-  set scoreWeight(int v) {
-    setSetting('score_weight', '${v.clamp(0, kMaxScoreWeight)}');
-    notifyListeners();
-  }
-
   /// What album and artist scores are pulled toward: the average of every rated song.
-  RatingPrior get ratingPrior => RatingPrior.of(tracks, weight: scoreWeight);
+  RatingPrior get ratingPrior => RatingPrior.of(tracks);
 
   void _setNewSince(int ms) {
     newSince = ms;

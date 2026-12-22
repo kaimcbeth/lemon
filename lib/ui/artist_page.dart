@@ -54,15 +54,15 @@ String genrePageFacts(Album genre) => _facts(genre, [
     ]);
 
 /// The artist's albums for the row on their page: oldest first, undated ones after.
-List<Album> artistPageAlbums(Album artist, RatingPrior prior) {
-  final albums = groupAlbums(artist.tracks, AlbumSort.year, true, prior: prior);
+List<Album> artistPageAlbums(Album artist, RatingPrior prior, {Set<String>? singles}) {
+  final albums = groupAlbums(artist.tracks, AlbumSort.year, true, prior: prior, singles: singles);
   final dated = albums.where((a) => a.year.isNotEmpty).toList();
   return [...dated, ...albums.where((a) => a.year.isEmpty)];
 }
 
 /// A genre's albums for the row on its page: by artist, then oldest first.
-List<Album> genrePageAlbums(Album genre, RatingPrior prior) {
-  final albums = groupAlbums(genre.tracks, AlbumSort.artist, true, prior: prior);
+List<Album> genrePageAlbums(Album genre, RatingPrior prior, {Set<String>? singles}) {
+  final albums = groupAlbums(genre.tracks, AlbumSort.artist, true, prior: prior, singles: singles);
   albums.sort((a, b) {
     final c = a.artist.toLowerCase().compareTo(b.artist.toLowerCase());
     if (c != 0) return c;

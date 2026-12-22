@@ -11,7 +11,9 @@ int? releaseYear(String tag) {
 class EraAlbum {
   EraAlbum(this.artist, this.title, this.score, this.tracks);
   final String artist, title;
-  final double score;
+
+  /// Null for a single: those aren't ranked (see [isSingle]).
+  final double? score;
   final List<Track> tracks;
 }
 
@@ -35,7 +37,7 @@ class EraPoint {
   /// How many of its songs are rated.
   final int rated;
 
-  /// Its albums with a rated song, best first.
+  /// Its albums with a rated song, best first, then its singles.
   final List<EraAlbum> albums;
 
   String get label => span == 10 ? '${start}s' : '$start';
@@ -59,6 +61,7 @@ List<EraPoint> ratingTimeline(Iterable<Track> tracks, RatingPrior prior, {bool d
     if (y == null) continue;
     allByAlbum.putIfAbsent('${y - y % span}\u0000${albumKeyOf(t)}', () => []).add(t);
   }
+  final singles = singleKeys(tracks);
   final out = <EraPoint>[];
   for (final start in byEra.keys.toList()..sort()) {
     final rated = byEra[start]!;
@@ -74,9 +77,9 @@ List<EraPoint> ratingTimeline(Iterable<Track> tracks, RatingPrior prior, {bool d
         () {
           final songs = allByAlbum['$start\u0000$k']!;
           return EraAlbum(songs.first.browseArtist, songs.first.browseAlbum,
-              bayesianScore(albumSum[k]!, albumCount[k]!, prior)!, songs);
+              singles.contains(k) ? null : bayesianScore(albumSum[k]!, albumCount[k]!, prior), songs);
         }()
-    ]..sort((a, b) => b.score.compareTo(a.score));
+    ]..sort((a, b) => (b.score ?? -1).compareTo(a.score ?? -1));
     out.add(EraPoint(start, span, bayesianScore(sum, rated.length, prior)!, sum / rated.length, rated.length, albums));
   }
   return out;

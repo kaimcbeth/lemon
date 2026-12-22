@@ -61,9 +61,9 @@ void main() {
     Map<String, Album> byTitle() => {for (final a in grouped(AlbumSort.score, false)) a.title: a};
 
     test('albums by score; unrated ones last either way', () {
-      // Scores: One 8.76, Single 8.48, Three 8.05, Two 7.21; Five has only half its songs rated.
-      expect(grouped(AlbumSort.score, false).map((a) => a.title), ['One', 'Single', 'Three', 'Two', 'Four', 'Five']);
-      expect(grouped(AlbumSort.score, true).map((a) => a.title), ['Two', 'Three', 'Single', 'One', 'Four', 'Five']);
+      // Scores: One 8.55, Three 8.08, Two 7.55; Five has only half its songs rated, and Single is a single.
+      expect(grouped(AlbumSort.score, false).map((a) => a.title), ['One', 'Three', 'Two', 'Four', 'Five', 'Single']);
+      expect(grouped(AlbumSort.score, true).map((a) => a.title), ['Two', 'Three', 'One', 'Four', 'Five', 'Single']);
     });
 
     test('the score is the only rating sort; old saved rating sorts become it', () {
@@ -73,22 +73,32 @@ void main() {
       expect(AlbumSort.forGroup(GridGroup.artists), contains(AlbumSort.score));
     });
 
-    test('a short album needs more than a long one to rank high', () {
-      final a = byTitle();
-      expect(a['Single']!.score, lessThan(a['One']!.score)); // one 10 vs four songs averaging 9.5
-      expect(a['Single']!.score, lessThan(9)); // one 10 alone doesn't make a 10
+    test('a single has no score, badge or progress ring', () {
+      final s = byTitle()['Single']!;
+      expect(s.single, isTrue);
+      expect(s.hasScore, isFalse);
+      expect(ratingBadge(s), isNull);
+      expect(albumProgress(s), isNull);
+      expect(ratingSummary(s), 'Single');
+    });
+
+    test('an album with one song matching a search is not a single', () {
+      final one = rated.take(1).toList(); // one song of "One"
+      expect(groupAlbums(one, AlbumSort.title, true, prior: prior).single.single, isTrue);
+      final shown = groupAlbums(one, AlbumSort.title, true, prior: prior, singles: singleKeys(rated)).single;
+      expect(shown.single, isFalse);
+      expect(shown.hasScore, isTrue);
     });
 
     test('summaries and badges show the score', () {
       final a = byTitle();
-      expect(ratingSummary(a['One']!), 'Score 8.8');
+      expect(ratingSummary(a['One']!), 'Score 8.6');
       expect(ratingSummary(a['Four']!), 'Not rated');
       expect(a['Five']!.hasScore, isFalse); // 2 of 4 rated isn't most of them
       expect(ratingSummary(a['Five']!), 'Too few rated');
       expect(ratingBadge(a['Five']!), isNull);
       expect(a['Two']!.hasScore, isTrue); // 4 of 5 is
-      expect(ratingBadge(a['One']!), '8.8');
-      expect(ratingBadge(a['Single']!), '8.5');
+      expect(ratingBadge(a['One']!), '8.6');
       expect(ratingBadge(a['Four']!), isNull);
     });
 
@@ -100,7 +110,7 @@ void main() {
       expect(ratingBadge(artists['A']!), isNull);
       expect(ratingSummary(artists['A']!), '8 of 10 rated');
       expect(artists['B']!.hasScore, isTrue);
-      expect(ratingBadge(artists['B']!), '8.1'); // (96 + 5 * 8.17) / 17
+      expect(ratingBadge(artists['B']!), '8.1'); // (96 + 10 * 8.17) / 22
       // By score, only B is ranked; the rest follow by name.
       expect(grouped(AlbumSort.score, false, GridGroup.artists).map((a) => a.title), ['B', 'A', 'C', 'D', 'E']);
     });

@@ -253,7 +253,7 @@ class _Chart extends StatelessWidget {
             Text('Score ${p.score.toStringAsFixed(1)}', style: const TextStyle(fontSize: 12)),
             Text('${p.rated} rated song${p.rated == 1 ? '' : 's'} · avg ${p.average.toStringAsFixed(1)}',
                 style: const TextStyle(fontSize: 11, color: Colors.white60)),
-            if (p.albums.isNotEmpty)
+            if (p.albums.isNotEmpty && p.albums.first.score != null)
               Text('Top: ${p.albums.first.title}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -438,7 +438,7 @@ class _EraDetails extends StatelessWidget {
               child: Row(children: [
                 SizedBox(
                   width: 26,
-                  child: Text('${i + 1}', style: const TextStyle(fontSize: 12, color: Colors.white38)),
+                  child: Text(a.score == null ? '' : '${i + 1}', style: const TextStyle(fontSize: 12, color: Colors.white38)),
                 ),
                 ArtworkThumb(path: a.tracks.first.path, size: 26),
                 const SizedBox(width: 10),
@@ -452,8 +452,11 @@ class _EraDetails extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                Text(a.score.toStringAsFixed(1),
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kLemonColor)),
+                if (a.score == null)
+                  const Text('Single', style: TextStyle(fontSize: 12, color: Colors.white38))
+                else
+                  Text(a.score!.toStringAsFixed(1),
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kLemonColor)),
                 IconButton(
                   tooltip: 'Play',
                   iconSize: 16,
