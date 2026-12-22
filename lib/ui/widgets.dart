@@ -717,6 +717,7 @@ class TrackTable extends StatelessWidget {
     this.albumAverages = const {},
     this.rowHeight,
     this.onRowUp,
+    this.onPlayRow,
     this.dragTracks,
     this.onDragStarted,
     this.numberRows = false,
@@ -724,6 +725,10 @@ class TrackTable extends StatelessWidget {
 
   /// Called when the mouse button comes up over a row.
   final void Function(int index)? onRowUp;
+
+  /// Called on a double-click in a row's Rating column, off the number. Double-clicks on the rest of the row are
+  /// up to [onRowDown].
+  final void Function(int index)? onPlayRow;
 
   /// The songs a drag from row `index` carries (usually the selection); null turns dragging off.
   final List<Track> Function(int index)? dragTracks;
@@ -928,7 +933,10 @@ class TrackTable extends StatelessWidget {
                       ? Icon(playing ? Icons.volume_up : Icons.volume_mute, size: 14, color: kLemonColor)
                       : null,
                   build: (c) => c.key == SortKey.rating
-                      ? DragRating(rating: t.rating, onCommit: (v) => onRate(t, v))
+                      ? DragRating(
+                          rating: t.rating,
+                          onCommit: (v) => onRate(t, v),
+                          onPlay: onPlayRow == null ? null : () => onPlayRow!(i))
                       : columns == TrackColumns.tracks && c.key == SortKey.title
                       ? Row(children: [
                           // The cover counts as the album: double-click it for the album's page.
@@ -1329,12 +1337,15 @@ class _CompletionPainter extends CustomPainter {
 
 /// Shows a rating number. Press on it and drag up/down to change it in
 /// half-point steps; it's saved when you let go. Drag to the bottom, or
-/// double-click it, to clear.
+/// double-click it, to clear. In a song list ([onPlay] set), only the number
+/// itself clears: double-clicking the space around it, or the dot of an unrated
+/// song, plays the song like the rest of its row.
 class DragRating extends StatefulWidget {
   const DragRating({
     super.key,
     required this.rating,
     required this.onCommit,
+    this.onPlay,
     this.fontSize = 12,
     this.align = Alignment.centerRight,
     this.pixelsPerStep = 7,
@@ -1342,12 +1353,16 @@ class DragRating extends StatefulWidget {
 
   final double? rating;
   final ValueChanged<double?> onCommit;
+
+  /// Called on a double-click that isn't on a rating number.
+  final VoidCallback? onPlay;
   final double fontSize;
   final Alignment align;
   final double pixelsPerStep;
 
   /// The last press that landed on a rating number, so the song row under it
-  /// can tell (and not treat a double-click to clear as a double-click to play).
+  /// can tell and leave double-clicks there to [DragRating], which knows a
+  /// double-click from a click followed by a drag.
   static (int, Duration)? _lastDown;
 
   static bool pressedOnRating(PointerDownEvent e) => _lastDown == (e.pointer, e.timeStamp);
@@ -1406,7 +1421,21 @@ class _DragRatingState extends State<DragRating> {
     if (value != widget.rating || HardwareKeyboard.instance.isShiftPressed) widget.onCommit(value);
   }
 
-  void _clear() {
+  final _number = GlobalKey();
+  bool _onNumber = false; // where the second click of a double-click landed
+
+  void _doubleTapDown(TapDownDetails d) {
+    final box = _number.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return;
+    final x = box.globalToLocal(d.globalPosition).dx;
+    const slack = 4.0;
+    _onNumber = widget.rating != null && x >= -slack && x <= box.size.width + slack;
+  }
+
+  void _doubleTap() {
+    final play = widget.onPlay;
+    // Shift always means rating (the whole selection), never playing.
+    if (play != null && !_onNumber && !HardwareKeyboard.instance.isShiftPressed) return play();
     if (widget.rating != null || HardwareKeyboard.instance.isShiftPressed) widget.onCommit(null);
   }
 
@@ -1421,7 +1450,8 @@ class _DragRatingState extends State<DragRating> {
       cursor: SystemMouseCursors.resizeUpDown,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onDoubleTap: _clear,
+        onDoubleTapDown: _doubleTapDown,
+        onDoubleTap: _doubleTap,
         onVerticalDragStart: (d) => _start(d.globalPosition),
         onVerticalDragUpdate: (d) => _update(d.globalPosition),
         onVerticalDragEnd: (_) => _end(),
@@ -1434,6 +1464,7 @@ class _DragRatingState extends State<DragRating> {
               : null,
           child: Text(
             text,
+            key: _number,
             style: TextStyle(
               fontSize: widget.fontSize,
               fontWeight: FontWeight.w700,

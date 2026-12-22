@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.51",
+    "date": "2026-12-22",
+    "title": "Double-click the Rating column to play",
+    "changes": [
+      "Double-clicking the dot of an unrated song, or the empty space beside a rating, now plays the song like the rest of the row.",
+      "Double-clicking a rating number still clears it."
+    ]
+  },
+  {
     "version": "0.50",
     "date": "2026-12-22",
     "title": "Shift-rating rates every selected song",
