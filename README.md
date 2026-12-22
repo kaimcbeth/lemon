@@ -16,6 +16,8 @@ Ratings are stored **inside each MP3**, in a custom ID3v2 field: `TXXX:RATING10`
 
 Keyboard: select a song, press `1`–`9` (`0` = 10), then `.` straight after for a half point. `-` clears the rating. `Space` plays the selected song (press again to pause). `Cmd+A` selects every song in the list (an album's songs in the album view).
 
+Mouse: drag a song's rating up or down, or double-click it to clear. With several songs selected, hold Shift while you do it to rate them all.
+
 Rating progress: a ring on each album cover fills as you rate its songs, and the album's score appears once more than half are rated. Singles (one song, or a name ending in "- Single" or "(Single)") don't get an album score or a place in rankings; their songs keep their own ratings. The Rated meter at the bottom of the sidebar shows how much of the whole library is rated, with a celebration at 10%, 25%, 50%, 75%, 90% and 100%.
 
 Albums: Cmd-click (Ctrl-click on Windows) a cover to select more than one album, Shift-click to select a run of them; the songs underneath are all of theirs.

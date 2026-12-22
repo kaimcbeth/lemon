@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.50",
+    "date": "2026-12-22",
+    "title": "Shift-rating rates every selected song",
+    "changes": [
+      "Select several songs, hold Shift and drag the rating on any of them: they all get that rating. Before, only dragging the last song in the selection rated them all.",
+      "It also works after Cmd+A and for songs picked one by one with Cmd-click. Shift-double-click a rating to clear them all.",
+      "Dragging the rating of a song that wasn't selected yet no longer fails on every second row."
+    ]
+  },
+  {
     "version": "0.49",
     "date": "2026-12-22",
     "title": "See every song's year",
