@@ -12,6 +12,7 @@ import 'id3.dart';
 import 'playlists.dart';
 
 import 'tags.dart';
+import 'timeline.dart';
 
 /// What the system calls the place deleted files go: "the Trash" or "the Recycle Bin".
 String get trashName => Platform.isWindows ? 'Recycle Bin' : 'Trash';
@@ -80,7 +81,7 @@ class Track {
   late final String searchText = '$title $artist $album $albumArtist $genre'.toLowerCase();
 }
 
-enum SortKey { track, title, artist, album, genre, time, rating, plays, added, albumAverage, path }
+enum SortKey { track, title, artist, album, genre, year, time, rating, plays, added, albumAverage, path }
 
 /// How many "ghost" songs at your library-wide average each album's score is padded with (see [bayesianScore]).
 /// The bigger it is, the more a short album or EP has to prove before it ranks with long albums.
@@ -213,12 +214,18 @@ int _baseOrder(Track a, Track b) {
 List<Track> sortTracks(List<Track> list, SortKey? key, bool ascending, {Map<String, double>? albumAverage}) {
   if (key == null) return List.of(list);
   int cmp(Track a, Track b) {
+    if (key == SortKey.year) {
+      // Songs without a year go last whichever way it's sorted.
+      final ya = releaseYear(a.year), yb = releaseYear(b.year);
+      if ((ya == null) != (yb == null)) return ya == null ? 1 : -1;
+    }
     var c = switch (key) {
       SortKey.track => (a.trackNo ?? 0).compareTo(b.trackNo ?? 0),
       SortKey.title => _cmpStr(a.title, b.title),
       SortKey.artist => _cmpStr(a.browseArtist, b.browseArtist),
       SortKey.album => _albumOrder(a, b),
       SortKey.genre => _cmpStr(a.genre, b.genre),
+      SortKey.year => (releaseYear(a.year) ?? 0).compareTo(releaseYear(b.year) ?? 0),
       SortKey.time => a.durationMs.compareTo(b.durationMs),
       SortKey.rating => (a.rating ?? -1).compareTo(b.rating ?? -1),
       SortKey.plays => a.playCount.compareTo(b.playCount),
