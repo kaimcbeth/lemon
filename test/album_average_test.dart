@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lemon/library.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 void main() {
   var id = 0;
@@ -23,6 +24,13 @@ void main() {
     expect(p.mean, 7);
     expect(p.weight, 3);
     expect(RatingPrior.of(album('A', 'Y', [null])).weight, 0); // nothing rated: nothing to pull toward
+  });
+
+  test('every library uses the same pull, even one with a value saved by the old slider', () {
+    final library = LibraryStore()..openDatabase(sqlite3.openInMemory());
+    library.setSetting('score_weight', '0');
+    library.tracks.addAll(album('A', 'X', [6, 8]));
+    expect(library.ratingPrior.weight, kScoreWeight);
   });
 
   final tracks = [

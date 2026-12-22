@@ -84,8 +84,8 @@ enum SortKey { track, title, artist, album, genre, time, rating, plays, added, a
 
 /// How many "ghost" songs at your library-wide average each album's score is padded with (see [bayesianScore]).
 /// The bigger it is, the more a short album or EP has to prove before it ranks with long albums.
-const kDefaultScoreWeight = 5;
-const kMaxScoreWeight = 15;
+/// The same for everyone: there's no setting for it.
+const kScoreWeight = 5;
 
 /// What every score is pulled toward: the average of every rated song in the library, and how hard
 /// (the number of ghost songs, [weight]).
@@ -93,7 +93,7 @@ class RatingPrior {
   const RatingPrior(this.mean, this.weight);
 
   /// Builds the prior from the whole library. With nothing rated there's nothing to pull toward.
-  factory RatingPrior.of(Iterable<Track> library, {int weight = kDefaultScoreWeight}) {
+  factory RatingPrior.of(Iterable<Track> library, {int weight = kScoreWeight}) {
     var n = 0;
     var sum = 0.0;
     for (final t in library) {
@@ -472,17 +472,8 @@ class LibraryStore extends ChangeNotifier {
       _db.execute('INSERT INTO settings(key, value) VALUES(?, ?) '
           'ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value]);
 
-  /// How many ghost songs pad each album's score (Settings > Ratings). 0 means plain averages.
-  int get scoreWeight =>
-      (int.tryParse(getSetting('score_weight') ?? '') ?? kDefaultScoreWeight).clamp(0, kMaxScoreWeight);
-
-  set scoreWeight(int v) {
-    setSetting('score_weight', '${v.clamp(0, kMaxScoreWeight)}');
-    notifyListeners();
-  }
-
   /// What album and artist scores are pulled toward: the average of every rated song.
-  RatingPrior get ratingPrior => RatingPrior.of(tracks, weight: scoreWeight);
+  RatingPrior get ratingPrior => RatingPrior.of(tracks);
 
   void _setNewSince(int ms) {
     newSince = ms;
