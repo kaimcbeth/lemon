@@ -67,6 +67,7 @@ class PlaylistPage extends StatefulWidget {
     required this.playing,
     required this.selected,
     required this.onRowDown,
+    this.onPlayRow,
     required this.onRowUp,
     required this.dragTracks,
     required this.onDragStarted,
@@ -89,6 +90,9 @@ class PlaylistPage extends StatefulWidget {
   final bool playing;
   final Set<int> selected;
   final void Function(int index, PointerDownEvent e) onRowDown;
+
+  /// Called on a double-click beside a row's rating number (see [TrackTable.onPlayRow]).
+  final void Function(int index)? onPlayRow;
   final void Function(int index) onRowUp;
   final List<Track> Function(int index) dragTracks;
   final VoidCallback onDragStarted;
@@ -365,6 +369,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
       odd: n.isOdd,
       dropLine: dropHere,
       onRate: (v) => widget.onRate(t, v),
+      onPlay: widget.onPlayRow == null ? null : () => widget.onPlayRow!(i),
       onNote: owner == null ? null : () => _editNote(owner, t, note ?? ''),
       onOpenArtist: widget.onOpenArtist == null ? null : () => widget.onOpenArtist!(t),
       onOpenAlbum: widget.onOpenAlbum == null ? null : () => widget.onOpenAlbum!(t),
@@ -418,6 +423,7 @@ class _SongRow extends StatefulWidget {
     required this.odd,
     required this.dropLine,
     required this.onRate,
+    this.onPlay,
     required this.onNote,
     this.onOpenArtist,
     this.onOpenAlbum,
@@ -428,6 +434,7 @@ class _SongRow extends StatefulWidget {
   final String? note;
   final bool canNote, isCurrent, playing, selected, odd, dropLine;
   final ValueChanged<double?> onRate;
+  final VoidCallback? onPlay;
   final VoidCallback? onNote, onOpenArtist, onOpenAlbum;
 
   @override
@@ -525,7 +532,7 @@ class _SongRowState extends State<_SongRow> {
           SizedBox(
             width: 52,
             height: 28,
-            child: DragRating(rating: t.rating, onCommit: widget.onRate, fontSize: 14),
+            child: DragRating(rating: t.rating, onCommit: widget.onRate, onPlay: widget.onPlay, fontSize: 14),
           ),
         ]),
       ),

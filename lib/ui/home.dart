@@ -450,8 +450,8 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     final now = DateTime.now();
-    // Double-clicking the rating number clears it (DragRating does that), so
-    // clicks on it never count toward double-click-to-play.
+    // DragRating handles double-clicks in the Rating column itself (the number
+    // clears, the space around it plays), so clicks there never count here.
     final onRating = DragRating.pressedOnRating(e);
     if (!onRating && i == _lastClickIndex && now.difference(_lastClick) < const Duration(milliseconds: 400)) {
       _lastClickIndex = -1;
@@ -1381,6 +1381,7 @@ class _HomeScreenState extends State<HomeScreen> {
           }
         }),
         onRowDown: _onRowDown,
+        onPlayRow: _playFrom,
         onRowUp: _onRowUp,
         dragTracks: _dragTracks,
         onDragStarted: () => _narrowTo = null,
@@ -1672,6 +1673,7 @@ class _HomeScreenState extends State<HomeScreen> {
       playing: player.playing,
       selected: _selected,
       onRowDown: _onRowDown,
+      onPlayRow: _playFrom,
       onRowUp: _onRowUp,
       dragTracks: _dragTracks,
       onDragStarted: () => _narrowTo = null,
