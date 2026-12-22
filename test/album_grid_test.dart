@@ -61,7 +61,7 @@ void main() {
     Map<String, Album> byTitle() => {for (final a in grouped(AlbumSort.score, false)) a.title: a};
 
     test('albums by score; unrated ones last either way', () {
-      // Scores: One 8.76, Three 8.05, Two 7.21; Five has only half its songs rated, and Single is a single.
+      // Scores: One 8.55, Three 8.08, Two 7.55; Five has only half its songs rated, and Single is a single.
       expect(grouped(AlbumSort.score, false).map((a) => a.title), ['One', 'Three', 'Two', 'Four', 'Five', 'Single']);
       expect(grouped(AlbumSort.score, true).map((a) => a.title), ['Two', 'Three', 'One', 'Four', 'Five', 'Single']);
     });
@@ -92,13 +92,13 @@ void main() {
 
     test('summaries and badges show the score', () {
       final a = byTitle();
-      expect(ratingSummary(a['One']!), 'Score 8.8');
+      expect(ratingSummary(a['One']!), 'Score 8.6');
       expect(ratingSummary(a['Four']!), 'Not rated');
       expect(a['Five']!.hasScore, isFalse); // 2 of 4 rated isn't most of them
       expect(ratingSummary(a['Five']!), 'Too few rated');
       expect(ratingBadge(a['Five']!), isNull);
       expect(a['Two']!.hasScore, isTrue); // 4 of 5 is
-      expect(ratingBadge(a['One']!), '8.8');
+      expect(ratingBadge(a['One']!), '8.6');
       expect(ratingBadge(a['Four']!), isNull);
     });
 
@@ -110,7 +110,7 @@ void main() {
       expect(ratingBadge(artists['A']!), isNull);
       expect(ratingSummary(artists['A']!), '8 of 10 rated');
       expect(artists['B']!.hasScore, isTrue);
-      expect(ratingBadge(artists['B']!), '8.1'); // (96 + 5 * 8.17) / 17
+      expect(ratingBadge(artists['B']!), '8.1'); // (96 + 10 * 8.17) / 22
       // By score, only B is ranked; the rest follow by name.
       expect(grouped(AlbumSort.score, false, GridGroup.artists).map((a) => a.title), ['B', 'A', 'C', 'D', 'E']);
     });

@@ -85,7 +85,7 @@ enum SortKey { track, title, artist, album, genre, time, rating, plays, added, a
 /// How many "ghost" songs at your library-wide average each album's score is padded with (see [bayesianScore]).
 /// The bigger it is, the more a short album or EP has to prove before it ranks with long albums.
 /// The same for everyone: there's no setting for it.
-const kScoreWeight = 5;
+const kScoreWeight = 10;
 
 /// What every score is pulled toward: the average of every rated song in the library, and how hard
 /// (the number of ghost songs, [weight]).

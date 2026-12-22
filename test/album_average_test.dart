@@ -45,8 +45,8 @@ void main() {
     final s = albumScores(tracks, prior);
     expect(s.length, 2);
     expect(s.containsKey(albumKeyOf(tracks[9])), isFalse);
-    expect(s[albumKeyOf(tracks.first)], closeTo((34 + 5 * 7.8) / 9, 1e-9));
-    expect(s[albumKeyOf(tracks[4])], closeTo((24 + 5 * 7.8) / 9, 1e-9)); // 4 of 5 rated is enough
+    expect(s[albumKeyOf(tracks.first)], closeTo((34 + kScoreWeight * 7.8) / (4 + kScoreWeight), 1e-9));
+    expect(s[albumKeyOf(tracks[4])], closeTo((24 + kScoreWeight * 7.8) / (4 + kScoreWeight), 1e-9)); // 4 of 5 rated is enough
   });
 
   test('singles are known by having one song or by name', () {
