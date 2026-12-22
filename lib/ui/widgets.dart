@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../id3.dart';
 import '../library.dart';
 import '../player.dart';
+import '../timeline.dart';
 import 'confetti.dart';
 import 'track_drag.dart';
 
@@ -514,10 +515,10 @@ class _Col {
 
 /// Which columns a [TrackTable] shows.
 enum TrackColumns {
-  /// The song list: #, Title, Artist, Album, Genre, Time, Rating, Plays, File Path.
+  /// The song list: #, Title, Artist, Album, Genre, Year, Time, Rating, Plays, File Path.
   standard,
 
-  /// Under the album grid: #, Title, Artist, Album, Genre, Time, Plays, Rating, Date Added, File Path.
+  /// Under the album grid: #, Title, Artist, Album, Genre, Year, Time, Plays, Rating, Date Added, File Path.
   albums,
 
   /// The Tracks view: taller rows with each song's cover next to its title.
@@ -537,6 +538,7 @@ const _standardCols = [
   _Col(SortKey.artist, 'Artist', flex: 3),
   _Col(SortKey.album, 'Album', flex: 3),
   _Col(SortKey.genre, 'Genre', flex: 2),
+  _Col(SortKey.year, 'Year', width: 56, right: true),
   _Col(SortKey.time, 'Time', width: 52, right: true),
   _Col(SortKey.rating, 'Rating', width: 56, right: true),
   _Col(SortKey.albumAverage, 'Album Score', width: 92, right: true),
@@ -550,6 +552,7 @@ const _albumCols = [
   _Col(SortKey.artist, 'Artist', flex: 3),
   _Col(SortKey.album, 'Album', flex: 3),
   _Col(SortKey.genre, 'Genre', flex: 2),
+  _Col(SortKey.year, 'Year', width: 56, right: true),
   _Col(SortKey.time, 'Time', width: 52, right: true),
   _Col(SortKey.plays, 'Plays', width: 48, right: true),
   _Col(SortKey.rating, 'Rating', width: 56, right: true),
@@ -571,6 +574,7 @@ const _tracksCols = [
   _Col(SortKey.artist, 'Artist', flex: 3),
   _Col(SortKey.album, 'Album', flex: 3),
   _Col(SortKey.genre, 'Genre', flex: 2),
+  _Col(SortKey.year, 'Year', width: 56, right: true),
   _Col(SortKey.time, 'Time', width: 52, right: true),
   _Col(SortKey.plays, 'Plays', width: 48, right: true),
   _Col(SortKey.rating, 'Rating', width: 56, right: true),
@@ -611,7 +615,7 @@ class ColumnLayout {
   /// Reads a saved layout ("title:240,-genre,artist,...", where - marks a
   /// hidden column and :240 a dragged width) back for [c]. Unknown names are dropped and any column missing
   /// from the saved list is added, shown, at the end, so a column added in a
-  /// later version still appears.
+  /// later version still appears. Year goes next to Genre instead, where it isn't off past a wide File Path.
   factory ColumnLayout.parse(TrackColumns c, String? saved) {
     final defaults = ColumnLayout.standard(c).order;
     final order = <SortKey>[];
@@ -634,7 +638,13 @@ class ColumnLayout {
       if (width != null && width.isFinite) widths[k] = width.clamp(minWidth, maxWidth);
     }
     for (final k in defaults) {
-      if (!order.contains(k)) order.add(k);
+      if (order.contains(k)) continue;
+      final genre = order.indexOf(SortKey.genre);
+      if (k == SortKey.year && genre >= 0) {
+        order.insert(genre + 1, k);
+      } else {
+        order.add(k);
+      }
     }
     // Always keep at least one column showing.
     if (hidden.length == order.length) hidden.remove(order.first);
@@ -678,6 +688,7 @@ String _cell(Track t, SortKey k) => switch (k) {
       SortKey.artist => t.artist,
       SortKey.album => t.album,
       SortKey.genre => t.genre,
+      SortKey.year => releaseYear(t.year)?.toString() ?? t.year,
       SortKey.time => t.durationMs > 0 ? formatDuration(t.durationMs) : '',
       SortKey.rating => formatRating(t.rating),
       SortKey.plays => t.playCount > 0 ? '${t.playCount}' : '',

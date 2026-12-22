@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.49",
+    "date": "2026-12-22",
+    "title": "See every song's year",
+    "changes": [
+      "Song lists have a new Year column, next to Genre. Click its header to sort by year; songs without one go last.",
+      "Don't want it? Right-click any column header and untick Year.",
+      "If a song's Year is blank, its file has no year saved. Add one with Edit Info, or right-click songs and choose Match with MusicBrainz."
+    ]
+  },
+  {
     "version": "0.48",
     "date": "2026-12-22",
     "title": "Short releases have to earn their score",
