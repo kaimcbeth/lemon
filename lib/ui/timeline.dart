@@ -6,8 +6,9 @@ import 'package:flutter/material.dart';
 import '../library.dart';
 import '../timeline.dart';
 import 'widgets.dart';
+import 'skin.dart';
 
-const _surface = Color(0xFF1C1C1E);
+Color get _surface => Skin.field;
 
 class RatingTimelineView extends StatefulWidget {
   const RatingTimelineView({super.key, required this.library, required this.onPlay});
@@ -41,7 +42,7 @@ class _RatingTimelineViewState extends State<RatingTimelineView> {
     final favYear = favouriteEra(years), favDecade = favouriteEra(decades);
 
     return Container(
-      color: _surface,
+      color: Skin.page,
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
@@ -65,14 +66,14 @@ class _RatingTimelineViewState extends State<RatingTimelineView> {
             if (points.isNotEmpty) 'Your average: ${prior.mean.toStringAsFixed(1)}',
           ].join('   ·   '),
           key: const ValueKey('timeline-summary'),
-          style: const TextStyle(fontSize: 12, color: Colors.white60),
+          style: TextStyle(fontSize: 12, color: Skin.white60),
         ),
         const SizedBox(height: 12),
         if (points.isEmpty)
-          const Expanded(
+          Expanded(
             child: Center(
               child: Text('Rate some songs that have a year in their tags to see your favourite eras.',
-                  style: TextStyle(color: Colors.white54)),
+                  style: TextStyle(color: Skin.white54)),
             ),
           )
         else ...[
@@ -109,13 +110,12 @@ class _Toggle extends StatelessWidget {
           borderRadius: BorderRadius.circular(5),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
-            decoration: BoxDecoration(
-                color: decades == value ? kLemonColor : Colors.transparent, borderRadius: BorderRadius.circular(5)),
+            decoration: Skin.pill(decades == value),
             child: Text(label,
                 style: TextStyle(
                     fontSize: 12,
                     fontWeight: decades == value ? FontWeight.w700 : FontWeight.w500,
-                    color: decades == value ? Colors.black : Colors.white70)),
+                    color: decades == value ? Colors.black : Skin.white70)),
           ),
         );
     return Container(
@@ -242,9 +242,9 @@ class _Chart extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           decoration: BoxDecoration(
-            color: const Color(0xFF2C2C2E),
+            color: Skin.popup(const Color(0xFF2C2C2E)),
             borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: Colors.white12),
+            border: Border.all(color: Skin.white12),
             boxShadow: const [BoxShadow(color: Colors.black45, blurRadius: 8)],
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -252,12 +252,12 @@ class _Chart extends StatelessWidget {
             const SizedBox(height: 2),
             Text('Score ${p.score.toStringAsFixed(1)}', style: const TextStyle(fontSize: 12)),
             Text('${p.rated} rated song${p.rated == 1 ? '' : 's'} · avg ${p.average.toStringAsFixed(1)}',
-                style: const TextStyle(fontSize: 11, color: Colors.white60)),
+                style: TextStyle(fontSize: 11, color: Skin.white60)),
             if (p.albums.isNotEmpty && p.albums.first.score != null)
               Text('Top: ${p.albums.first.title}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, color: Colors.white60)),
+                  style: TextStyle(fontSize: 11, color: Skin.white60)),
           ]),
         ),
       ),
@@ -267,6 +267,7 @@ class _Chart extends StatelessWidget {
 
 class _TimelinePainter extends CustomPainter {
   _TimelinePainter(this.g, this.average, this.favourite, this.hover, this.selected, this.font);
+  final AppSkin skin = Skin.current;
   final _Geometry g;
   final TextStyle font;
   final double average;
@@ -275,13 +276,13 @@ class _TimelinePainter extends CustomPainter {
   final int selected;
 
   void _text(Canvas c, String s, Offset at,
-      {Color color = Colors.white38,
+      {Color? color,
       double size = 10,
       bool alignRight = false,
       bool center = false,
       FontWeight? weight}) {
     final tp = TextPainter(
-      text: TextSpan(text: s, style: font.copyWith(fontSize: size, color: color, fontWeight: weight)),
+      text: TextSpan(text: s, style: font.copyWith(fontSize: size, color: color ?? Skin.white38, fontWeight: weight)),
       textDirection: TextDirection.ltr,
     )..layout();
     final dx = alignRight ? at.dx - tp.width : (center ? at.dx - tp.width / 2 : at.dx);
@@ -292,7 +293,7 @@ class _TimelinePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final plot = g.plot;
     final grid = Paint()
-      ..color = Colors.white10
+      ..color = Skin.white10
       ..strokeWidth = 1;
 
     // Score grid, one line per point of rating.
@@ -317,7 +318,7 @@ class _TimelinePainter extends CustomPainter {
     // Your library-wide average, dashed.
     final ay = g.y(average);
     final dash = Paint()
-      ..color = Colors.white38
+      ..color = Skin.white38
       ..strokeWidth = 1;
     for (var x = plot.left; x < plot.right; x += 8) {
       canvas.drawLine(Offset(x, ay), Offset(math.min(x + 4, plot.right), ay), dash);
@@ -326,7 +327,7 @@ class _TimelinePainter extends CustomPainter {
     final avgLabel = TextPainter(
       text: TextSpan(
           text: 'your average ${average.toStringAsFixed(1)}',
-          style: font.copyWith(fontSize: 10, color: Colors.white54)),
+          style: font.copyWith(fontSize: 10, color: Skin.white54)),
       textDirection: TextDirection.ltr,
     )..layout();
     final labelAt = Offset(plot.left + 6, ay - avgLabel.height / 2);
@@ -337,7 +338,7 @@ class _TimelinePainter extends CustomPainter {
     // Crosshair on the hovered point.
     if (hover != null) {
       final x = g.x(g.points[hover!].start);
-      canvas.drawLine(Offset(x, plot.top), Offset(x, plot.bottom), Paint()..color = Colors.white24);
+      canvas.drawLine(Offset(x, plot.top), Offset(x, plot.bottom), Paint()..color = Skin.white24);
     }
 
     // The line, with a soft fill under it.
@@ -357,13 +358,13 @@ class _TimelinePainter extends CustomPainter {
           ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [kLemonColor.withValues(alpha: 0.22), kLemonColor.withValues(alpha: 0.0)],
+            colors: [Skin.accent.withValues(alpha: 0.22), Skin.accent.withValues(alpha: 0.0)],
           ).createShader(plot),
       );
       canvas.drawPath(
         line,
         Paint()
-          ..color = kLemonColor
+          ..color = Skin.accent
           ..strokeWidth = 2
           ..style = PaintingStyle.stroke
           ..strokeJoin = StrokeJoin.round,
@@ -374,13 +375,13 @@ class _TimelinePainter extends CustomPainter {
     for (var i = 0; i < pts.length; i++) {
       final r = g.radius(i) + (i == hover || i == selected ? 2 : 0);
       canvas.drawCircle(pts[i], r + 2, Paint()..color = _surface);
-      canvas.drawCircle(pts[i], r, Paint()..color = kLemonColor);
+      canvas.drawCircle(pts[i], r, Paint()..color = Skin.accent);
       if (i == selected) {
         canvas.drawCircle(
             pts[i],
             r + 4,
             Paint()
-              ..color = Colors.white70
+              ..color = Skin.white70
               ..style = PaintingStyle.stroke
               ..strokeWidth = 1.5);
       }
@@ -402,7 +403,8 @@ class _TimelinePainter extends CustomPainter {
       old.g.points != g.points ||
       old.hover != hover ||
       old.selected != selected ||
-      old.average != average;
+      old.average != average ||
+      old.skin != skin;
 }
 
 /// The picked year's best albums.
@@ -421,7 +423,7 @@ class _EraDetails extends StatelessWidget {
           TextSpan(
             text: '   Score ${p.score.toStringAsFixed(1)} · ${p.rated} rated song${p.rated == 1 ? '' : 's'} · '
                 '${p.albums.length} album${p.albums.length == 1 ? '' : 's'}',
-            style: const TextStyle(fontSize: 12, color: Colors.white60),
+            style: TextStyle(fontSize: 12, color: Skin.white60),
           ),
         ]),
         key: const ValueKey('timeline-details'),
@@ -438,7 +440,7 @@ class _EraDetails extends StatelessWidget {
               child: Row(children: [
                 SizedBox(
                   width: 26,
-                  child: Text(a.score == null ? '' : '${i + 1}', style: const TextStyle(fontSize: 12, color: Colors.white38)),
+                  child: Text(a.score == null ? '' : '${i + 1}', style: TextStyle(fontSize: 12, color: Skin.white38)),
                 ),
                 ArtworkThumb(path: a.tracks.first.path, size: 26),
                 const SizedBox(width: 10),
@@ -446,17 +448,17 @@ class _EraDetails extends StatelessWidget {
                   child: Text.rich(
                     TextSpan(children: [
                       TextSpan(text: a.title, style: const TextStyle(fontSize: 13)),
-                      TextSpan(text: '  ${a.artist}', style: const TextStyle(fontSize: 12, color: Colors.white54)),
+                      TextSpan(text: '  ${a.artist}', style: TextStyle(fontSize: 12, color: Skin.white54)),
                     ]),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 if (a.score == null)
-                  const Text('Single', style: TextStyle(fontSize: 12, color: Colors.white38))
+                  Text('Single', style: TextStyle(fontSize: 12, color: Skin.white38))
                 else
                   Text(a.score!.toStringAsFixed(1),
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kLemonColor)),
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Skin.accent)),
                 IconButton(
                   tooltip: 'Play',
                   iconSize: 16,

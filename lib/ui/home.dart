@@ -31,6 +31,7 @@ import 'timeline.dart';
 import 'view_switch.dart';
 import 'walkthrough.dart';
 import 'widgets.dart';
+import 'skin.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -222,7 +223,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _setView(LibraryView.artists);
         final t = lib.tracks.firstWhere((t) => t.browseArtist == 'Velvet Harbor');
         _openArtistPage(groupAlbums([t], AlbumSort.artist, true, group: GridGroup.artists).first);
-      case 'albumpage':
+      case 'albumpage' || 'aero':
         _openPage(PageKind.album, albumKeyOf(lib.tracks.firstWhere((t) => t.album == 'Lanterns')));
       case 'genres':
         _setView(LibraryView.genres);
@@ -547,7 +548,7 @@ class _HomeScreenState extends State<HomeScreen> {
           value: 'trash',
           child: Row(children: [
             Expanded(child: Text(targets.length > 1 ? 'Move ${targets.length} Songs to $trashName…' : 'Move to $trashName…')),
-            Text(Platform.isMacOS ? '⌫' : 'Del', style: const TextStyle(color: Colors.white38)),
+            Text(Platform.isMacOS ? '⌫' : 'Del', style: TextStyle(color: Skin.white38)),
           ]),
         ),
         if (artist != null) ...[const PopupMenuDivider(), ..._artistPhotoItems(artist)],
@@ -1270,7 +1271,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ? Center(
                   key: const ValueKey('page-min-rating-empty'),
                   child: Text('No songs rated ${formatRating(min)} or higher here yet',
-                      style: const TextStyle(fontSize: 13, color: Colors.white38)),
+                      style: TextStyle(fontSize: 13, color: Skin.white38)),
                 )
               : _trackTable(TrackColumns.albums),
         ),
@@ -1290,7 +1291,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ].join(' · ');
     return Container(
       height: _kArtistHeaderHeight,
-      color: const Color(0xFF242426),
+      color: Skin.strip(const Color(0xFF242426)),
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       child: Row(children: [
         GestureDetector(
@@ -1303,7 +1304,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Text(a.title,
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
             const SizedBox(height: 3),
-            Text(facts, style: const TextStyle(fontSize: 12, color: Colors.white54)),
+            Text(facts, style: TextStyle(fontSize: 12, color: Skin.white54)),
           ]),
         ),
         const SizedBox(width: 10),
@@ -1423,7 +1424,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return SkinBackdrop(child: Scaffold(
       body: DropTarget(
         enable: widget.demo == null,
         // Over a picture box (an album cover, a playlist's picture, a dialog's artwork) the drop is a
@@ -1447,7 +1448,7 @@ class _HomeScreenState extends State<HomeScreen> {
           if (_dragging) const Positioned.fill(child: IgnorePointer(child: _DropOverlay())),
         ]),
       ),
-    );
+    ));
   }
 
   Widget _body() {
@@ -1510,7 +1511,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   if (c != null) _rate([c], v);
                 },
               ),
-              const Divider(height: 1),
+              // The glass panels have gaps between them instead of lines.
+              Divider(height: Skin.aero ? 0 : 1, color: Skin.aero ? Colors.transparent : null),
               Expanded(
                 child: Row(children: [
                   SizedBox(
@@ -1560,11 +1562,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Container(
                         width: 5,
                         alignment: Alignment.center,
-                        child: const VerticalDivider(width: 1, thickness: 1),
+                        child: VerticalDivider(width: 1, thickness: 1, color: Skin.aero ? Colors.transparent : null),
                       ),
                     ),
                   ),
                   Expanded(
+                    child: SkinPanel(
+                    lemon: const Color(0xFF1C1C1E),
+                    margin: const EdgeInsets.fromLTRB(2, 8, 8, 8),
                     child: Stack(fit: StackFit.expand, children: [
                       // The library stays built (just hidden) while another page is open, so its scroll position,
                       // view, selection and search are all still there on the way back.
@@ -1654,6 +1659,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       else if (_section == Section.timeline)
                         RatingTimelineView(library: lib, onPlay: (t) => player.playList(t)),
                     ]),
+                    ),
                   ),
                 ]),
               ),
@@ -1719,7 +1725,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _emptyPlaylist(Playlist p) => Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(p.isSmart ? Icons.auto_awesome : Icons.queue_music, size: 48, color: Colors.white24),
+          Icon(p.isSmart ? Icons.auto_awesome : Icons.queue_music, size: 48, color: Skin.white24),
           const SizedBox(height: 10),
           Text(p.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
           const SizedBox(height: 6),
@@ -1727,7 +1733,7 @@ class _HomeScreenState extends State<HomeScreen> {
             p.isSmart
                 ? 'No songs match these rules yet. Right-click the playlist to edit them.'
                 : 'Empty. Right-click songs in Music and choose Add to Playlist.',
-            style: const TextStyle(color: Colors.white54),
+            style: TextStyle(color: Skin.white54),
           ),
         ]),
       );
@@ -1738,18 +1744,18 @@ class _HomeScreenState extends State<HomeScreen> {
     final time = hours >= 1 ? '${hours.toStringAsFixed(1)} hours' : '${(ms / 60000).round()} minutes';
     return Container(
       height: 22,
-      color: const Color(0xFF232325),
+      color: Skin.strip(const Color(0xFF232325)),
       padding: const EdgeInsets.symmetric(horizontal: 6),
       alignment: Alignment.center,
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Flexible(
           child: Text('${_view.length} songs, $time',
-              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.white54)),
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: Skin.white54)),
         ),
         if (musicBrainzMatch(_view) case final mb?) ...[
-          const Text('  ·  ', style: TextStyle(fontSize: 11, color: Colors.white24)),
+          Text('  ·  ', style: TextStyle(fontSize: 11, color: Skin.white24)),
           Icon(mb.all ? Icons.verified : Icons.help_outline,
-              size: 12, color: mb.all ? kLemonColor : (mb.matched > 0 ? Colors.orangeAccent : Colors.white38)),
+              size: 12, color: mb.all ? Skin.accent : (mb.matched > 0 ? Skin.orange : Skin.white38)),
           const SizedBox(width: 4),
           Flexible(
             child: Text(
@@ -1760,7 +1766,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       : '${mb.matched} of ${mb.total} songs matched with MusicBrainz',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, color: mb.all ? kLemonColor : Colors.white54),
+              style: TextStyle(fontSize: 11, color: mb.all ? Skin.accent : Skin.white54),
             ),
           ),
         ],
@@ -1772,7 +1778,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// a Size slider for the covers.
   Widget _songsToolbar() => Container(
         height: 36,
-        color: const Color(0xFF262628),
+        color: Skin.strip(const Color(0xFF262628)),
         padding: const EdgeInsets.symmetric(horizontal: 10),
         alignment: Alignment.centerLeft,
         child: Row(children: [
@@ -1788,7 +1794,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _viewSwitch(),
           if (_tracksView) ...[
             const Spacer(),
-            const Text('Size:', style: TextStyle(fontSize: 12, color: Colors.white70)),
+            Text('Size:', style: TextStyle(fontSize: 12, color: Skin.white70)),
             SizedBox(
               width: 110,
               child: SliderTheme(
@@ -1815,7 +1821,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _emptyState() {
     if (lib.scanning) {
-      return const Center(child: Text('Reading your music…', style: TextStyle(color: Colors.white54)));
+      return Center(child: Text('Reading your music…', style: TextStyle(color: Skin.white54)));
     }
     return Center(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -1824,15 +1830,15 @@ class _HomeScreenState extends State<HomeScreen> {
         Text(lib.musicFolder == null ? 'Welcome to Lemon' : 'No MP3s found in that folder',
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
         const SizedBox(height: 6),
-        const Text('Choose the folder where your music lives, or drag it onto this window.',
-            style: TextStyle(color: Colors.white54)),
+        Text('Choose the folder where your music lives, or drag it onto this window.',
+            style: TextStyle(color: Skin.white54)),
         const SizedBox(height: 16),
         FilledButton(onPressed: _chooseFolder, child: const Text('Choose Music Folder…')),
         const SizedBox(height: 24),
         Text('Ratings: select a song and press 1–9 (0 = 10). Press . straight after for a half point, - to clear.',
-            style: const TextStyle(fontSize: 12, color: Colors.white38)),
+            style: TextStyle(fontSize: 12, color: Skin.white38)),
         Text('Lemon saves ratings inside the MP3 (${kRatingField} field), so they travel with the file.',
-            style: const TextStyle(fontSize: 12, color: Colors.white38)),
+            style: TextStyle(fontSize: 12, color: Skin.white38)),
       ]),
     );
   }
@@ -1849,10 +1855,10 @@ class _DropOverlay extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          border: Border.all(color: kLemonColor, width: 3),
+          border: Border.all(color: Skin.accent, width: 3),
           borderRadius: BorderRadius.circular(16),
         ),
-        child: const Center(
+        child: Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text('🍋', style: TextStyle(fontSize: 48)),
             SizedBox(height: 10),
@@ -1860,7 +1866,7 @@ class _DropOverlay extends StatelessWidget {
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
             SizedBox(height: 4),
             Text('Songs from elsewhere are copied into your music folder.',
-                style: TextStyle(color: Colors.white70)),
+                style: TextStyle(color: Skin.white70)),
           ]),
         ),
       ),

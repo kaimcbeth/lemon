@@ -9,6 +9,7 @@ import 'artist_photo.dart';
 import 'confetti.dart';
 import 'track_drag.dart';
 import 'widgets.dart';
+import 'skin.dart';
 
 /// One tile in the grid: an album (every song sharing an album artist and album
 /// name), or, when grouping by artist or genre, every song by one artist or in one genre.
@@ -418,7 +419,7 @@ class _AlbumGridState extends State<AlbumGrid> {
         child: shown.isEmpty
             ? Center(
                 child: Text(_find.text.isEmpty ? 'No $noun' : 'No $noun match “${_find.text.trim()}”',
-                    style: const TextStyle(color: Colors.white38)))
+                    style: TextStyle(color: Skin.white38)))
             : LayoutBuilder(builder: (context, box) {
                 final tile = widget.coverSize + 12; // the cover, its selection ring and a small gap
                 final columns = ((box.maxWidth - 16) / tile).floor().clamp(1, 1000);
@@ -477,17 +478,17 @@ class _AlbumGridState extends State<AlbumGrid> {
   }
 
   Widget _toolbar(int count) {
-    const label = TextStyle(fontSize: 12, color: Colors.white70);
+    final label = TextStyle(fontSize: 12, color: Skin.white70);
     return Container(
       height: 36,
-      color: const Color(0xFF262628),
+      color: Skin.strip(const Color(0xFF262628)),
       padding: const EdgeInsets.symmetric(horizontal: 10),
       // In a narrow window the labels and count step aside so the controls still fit.
       child: LayoutBuilder(builder: (context, box) {
         final roomy = box.maxWidth > 1100;
         return Row(children: [
           if (widget.leading != null) ...[widget.leading!(roomy), const SizedBox(width: 16)],
-          if (roomy) ...[const Text('Sort by:', style: label), const SizedBox(width: 6)],
+          if (roomy) ...[Text('Sort by:', style: label), const SizedBox(width: 6)],
           _Dropdown<AlbumSort>(
             value: widget.sort,
             items: {for (final s in AlbumSort.forGroup(widget.group)) s: s.labelFor(widget.group)},
@@ -506,9 +507,9 @@ class _AlbumGridState extends State<AlbumGrid> {
               child: Container(
                 width: 24,
                 height: 22,
-                decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(5)),
+                decoration: BoxDecoration(color: Skin.white10, borderRadius: BorderRadius.circular(5)),
                 child:
-                    Icon(widget.ascending ? Icons.arrow_upward : Icons.arrow_downward, size: 14, color: Colors.white70),
+                    Icon(widget.ascending ? Icons.arrow_upward : Icons.arrow_downward, size: 14, color: Skin.white70),
               ),
             ),
           ),
@@ -523,9 +524,9 @@ class _AlbumGridState extends State<AlbumGrid> {
                   GridGroup.artists => 'artist',
                   GridGroup.genres => 'genre',
                 }}${widget.albums.length == 1 ? '' : 's'}',
-                style: const TextStyle(fontSize: 11, color: Colors.white38)),
+                style: TextStyle(fontSize: 11, color: Skin.white38)),
           const SizedBox(width: 16),
-          if (roomy) const Text('Size:', style: label),
+          if (roomy) Text('Size:', style: label),
           SizedBox(
             width: 110,
             child: SliderTheme(
@@ -550,7 +551,7 @@ class _AlbumGridState extends State<AlbumGrid> {
   Widget _findBox() {
     return Container(
       height: 22,
-      decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(5)),
+      decoration: BoxDecoration(color: Skin.white10, borderRadius: BorderRadius.circular(5)),
       child: TextField(
         key: const ValueKey('grid-find'),
         controller: _find,
@@ -562,14 +563,14 @@ class _AlbumGridState extends State<AlbumGrid> {
           isDense: true,
           border: InputBorder.none,
           hintText: 'Find ${widget.group.label.toLowerCase().replaceAll(RegExp(r's$'), '')}',
-          hintStyle: const TextStyle(fontSize: 12, color: Colors.white38),
-          prefixIcon: const Icon(Icons.search, size: 14, color: Colors.white38),
+          hintStyle: TextStyle(fontSize: 12, color: Skin.white38),
+          prefixIcon: Icon(Icons.search, size: 14, color: Skin.white38),
           prefixIconConstraints: const BoxConstraints(minWidth: 24),
           suffixIcon: _find.text.isEmpty
               ? null
               : GestureDetector(
                   onTap: () => setState(_find.clear),
-                  child: const Icon(Icons.close, size: 13, color: Colors.white54),
+                  child: Icon(Icons.close, size: 13, color: Skin.white54),
                 ),
           suffixIconConstraints: const BoxConstraints(minWidth: 22),
           contentPadding: const EdgeInsets.symmetric(vertical: 4),
@@ -592,7 +593,7 @@ class _Dropdown<T> extends StatelessWidget {
     return Container(
       height: 22,
       padding: const EdgeInsets.only(left: 8, right: 2),
-      decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(5)),
+      decoration: BoxDecoration(color: Skin.white10, borderRadius: BorderRadius.circular(5)),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<T>(
           value: value,
@@ -600,7 +601,7 @@ class _Dropdown<T> extends StatelessWidget {
           focusColor: Colors.transparent,
           borderRadius: BorderRadius.circular(6),
           style: DefaultTextStyle.of(context).style.copyWith(fontSize: 12, color: Colors.white),
-          icon: const Icon(Icons.unfold_more, size: 14, color: Colors.white54),
+          icon: Icon(Icons.unfold_more, size: 14, color: Skin.white54),
           items: [for (final e in items.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
           onChanged: (v) {
             if (v != null) onChanged(v);
@@ -690,9 +691,9 @@ class _AlbumTileState extends State<AlbumTile> with SingleTickerProviderStateMix
         borderRadius: BorderRadius.circular(4),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.star_rounded, key: ValueKey('rating-star'), size: 11, color: kLemonColor),
+        Icon(Icons.star_rounded, key: ValueKey('rating-star'), size: 11, color: Skin.accent),
         const SizedBox(width: 2),
-        Text(widget.rating!, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Colors.white70)),
+        Text(widget.rating!, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Skin.white70)),
         // Keep filling the ring until every song is rated.
         if (p != null && p.rated < p.songs) ...[
           const SizedBox(width: 4),
@@ -711,7 +712,7 @@ class _AlbumTileState extends State<AlbumTile> with SingleTickerProviderStateMix
           scale: 0.4 + 0.6 * Curves.elasticOut.transform(t),
           child: DecoratedBox(
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(4), boxShadow: [
-              BoxShadow(color: kLemonColor.withValues(alpha: glow), blurRadius: 14, spreadRadius: 2),
+              BoxShadow(color: Skin.accent.withValues(alpha: glow), blurRadius: 14, spreadRadius: 2),
             ]),
             child: child,
           ),
@@ -736,7 +737,7 @@ class _AlbumTileState extends State<AlbumTile> with SingleTickerProviderStateMix
           ProgressRing(value: p.rated / p.songs, unlocked: false),
           const SizedBox(width: 4),
           Text('${p.rated}/${p.songs}',
-              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Colors.white60)),
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Skin.white60)),
         ]),
       ),
     );
@@ -758,7 +759,7 @@ class _AlbumTileState extends State<AlbumTile> with SingleTickerProviderStateMix
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: widget.selected ? kLemonColor : (_hover ? Colors.white24 : Colors.transparent),
+                color: widget.selected ? Skin.accent : (_hover ? Skin.white24 : Colors.transparent),
               ),
               child: Container(
                 decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: [
@@ -772,7 +773,7 @@ class _AlbumTileState extends State<AlbumTile> with SingleTickerProviderStateMix
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(6),
-                color: widget.selected ? kLemonColor : Colors.transparent,
+                color: widget.selected ? Skin.accent : Colors.transparent,
               ),
               child: Container(
                 decoration: const BoxDecoration(boxShadow: [
@@ -801,7 +802,7 @@ class _AlbumTileState extends State<AlbumTile> with SingleTickerProviderStateMix
                           width: 10,
                           height: 10,
                           decoration: BoxDecoration(
-                            color: kLemonColor,
+                            color: Skin.accent,
                             shape: BoxShape.circle,
                             border: Border.all(color: Colors.black54, width: 1.5),
                           ),
@@ -827,7 +828,7 @@ class _AlbumTileState extends State<AlbumTile> with SingleTickerProviderStateMix
                             Text(
                                 '$n track${n == 1 ? '' : 's'}'
                                 '${!a.isGroup && a.ratedCount > 0 ? ' · ${a.ratedCount} rated' : ''}',
-                                style: TextStyle(fontSize: s < 120 ? 10 : 12, color: Colors.white70)),
+                                style: TextStyle(fontSize: s < 120 ? 10 : 12, color: Skin.white70)),
                           ]),
                         ),
                       ),
@@ -855,7 +856,7 @@ class _AlbumTileState extends State<AlbumTile> with SingleTickerProviderStateMix
             style: TextStyle(
               fontSize: 12.5,
               fontWeight: widget.selected ? FontWeight.w600 : FontWeight.normal,
-              color: widget.selected ? kLemonColor : Colors.white,
+              color: widget.selected ? Skin.accent : Colors.white,
             ),
           ),
         ),
@@ -865,7 +866,7 @@ class _AlbumTileState extends State<AlbumTile> with SingleTickerProviderStateMix
             child: Text(widget.detail!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, color: widget.detailMuted ? Colors.white38 : kLemonColor)),
+                style: TextStyle(fontSize: 11, color: widget.detailMuted ? Skin.white38 : Skin.accent)),
           ),
         if (a.isGroup)
           Padding(
@@ -910,9 +911,9 @@ class RatingCompletionBar extends StatelessWidget {
           child: LinearProgressIndicator(
             value: value,
             minHeight: height,
-            backgroundColor: Colors.white12,
+            backgroundColor: Skin.white12,
             // Lemon once the score shows, grey while it's still building up.
-            color: album.hasScore ? kLemonColor : Colors.white54,
+            color: album.hasScore ? Skin.accent : Skin.white54,
           ),
         ),
       ),
@@ -939,6 +940,7 @@ class ProgressRing extends StatelessWidget {
 
 class _RingPainter extends CustomPainter {
   _RingPainter(this.value, this.unlocked);
+  final AppSkin skin = Skin.current;
   final double value;
   final bool unlocked;
 
@@ -950,14 +952,14 @@ class _RingPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.round;
-    canvas.drawArc(rect, 0, 6.2832, false, paint..color = Colors.white24);
+    canvas.drawArc(rect, 0, 6.2832, false, paint..color = Skin.white24);
     if (value > 0) {
-      canvas.drawArc(rect, -1.5708, 6.2832 * value, false, paint..color = unlocked ? kLemonColor : Colors.white70);
+      canvas.drawArc(rect, -1.5708, 6.2832 * value, false, paint..color = unlocked ? Skin.accent : Skin.white70);
     }
   }
 
   @override
-  bool shouldRepaint(_RingPainter old) => old.value != value || old.unlocked != unlocked;
+  bool shouldRepaint(_RingPainter old) => old.value != value || old.unlocked != unlocked || old.skin != skin;
 }
 
 /// A genre's picture: four of its album covers in a square (or one, when it has fewer than four albums).

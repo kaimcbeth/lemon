@@ -8,6 +8,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'ui/skin.dart';
 
 /// In-app updates.
 ///
@@ -108,7 +109,7 @@ class Updater {
         title: Text('Lemon ${update.version} is available'),
         content: SingleChildScrollView(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text('You have ${info.version} (build $current).', style: const TextStyle(color: Colors.white54)),
+            Text('You have ${info.version} (build $current).', style: TextStyle(color: Skin.white54)),
             if (update.notes.isNotEmpty) const SizedBox(height: 12),
             for (final n in update.notes)
               Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('•  $n')),

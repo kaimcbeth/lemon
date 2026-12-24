@@ -9,7 +9,7 @@ import 'package:flutter/material.dart';
 
 import '../library.dart';
 import '../soulseek/client.dart';
-import 'widgets.dart';
+import 'skin.dart';
 
 class SoulseekSignIn extends StatefulWidget {
   const SoulseekSignIn({super.key, required this.client, required this.library, this.compact = false});
@@ -67,7 +67,7 @@ class _SoulseekSignInState extends State<SoulseekSignIn> {
 
   @override
   Widget build(BuildContext context) {
-    const note = TextStyle(fontSize: 12, color: Colors.white54, height: 1.4);
+    final note = TextStyle(fontSize: 12, color: Skin.white54, height: 1.4);
     final client = widget.client;
     return ListenableBuilder(
       listenable: client,
@@ -145,12 +145,12 @@ class _SoulseekSignInState extends State<SoulseekSignIn> {
               Icon(Icons.circle,
                   size: 9,
                   color: _problem != null
-                      ? Colors.redAccent
+                      ? Skin.red
                       : switch (client.state) {
-                          SlskState.connected => Colors.greenAccent,
+                          SlskState.connected => Skin.green,
                           SlskState.connecting => Colors.amber,
-                          SlskState.failed => Colors.redAccent,
-                          SlskState.disconnected => Colors.white24,
+                          SlskState.failed => Skin.red,
+                          SlskState.disconnected => Skin.white24,
                         }),
               const SizedBox(width: 6),
               Expanded(child: Text(message, style: note)),
@@ -161,7 +161,7 @@ class _SoulseekSignInState extends State<SoulseekSignIn> {
             const SizedBox(width: 4),
             FilledButton(
               onPressed: busy ? null : _go,
-              style: FilledButton.styleFrom(backgroundColor: kLemonColor, foregroundColor: Colors.black),
+              style: FilledButton.styleFrom(backgroundColor: Skin.accent, foregroundColor: Colors.black),
               child: busy
                   ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                   : Text(_creating ? 'Create account' : (connected ? 'Sign in again' : 'Sign in')),

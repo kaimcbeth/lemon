@@ -10,6 +10,7 @@ import '../library.dart';
 import 'art_drop.dart';
 import 'genre_dialog.dart';
 import 'widgets.dart';
+import 'skin.dart';
 
 /// Edits tags for one or many songs. Only fields you change are written.
 Future<void> showTagEditor(BuildContext context, LibraryStore library, List<Track> tracks) {
@@ -159,9 +160,9 @@ class _TagEditorState extends State<_TagEditor> {
                 child: Container(
                   width: 160,
                   height: 160,
-                  color: Colors.white10,
+                  color: Skin.white10,
                   child: shownArt == null
-                      ? const Icon(Icons.music_note, size: 60, color: Colors.white24)
+                      ? Icon(Icons.music_note, size: 60, color: Skin.white24)
                       : Image.memory(shownArt, fit: BoxFit.cover),
                 ),
               ),
@@ -169,8 +170,8 @@ class _TagEditorState extends State<_TagEditor> {
             const SizedBox(height: 6),
             TextButton(onPressed: _pickArt, child: const Text('Choose artwork…')),
             if (canPasteArt)
-              const Text('or drop or paste a picture',
-                  style: TextStyle(fontSize: 11, color: Colors.white38)),
+              Text('or drop or paste a picture',
+                  style: TextStyle(fontSize: 11, color: Skin.white38)),
             if (shownArt != null)
               TextButton(
                 onPressed: () => setState(() {
@@ -180,7 +181,7 @@ class _TagEditorState extends State<_TagEditor> {
                 child: const Text('Remove artwork'),
               ),
             if (many && _art != null && _newArt == null && !_removeArt)
-              const Text('(first song shown)', style: TextStyle(fontSize: 11, color: Colors.white38)),
+              Text('(first song shown)', style: TextStyle(fontSize: 11, color: Skin.white38)),
           ]),
           const SizedBox(width: 18),
           Expanded(
@@ -192,7 +193,7 @@ class _TagEditorState extends State<_TagEditor> {
                       ? GenreField(controller: _c[key]!, genres: _genres, decoration: _decoration(key, label))
                       : TextField(controller: _c[key], decoration: _decoration(key, label)),
                 ),
-              if (_error != null) Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+              if (_error != null) Text(_error!, style: TextStyle(color: Skin.red)),
             ]),
           ),
         ]),
@@ -288,14 +289,14 @@ class DuplicatesView extends StatelessWidget {
   Widget build(BuildContext context) {
     final groups = findDuplicates(library.tracks);
     final extras = extraCopies(groups);
-    const dim = TextStyle(fontSize: 11, color: Colors.white38);
+    final dim = TextStyle(fontSize: 11, color: Skin.white38);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
         child: Row(children: [
           const Text('Duplicates', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
           const SizedBox(width: 12),
-          Text('${groups.length} songs appear more than once', style: const TextStyle(color: Colors.white54, fontSize: 12)),
+          Text('${groups.length} songs appear more than once', style: TextStyle(color: Skin.white54, fontSize: 12)),
           const Spacer(),
           if (extras.isNotEmpty)
             Tooltip(
@@ -311,7 +312,7 @@ class DuplicatesView extends StatelessWidget {
       const Divider(height: 1),
       Expanded(
         child: groups.isEmpty
-            ? const Center(child: Text('No duplicates found. 🍋', style: TextStyle(color: Colors.white38)))
+            ? Center(child: Text('No duplicates found. 🍋', style: TextStyle(color: Skin.white38)))
             : ListView.builder(
                 itemCount: groups.length,
                 itemBuilder: (context, i) {
@@ -325,7 +326,7 @@ class DuplicatesView extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         child: Row(children: [
-                          SizedBox(width: 40, child: Text(formatRating(t.rating), style: const TextStyle(color: kLemonColor))),
+                          SizedBox(width: 40, child: Text(formatRating(t.rating), style: TextStyle(color: Skin.accent))),
                           Expanded(child: Text(t.path, style: dim, overflow: TextOverflow.ellipsis)),
                           SizedBox(width: 70, child: Text(t.bitrate > 0 ? '${t.bitrate} kbps' : '', style: dim, textAlign: TextAlign.right)),
                           SizedBox(width: 50, child: Text(formatDuration(t.durationMs), style: dim, textAlign: TextAlign.right)),

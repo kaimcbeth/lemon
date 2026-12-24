@@ -21,6 +21,7 @@ import 'soulseek_view.dart';
 import 'tag_editor.dart';
 import 'walkthrough.dart';
 import 'widgets.dart';
+import 'skin.dart';
 
 /// Android needs "All files access" so Lemon can read your music and save
 /// ratings into the files.
@@ -221,7 +222,7 @@ class _MobileHomeState extends State<MobileHome> {
 
   Widget _songList(List<Track> tracks, {Playlist? playlist}) {
     if (tracks.isEmpty) {
-      return const Center(child: Text('No songs here yet.', style: TextStyle(color: Colors.white38)));
+      return Center(child: Text('No songs here yet.', style: TextStyle(color: Skin.white38)));
     }
     return ListView.builder(
       itemCount: tracks.length,
@@ -234,9 +235,9 @@ class _MobileHomeState extends State<MobileHome> {
           title: Text(t.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: current ? kLemonColor : null, fontWeight: current ? FontWeight.w600 : null)),
+              style: TextStyle(color: current ? Skin.accent : null, fontWeight: current ? FontWeight.w600 : null)),
           subtitle: Text([t.artist, t.album].where((s) => s.isNotEmpty).join(' · '),
-              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.white54)),
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Skin.white54)),
           trailing: SizedBox(
             width: 48,
             height: 48,
@@ -253,11 +254,11 @@ class _MobileHomeState extends State<MobileHome> {
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => ListenableBuilder(
         listenable: Listenable.merge([lib, player]),
-        builder: (context, _) => Scaffold(
+        builder: (context, _) => SkinBackdrop(dim: true, child: Scaffold(
           appBar: AppBar(title: Text(title)),
           body: _songList(tracks(), playlist: playlist),
           bottomNavigationBar: _MiniPlayer(player: player, onOpen: _openNowPlaying),
-        ),
+        )),
       ),
     ));
   }
@@ -293,7 +294,7 @@ class _MobileHomeState extends State<MobileHome> {
           return ListTile(
             leading: ArtistPhoto(artist: a.title, size: 44, coverPath: a.coverPath),
             title: Text(a.title),
-            subtitle: Text('${a.tracks.length} songs', style: const TextStyle(fontSize: 12, color: Colors.white54)),
+            subtitle: Text('${a.tracks.length} songs', style: TextStyle(fontSize: 12, color: Skin.white54)),
             trailing: a.hasScore ? _ScoreText(a.score) : null,
             onTap: () => _pushSongs(a.title,
                 () => sortTracks(lib.tracks.where((t) => t.browseArtist == a.title).toList(), SortKey.album, true)),
@@ -328,7 +329,7 @@ class _MobileHomeState extends State<MobileHome> {
               Row(children: [
                 Expanded(
                   child: Text(t.browseArtist,
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.white54)),
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Skin.white54)),
                 ),
                 if (scores[albumKeyOf(t)] != null) _ScoreText(scores[albumKeyOf(t)]!),
               ]),
@@ -386,9 +387,9 @@ class _MobileHomeState extends State<MobileHome> {
       for (final (p, depth) in playlistOutline(lib.playlists))
         ListTile(
           contentPadding: EdgeInsets.only(left: 16.0 + depth * 20, right: 16),
-          leading: Icon(p.isSmart ? Icons.auto_awesome : Icons.queue_music, color: kLemonColor),
+          leading: Icon(p.isSmart ? Icons.auto_awesome : Icons.queue_music, color: Skin.accent),
           title: Text(p.name),
-          subtitle: Text('${lib.tracksFor(p).length} songs', style: const TextStyle(fontSize: 12, color: Colors.white54)),
+          subtitle: Text('${lib.tracksFor(p).length} songs', style: TextStyle(fontSize: 12, color: Skin.white54)),
           onTap: () => _pushSongs(p.name, () => lib.tracksFor(p), playlist: p),
           onLongPress: () async {
             final ok = await showDialog<bool>(
@@ -413,7 +414,7 @@ class _MobileHomeState extends State<MobileHome> {
     const titles = ['Library', 'Playlists', 'Soulseek', 'Downloads'];
     return ListenableBuilder(
       listenable: Listenable.merge([lib, player, widget.client, widget.downloads]),
-      builder: (context, _) => Scaffold(
+      builder: (context, _) => SkinBackdrop(dim: true, child: Scaffold(
         appBar: AppBar(
           title: Row(children: [
             const Text('🍋 '),
@@ -443,7 +444,7 @@ class _MobileHomeState extends State<MobileHome> {
               NavigationDestination(
                 icon: Badge(
                   isLabelVisible: widget.client.isConnected,
-                  backgroundColor: Colors.greenAccent,
+                  backgroundColor: Skin.green,
                   smallSize: 7,
                   child: const Icon(Icons.travel_explore),
                 ),
@@ -460,7 +461,7 @@ class _MobileHomeState extends State<MobileHome> {
             ],
           ),
         ]),
-      ),
+      )),
     );
   }
 }
@@ -478,7 +479,7 @@ class _MiniPlayer extends StatelessWidget {
         final t = player.current;
         if (t == null) return const SizedBox.shrink();
         return Material(
-          color: const Color(0xFF2A2A2C),
+          color: Skin.miniPlayer,
           child: InkWell(
             onTap: onOpen,
             child: SizedBox(
@@ -491,13 +492,13 @@ class _MiniPlayer extends StatelessWidget {
                   child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
                     Text(t.artist,
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.white54)),
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Skin.white54)),
                   ]),
                 ),
                 IconButton(
                   iconSize: 34,
-                  color: kLemonColor,
-                  icon: Icon(player.playing ? Icons.pause_circle_filled : Icons.play_circle_filled),
+                  color: Skin.accent,
+                  icon: PlayPauseIcon(playing: player.playing),
                   onPressed: player.toggle,
                 ),
                 IconButton(icon: const Icon(Icons.skip_next), onPressed: player.next),
@@ -523,7 +524,7 @@ class _NowPlaying extends StatelessWidget {
       listenable: Listenable.merge([player, library]),
       builder: (context, _) {
         final t = player.current;
-        return Scaffold(
+        return SkinBackdrop(dim: true, child: Scaffold(
           appBar: AppBar(
             leading: IconButton(icon: const Icon(Icons.keyboard_arrow_down), onPressed: () => Navigator.pop(context)),
             title: const Text('Now Playing', style: TextStyle(fontSize: 16)),
@@ -552,7 +553,7 @@ class _NowPlaying extends StatelessWidget {
                           style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 4),
                       Text([t.artist, t.album].where((s) => s.isNotEmpty).join(' — '),
-                          textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60)),
+                          textAlign: TextAlign.center, style: TextStyle(color: Skin.white60)),
                       const SizedBox(height: 18),
                       PositionSlider(player: player),
                       const SizedBox(height: 10),
@@ -561,8 +562,8 @@ class _NowPlaying extends StatelessWidget {
                         const SizedBox(width: 16),
                         IconButton(
                           iconSize: 72,
-                          color: kLemonColor,
-                          icon: Icon(player.playing ? Icons.pause_circle_filled : Icons.play_circle_filled),
+                          color: Skin.accent,
+                          icon: PlayPauseIcon(playing: player.playing),
                           onPressed: player.toggle,
                         ),
                         const SizedBox(width: 16),
@@ -571,7 +572,7 @@ class _NowPlaying extends StatelessWidget {
                       ShuffleButton(player: player, size: 28),
                       const SizedBox(height: 16),
                       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        const Icon(Icons.star_rounded, color: kLemonColor, size: 34),
+                        Icon(Icons.star_rounded, color: Skin.accent, size: 34),
                         SizedBox(
                           width: 96,
                           height: 64,
@@ -585,12 +586,12 @@ class _NowPlaying extends StatelessWidget {
                         ),
                       ]),
                       Text(t.rating == null ? 'Drag the number up or down to rate' : 'Drag to change',
-                          style: const TextStyle(fontSize: 12, color: Colors.white38)),
+                          style: TextStyle(fontSize: 12, color: Skin.white38)),
                       const Spacer(),
                     ]),
                   ),
                 ),
-        );
+        ));
       },
     );
   }
@@ -603,5 +604,5 @@ class _ScoreText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(score.toStringAsFixed(1),
-      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: kLemonColor));
+      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Skin.accent));
 }

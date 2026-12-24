@@ -2,7 +2,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import 'widgets.dart';
+import 'skin.dart';
 
 /// What the library shows: the column browser, a big track list with covers, or a grid of albums, artists or genres.
 enum LibraryView {
@@ -45,19 +45,16 @@ class ViewSwitch extends StatelessWidget {
                 duration: const Duration(milliseconds: 120),
                 padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 11),
                 alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: v == value ? kLemonColor : Colors.transparent,
-                  borderRadius: BorderRadius.circular(5),
-                ),
+                decoration: Skin.pill(v == value),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(v.icon, size: 14, color: v == value ? Colors.black : Colors.white70),
+                  Icon(v.icon, size: 14, color: v == value ? Colors.black : Skin.white70),
                   if (!compact) ...[
                     const SizedBox(width: 5),
                     Text(v.label,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: v == value ? FontWeight.w700 : FontWeight.w500,
-                          color: v == value ? Colors.black : Colors.white70,
+                          color: v == value ? Colors.black : Skin.white70,
                         )),
                   ],
                 ]),

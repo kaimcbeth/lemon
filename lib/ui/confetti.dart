@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'skin.dart';
 
 /// A little party over the whole window whenever a song is rated 10/10.
 ///
@@ -248,7 +249,7 @@ class _MilestoneNote extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       key: const ValueKey('milestone-note'),
-      color: const Color(0xFF2C2C2E),
+      color: Skin.popup(const Color(0xFF2C2C2E)),
       elevation: 8,
       shape: const StadiumBorder(side: BorderSide(color: Color(0xFFF5D90A), width: 1.5)),
       child: Padding(

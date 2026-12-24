@@ -4,7 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../library.dart';
-import 'widgets.dart';
+import 'skin.dart';
 
 /// What is carried while songs are dragged. The songs are worked out when the
 /// drag starts, not every time a row is built, so a big selection costs nothing
@@ -132,13 +132,13 @@ class _DragBadge extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 260),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            color: const Color(0xFF2E2E31),
+            color: Skin.popup(const Color(0xFF2E2E31)),
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: kLemonColor.withValues(alpha: 0.7)),
+            border: Border.all(color: Skin.accent.withValues(alpha: 0.7)),
             boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 10, offset: Offset(0, 3))],
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.music_note, size: 14, color: kLemonColor),
+            Icon(Icons.music_note, size: 14, color: Skin.accent),
             const SizedBox(width: 6),
             Flexible(
               child: Text(label,

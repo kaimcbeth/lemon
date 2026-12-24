@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../library.dart';
 import '../tags.dart';
+import 'skin.dart';
 
 /// Every genre in [tracks], A to Z, once each (case-insensitively), without blanks.
 List<String> libraryGenres(Iterable<Track> tracks) {
@@ -81,7 +82,7 @@ class _GenreFieldState extends State<GenreField> {
           alignment: Alignment.topLeft,
           child: Material(
             elevation: 6,
-            color: const Color(0xFF2C2C2E),
+            color: Skin.popup(const Color(0xFF2C2C2E)),
             borderRadius: BorderRadius.circular(6),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 220, maxWidth: 320),
@@ -197,7 +198,7 @@ class _GenreDialogState extends State<_GenreDialog> {
     final typed = _c.text.trim();
     final existing = _existing;
     final merging = renaming != null && existing != null && existing.toLowerCase() != renaming.toLowerCase();
-    const dim = TextStyle(fontSize: 12, color: Colors.white54);
+    final dim = TextStyle(fontSize: 12, color: Skin.white54);
     return AlertDialog(
       title: Text(title),
       content: SizedBox(
@@ -227,7 +228,7 @@ class _GenreDialogState extends State<_GenreDialog> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+            Text(_error!, style: TextStyle(color: Skin.red)),
           ],
         ]),
       ),

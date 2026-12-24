@@ -11,7 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:pasteboard/pasteboard.dart';
 import 'package:path/path.dart' as p;
 
-import 'widgets.dart';
+import 'skin.dart';
 
 /// A picture ready to save: always JPEG or PNG, the two kinds every tag reader shows.
 class PickedArt {
@@ -292,17 +292,17 @@ class ArtDropZoneState extends State<ArtDropZone> {
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.55),
                   borderRadius: BorderRadius.circular(widget.radius),
-                  border: _hover ? Border.all(color: kLemonColor, width: 3) : null,
+                  border: _hover ? Border.all(color: Skin.accent, width: 3) : null,
                 ),
                 alignment: Alignment.center,
                 padding: const EdgeInsets.all(6),
                 child: _busy
                     ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
                     : _hover
-                        ? const Icon(Icons.add_photo_alternate_outlined, color: kLemonColor, size: 34)
+                        ? Icon(Icons.add_photo_alternate_outlined, color: Skin.accent, size: 34)
                         : Text(_note!,
                             textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 12, color: Colors.white70)),
+                            style: TextStyle(fontSize: 12, color: Skin.white70)),
               ),
             ),
           ),

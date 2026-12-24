@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../library.dart';
 import '../musicbrainz.dart';
 import '../tags.dart';
-import 'widgets.dart';
+import 'skin.dart';
 
 /// "Match with MusicBrainz": find the release, review the changes, apply.
 /// Nothing is written until you press Apply.
@@ -218,7 +218,7 @@ class _MbDialogState extends State<_MbDialog> {
         _single
             ? 'Pick the release this song is from.'
             : 'Pick the release that matches your ${widget.tracks.length} songs. Ones with the same number of tracks come first, then bigger ones (like deluxe editions) that can hold them all.',
-        style: const TextStyle(fontSize: 12, color: Colors.white54),
+        style: TextStyle(fontSize: 12, color: Skin.white54),
       ),
       const SizedBox(height: 6),
       SizedBox(
@@ -229,12 +229,12 @@ class _MbDialogState extends State<_MbDialog> {
                   const CircularProgressIndicator(),
                   if (_status != null) ...[
                     const SizedBox(height: 12),
-                    Text(_status!, style: const TextStyle(fontSize: 12, color: Colors.white54)),
+                    Text(_status!, style: TextStyle(fontSize: 12, color: Skin.white54)),
                   ],
                 ]),
               )
             : _results.isEmpty
-                ? Center(child: Text(_error ?? '', style: const TextStyle(color: Colors.white54)))
+                ? Center(child: Text(_error ?? '', style: TextStyle(color: Skin.white54)))
                 : ListView.separated(
                     itemCount: _results.length,
                     separatorBuilder: (_, __) => const Divider(height: 1),
@@ -257,7 +257,7 @@ class _MbDialogState extends State<_MbDialog> {
                   ),
       ),
       if (_error != null && _results.isNotEmpty)
-        Text(_error!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+        Text(_error!, style: TextStyle(color: Skin.red, fontSize: 12)),
     ]);
   }
 
@@ -273,7 +273,7 @@ class _MbDialogState extends State<_MbDialog> {
   Widget _reviewStep() {
     final d = _detail!;
     final matched = _match.where((m) => m != null).length;
-    const dim = TextStyle(fontSize: 12, color: Colors.white54);
+    final dim = TextStyle(fontSize: 12, color: Skin.white54);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         ClipRRect(
@@ -281,11 +281,11 @@ class _MbDialogState extends State<_MbDialog> {
           child: Container(
             width: 96,
             height: 96,
-            color: Colors.white10,
+            color: Skin.white10,
             child: _coverLoading
                 ? const Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)))
                 : _cover == null
-                    ? const Center(child: Text('No cover art', style: dim, textAlign: TextAlign.center))
+                    ? Center(child: Text('No cover art', style: dim, textAlign: TextAlign.center))
                     : Image.memory(_cover!, fit: BoxFit.cover),
           ),
         ),
@@ -296,7 +296,7 @@ class _MbDialogState extends State<_MbDialog> {
             Text(d.release.summary, style: dim),
             const SizedBox(height: 6),
             Text('Matched $matched of ${widget.tracks.length} songs. Unmatched songs are left alone.',
-                style: TextStyle(fontSize: 12, color: matched == widget.tracks.length ? Colors.greenAccent : Colors.orangeAccent)),
+                style: TextStyle(fontSize: 12, color: matched == widget.tracks.length ? Skin.green : Skin.orange)),
           ]),
         ),
       ]),
@@ -309,7 +309,7 @@ class _MbDialogState extends State<_MbDialog> {
         _check('Track numbers', _doNumbers, (v) => _doNumbers = v),
         if (_cover != null) _check('Cover art', _doCover, (v) => _doCover = v),
       ]),
-      if (_error != null) Text(_error!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+      if (_error != null) Text(_error!, style: TextStyle(color: Skin.red, fontSize: 12)),
       const Divider(),
       SizedBox(
         height: 260,
@@ -331,7 +331,7 @@ class _MbDialogState extends State<_MbDialog> {
                 ),
                 const SizedBox(width: 10),
                 Expanded(child: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13))),
-                const Icon(Icons.arrow_right_alt, size: 16, color: Colors.white38),
+                Icon(Icons.arrow_right_alt, size: 16, color: Skin.white38),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -340,7 +340,7 @@ class _MbDialogState extends State<_MbDialog> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 13,
-                      color: m == null ? Colors.orangeAccent : (changed ? kLemonColor : Colors.white70),
+                      color: m == null ? Skin.orange : (changed ? Skin.accent : Skin.white70),
                       fontWeight: changed ? FontWeight.w600 : FontWeight.normal,
                     ),
                   ),
@@ -357,7 +357,7 @@ class _MbDialogState extends State<_MbDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Row(children: [
-        const Icon(Icons.auto_fix_high, color: kLemonColor),
+        Icon(Icons.auto_fix_high, color: Skin.accent),
         const SizedBox(width: 8),
         Text(_step == _Step.search ? 'Match with MusicBrainz' : 'Review changes'),
       ]),
@@ -414,28 +414,28 @@ class _Thumb extends StatelessWidget {
           child: Container(
             width: 48,
             height: 48,
-            color: Colors.white10,
+            color: Skin.white10,
             child: FutureBuilder<Uint8List?>(
               future: future,
               builder: (context, snap) {
                 final bytes = snap.data;
-                if (bytes == null) return const Icon(Icons.album, color: Colors.white24, size: 28);
+                if (bytes == null) return Icon(Icons.album, color: Skin.white24, size: 28);
                 return Image.memory(bytes,
                     fit: BoxFit.cover,
                     gaplessPlayback: true,
                     cacheWidth: 144,
-                    errorBuilder: (_, __, ___) => const Icon(Icons.album, color: Colors.white24, size: 28));
+                    errorBuilder: (_, __, ___) => Icon(Icons.album, color: Skin.white24, size: 28));
               },
             ),
           ),
         ),
         if (sameCount)
-          const Positioned(
+          Positioned(
             right: -4,
             bottom: -4,
             child: DecoratedBox(
               decoration: BoxDecoration(color: Color(0xFF2B2A26), shape: BoxShape.circle),
-              child: Icon(Icons.check_circle, color: kLemonColor, size: 18),
+              child: Icon(Icons.check_circle, color: Skin.accent, size: 18),
             ),
           ),
       ]),

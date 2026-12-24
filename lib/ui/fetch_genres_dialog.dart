@@ -5,7 +5,7 @@ import '../library.dart';
 import '../musicbrainz.dart';
 import '../tags.dart';
 import 'genre_dialog.dart';
-import 'widgets.dart';
+import 'skin.dart';
 
 /// Settings keys for the two optional sources.
 const kLastFmKeySetting = 'lastfm_api_key';
@@ -124,7 +124,7 @@ class _FetchGenresDialogState extends State<FetchGenresDialog> {
 
   @override
   Widget build(BuildContext context) {
-    const dim = TextStyle(fontSize: 12, color: Colors.white54);
+    final dim = TextStyle(fontSize: 12, color: Skin.white54);
     final done = _albums.where((a) => a.done).length;
     final sources = [
       'MusicBrainz',
@@ -163,12 +163,12 @@ class _FetchGenresDialogState extends State<FetchGenresDialog> {
           const SizedBox(height: 4),
           Expanded(
             child: _albums.isEmpty
-                ? const Center(child: Text('These songs have no album name to look up.', style: dim))
+                ? Center(child: Text('These songs have no album name to look up.', style: dim))
                 : ListView.builder(itemCount: _albums.length, itemBuilder: (context, i) => _row(_albums[i])),
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+            Text(_error!, style: TextStyle(color: Skin.red)),
           ],
         ]),
       ),
@@ -190,7 +190,7 @@ class _FetchGenresDialogState extends State<FetchGenresDialog> {
   }
 
   Widget _row(AlbumGenre a) {
-    const dim = TextStyle(fontSize: 12, color: Colors.white54);
+    final dim = TextStyle(fontSize: 12, color: Skin.white54);
     final current = a.current.isEmpty ? 'No genre' : a.current;
     Widget trailing;
     if (!a.done) {
@@ -203,7 +203,7 @@ class _FetchGenresDialogState extends State<FetchGenresDialog> {
         isDense: true,
         isExpanded: true,
         underline: const SizedBox(),
-        style: const TextStyle(fontSize: 13, color: kLemonColor),
+        style: TextStyle(fontSize: 13, color: Skin.accent),
         items: [
           for (final o in a.options) DropdownMenuItem(value: o, child: Text(o, overflow: TextOverflow.ellipsis)),
         ],
@@ -215,7 +215,7 @@ class _FetchGenresDialogState extends State<FetchGenresDialog> {
                 }),
       );
     } else {
-      trailing = Text(a.genre!, style: const TextStyle(fontSize: 13, color: kLemonColor), overflow: TextOverflow.ellipsis);
+      trailing = Text(a.genre!, style: TextStyle(fontSize: 13, color: Skin.accent), overflow: TextOverflow.ellipsis);
     }
     final source = a.genre == null ? '' : ' · ${a.source}${a.tieBroken ? ', tie settled by Discogs' : ''}';
     final same = a.genre != null && a.changing.isEmpty;
