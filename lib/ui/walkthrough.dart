@@ -5,6 +5,7 @@ import '../library.dart';
 import '../soulseek/client.dart';
 import 'soulseek_sign_in.dart';
 import 'widgets.dart';
+import 'skin.dart';
 
 /// First-launch setup, one step at a time. Can be replayed from Settings.
 Future<void> showWalkthrough(BuildContext context, LibraryStore library, SoulseekClient client,
@@ -52,8 +53,8 @@ class _WalkthroughState extends State<_Walkthrough> {
   }
 
   Widget _page() {
-    const body = TextStyle(fontSize: 14, color: Colors.white70, height: 1.4);
-    const small = TextStyle(fontSize: 12, color: Colors.white38, height: 1.4);
+    final body = TextStyle(fontSize: 14, color: Skin.white70, height: 1.4);
+    final small = TextStyle(fontSize: 12, color: Skin.white38, height: 1.4);
     switch (_step) {
       case 0:
         return Column(mainAxisSize: MainAxisSize.min, children: [
@@ -61,7 +62,7 @@ class _WalkthroughState extends State<_Walkthrough> {
           const SizedBox(height: 8),
           const Text('Welcome to Lemon', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
-          const Text(
+          Text(
             'A music player that finds music on Soulseek, keeps your library tidy, '
             'and lets you rate every song out of 10.\n\nThis takes about a minute.',
             textAlign: TextAlign.center,
@@ -98,7 +99,7 @@ class _WalkthroughState extends State<_Walkthrough> {
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Keyboard: select a song and press 1–9 (0 = 10), then . for a half point.\n'
               'Ratings are saved inside the MP3 file itself, so they go wherever the file goes.',
               textAlign: TextAlign.center,
@@ -124,14 +125,14 @@ class _WalkthroughState extends State<_Walkthrough> {
           child: Column(children: [
             for (final s in _shared)
               Row(children: [
-                const Icon(Icons.folder_shared, size: 16, color: Colors.white54),
+                Icon(Icons.folder_shared, size: 16, color: Skin.white54),
                 const SizedBox(width: 6),
                 Expanded(child: Text(s, style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis)),
               ]),
             const SizedBox(height: 6),
             OutlinedButton.icon(onPressed: _addShare, icon: const Icon(Icons.add), label: const Text('Share a folder…')),
             const SizedBox(height: 6),
-            const Text('Optional. You can change this any time in Settings.', style: small),
+            Text('Optional. You can change this any time in Settings.', style: small),
           ]),
         );
       default:
@@ -169,7 +170,7 @@ class _WalkthroughState extends State<_Walkthrough> {
                   width: i == _step ? 22 : 8,
                   height: 8,
                   decoration: BoxDecoration(
-                    color: i <= _step ? kLemonColor : Colors.white24,
+                    color: i <= _step ? Skin.accent : Skin.white24,
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
@@ -202,11 +203,11 @@ class _Step extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(mainAxisSize: MainAxisSize.min, children: [
-      Icon(icon, size: 44, color: kLemonColor),
+      Icon(icon, size: 44, color: Skin.accent),
       const SizedBox(height: 10),
       Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700), textAlign: TextAlign.center),
       const SizedBox(height: 10),
-      Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, color: Colors.white70, height: 1.4)),
+      Text(text, textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: Skin.white70, height: 1.4)),
       const SizedBox(height: 18),
       child,
     ]);
@@ -222,7 +223,7 @@ class _Tip extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Row(children: [
-          Icon(icon, size: 18, color: kLemonColor),
+          Icon(icon, size: 18, color: Skin.accent),
           const SizedBox(width: 10),
           Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
         ]),

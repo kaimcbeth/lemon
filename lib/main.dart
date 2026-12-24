@@ -15,10 +15,9 @@ import 'soulseek/shares.dart';
 import 'ui/confetti.dart';
 import 'ui/home.dart';
 import 'ui/mobile.dart';
+import 'ui/skin.dart';
 import 'updater.dart';
 import 'visualizer.dart';
-
-const kLemon = Color(0xFFF5D90A);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -47,6 +46,7 @@ Future<void> main() async {
   // Screenshot mode never goes online for photos.
   ArtistPhotos.instance.enabled = (demo == null || demo.isEmpty || demo == '0') && library.getSetting('artist_photos') != 'off';
   unawaited(ArtistPhotos.instance.open());
+  Skin.use(demo == 'aero' ? AppSkin.aero : AppSkin.parse(library.getSetting(kSkinSetting)));
   runApp(LemonApp(
     library: library,
     player: player,
@@ -102,21 +102,14 @@ class LemonApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(seedColor: kLemon, brightness: Brightness.dark);
-    return MaterialApp(
+    return ValueListenableBuilder(valueListenable: Skin.notifier, builder: (context, _, __) => MaterialApp(
       title: 'Lemon',
       scaffoldMessengerKey: Updater.messengerKey,
       navigatorKey: Updater.navigatorKey,
       debugShowCheckedModeBanner: false,
       builder: (context, child) =>
           Confetti(perfectTens: library.perfectTens, milestones: library.libraryMilestones, child: child!),
-      theme: ThemeData(
-        colorScheme: scheme,
-        useMaterial3: true,
-        visualDensity: VisualDensity.compact,
-        scaffoldBackgroundColor: const Color(0xFF1C1C1E),
-        dividerColor: Colors.white12,
-      ),
+      theme: Skin.theme,
       home: LayoutBuilder(
         builder: (context, box) => box.maxWidth < 700
             ? MobileHome(
@@ -138,6 +131,6 @@ class LemonApp extends StatelessWidget {
                 demo: demo,
               ),
       ),
-    );
+    ));
   }
 }

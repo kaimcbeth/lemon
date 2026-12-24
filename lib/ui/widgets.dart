@@ -12,6 +12,7 @@ import '../player.dart';
 import '../timeline.dart';
 import 'confetti.dart';
 import 'track_drag.dart';
+import 'skin.dart';
 
 const kLemonColor = Color(0xFFF5D90A);
 
@@ -26,8 +27,8 @@ class ShuffleButton extends StatelessWidget {
         key: const ValueKey('shuffle'),
         iconSize: size,
         isSelected: player.shuffle,
-        icon: const Icon(Icons.shuffle, color: Colors.white38),
-        selectedIcon: const Icon(Icons.shuffle_on_outlined, color: kLemonColor),
+        icon: Icon(Icons.shuffle, color: Skin.white38),
+        selectedIcon: Icon(Icons.shuffle_on_outlined, color: Skin.accent),
         tooltip: player.shuffle ? 'Shuffle is on' : 'Shuffle is off',
         onPressed: player.toggleShuffle,
       );
@@ -55,12 +56,12 @@ Future<double?> showRatingDialog(BuildContext context, double? initial, {String?
           width: 320,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             if (subtitle != null)
-              Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60)),
+              Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Skin.white60)),
             const SizedBox(height: 8),
-            Text(formatRating(v), style: const TextStyle(fontSize: 44, fontWeight: FontWeight.bold, color: kLemonColor)),
+            Text(formatRating(v), style: TextStyle(fontSize: 44, fontWeight: FontWeight.bold, color: Skin.accent)),
             Slider(value: v, min: 0.5, max: 10, divisions: 19, onChanged: (x) => setLocal(() => v = x)),
-            const Text('Tip: press a number key to rate, then . for a half point',
-                style: TextStyle(fontSize: 11, color: Colors.white38)),
+            Text('Tip: press a number key to rate, then . for a half point',
+                style: TextStyle(fontSize: 11, color: Skin.white38)),
           ]),
         ),
         actions: [
@@ -122,16 +123,18 @@ class PlayerBar extends StatelessWidget {
   }
 
   Widget _bar(BuildContext context, Track? t) {
-    return Container(
+    return SkinPanel(
+      lemon: const Color(0xFF2A2A2C),
+      margin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+      child: Container(
       height: 78,
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      color: const Color(0xFF2A2A2C),
       child: Row(children: [
         IconButton(icon: const Icon(Icons.skip_previous), onPressed: player.previous, tooltip: 'Previous'),
         IconButton(
-          icon: Icon(player.playing ? Icons.pause_circle_filled : Icons.play_circle_filled),
+          icon: PlayPauseIcon(playing: player.playing),
           iconSize: 38,
-          color: kLemonColor,
+          color: Skin.accent,
           onPressed: player.toggle,
           tooltip: 'Play/Pause (space)',
         ),
@@ -148,7 +151,7 @@ class PlayerBar extends StatelessWidget {
         Expanded(
           child: t == null
               ? Center(
-                  child: Text(player.error ?? 'Not playing', style: const TextStyle(color: Colors.white38)))
+                  child: Text(player.error ?? 'Not playing', style: TextStyle(color: Skin.white38)))
               : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                   // Double-click the title or album to open the album's page; the artist's name opens theirs.
                   GestureDetector(
@@ -163,7 +166,7 @@ class PlayerBar extends StatelessWidget {
                             key: const ValueKey('now-playing-note'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 11.5, fontStyle: FontStyle.italic, color: kLemonColor, height: 1.2)),
+                            style: TextStyle(fontSize: 11.5, fontStyle: FontStyle.italic, color: Skin.accent, height: 1.2)),
                     ]),
                   ),
                   PositionSlider(player: player),
@@ -171,7 +174,7 @@ class PlayerBar extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         if (t != null) ...[
-          const Icon(Icons.star_rounded, color: kLemonColor, size: 22),
+          Icon(Icons.star_rounded, color: Skin.accent, size: 22),
           SizedBox(
             width: 48,
             height: 40,
@@ -184,7 +187,7 @@ class PlayerBar extends StatelessWidget {
         IconButton(
           tooltip: 'Visualiser',
           icon: const Icon(Icons.blur_on),
-          color: Colors.white70,
+          color: Skin.white70,
           onPressed: onVisualizer,
         ),
         const SizedBox(width: 4),
@@ -204,6 +207,7 @@ class PlayerBar extends StatelessWidget {
           ),
         ),
       ]),
+      ),
     );
   }
 }
@@ -240,7 +244,7 @@ class _NowPlayingSubtitleState extends State<_NowPlayingSubtitle> {
       key: const ValueKey('now-playing-subtitle'),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(color: Colors.white60, fontSize: 12),
+      style: TextStyle(color: Skin.white60, fontSize: 12),
     );
   }
 }
@@ -265,7 +269,7 @@ class _PositionSliderState extends State<PositionSlider> {
         final dur = widget.player.duration;
         final max = math.max(1.0, dur.inMilliseconds.toDouble());
         final value = (_drag ?? pos.inMilliseconds.toDouble()).clamp(0.0, max);
-        const small = TextStyle(fontSize: 11, color: Colors.white54);
+        final small = TextStyle(fontSize: 11, color: Skin.white54);
         return SizedBox(
           height: 20,
           child: Row(children: [
@@ -355,7 +359,7 @@ class _CoverPreviewState extends State<_CoverPreview> {
           const SizedBox(height: 16),
           DefaultTextStyle(
             style: (Theme.of(context).textTheme.bodyMedium ?? const TextStyle())
-                .copyWith(color: Colors.white70, fontSize: 14, decoration: TextDecoration.none),
+                .copyWith(color: Skin.white70, fontSize: 14, decoration: TextDecoration.none),
             textAlign: TextAlign.center,
             child: Column(children: [
               Text(t.album.isEmpty ? t.title : t.album,
@@ -373,7 +377,7 @@ class _NoCover extends StatelessWidget {
   const _NoCover();
   @override
   Widget build(BuildContext context) =>
-      Container(color: Colors.white10, child: const Icon(Icons.music_note, color: Colors.white24, size: 120));
+      Container(color: Skin.noArt, child: Icon(Icons.music_note, color: Skin.white24, size: 120));
 }
 
 class ArtworkThumb extends StatefulWidget {
@@ -421,7 +425,7 @@ class _ArtworkThumbState extends State<ArtworkThumb> {
   Widget build(BuildContext context) {
     final s = widget.size;
     final placeholder = widget.placeholder ??
-        Container(color: Colors.white10, child: Icon(Icons.music_note, color: Colors.white24, size: s * 0.5));
+        Container(color: Skin.noArt, child: Icon(Icons.music_note, color: Skin.white24, size: s * 0.5));
     // Decode at the size it's drawn, not the full-size cover in the file.
     // Rounded up to steps of 64 so dragging the size slider doesn't re-decode every frame.
     final px = ((s * MediaQuery.devicePixelRatioOf(context)) / 64).ceil() * 64;
@@ -467,8 +471,8 @@ class BrowserColumn extends StatelessWidget {
         height: kRowHeight,
         padding: const EdgeInsets.symmetric(horizontal: 8),
         alignment: Alignment.centerLeft,
-        color: const Color(0xFF262628),
-        child: Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white70)),
+        color: Skin.strip(const Color(0xFF262628)),
+        child: Text(title, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Skin.white70)),
       ),
       Expanded(
         child: ListView.builder(
@@ -486,7 +490,7 @@ class BrowserColumn extends StatelessWidget {
                 }
               },
               child: Container(
-                color: sel ? kLemonColor.withValues(alpha: 0.28) : null,
+                decoration: Skin.row(selected: sel),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 alignment: Alignment.centerLeft,
                 child: Text(label,
@@ -860,7 +864,7 @@ class TrackTable extends StatelessWidget {
     return Column(children: [
       Container(
         height: kRowHeight + 2,
-        color: const Color(0xFF262628),
+        color: Skin.strip(const Color(0xFF262628)),
         child: _cells(build: (c) {
           final active = c.key == sortKey;
           final label = InkWell(
@@ -877,9 +881,9 @@ class TrackTable extends StatelessWidget {
                         style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: active ? kLemonColor : Colors.white70)),
+                            color: active ? Skin.accent : Skin.white70)),
                   ),
-                  if (active) Icon(ascending ? Icons.arrow_drop_up : Icons.arrow_drop_down, size: 16, color: kLemonColor),
+                  if (active) Icon(ascending ? Icons.arrow_drop_up : Icons.arrow_drop_down, size: 16, color: Skin.accent),
                 ],
               ),
             ),
@@ -918,14 +922,12 @@ class TrackTable extends StatelessWidget {
               onPointerDown: (e) => onRowDown(i, e),
               onPointerUp: onRowUp == null ? null : (_) => onRowUp!(i),
               child: Container(
-                // Never null: a Container without a color builds a different tree, so selecting the row would
+                // Never null: a Container without a decoration builds a different tree, so selecting the row would
                 // rebuild its rating from scratch and drop the drag that had just started on it.
-                color: sel
-                    ? kLemonColor.withValues(alpha: 0.28)
-                    : (i.isOdd ? Colors.white.withValues(alpha: 0.03) : Colors.transparent),
+                decoration: Skin.row(selected: sel, odd: i.isOdd),
                 child: _cells(
                   lead: isCurrent
-                      ? Icon(playing ? Icons.volume_up : Icons.volume_mute, size: 14, color: kLemonColor)
+                      ? Icon(playing ? Icons.volume_up : Icons.volume_mute, size: 14, color: Skin.accent)
                       : null,
                   build: (c) => c.key == SortKey.rating
                       ? DragRating(rating: t.rating, onCommit: (v) => onRate(t, v))
@@ -940,7 +942,7 @@ class TrackTable extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: style.copyWith(
-                                    fontSize: 13, fontWeight: FontWeight.w500, color: isCurrent ? kLemonColor : null)),
+                                    fontSize: 13, fontWeight: FontWeight.w500, color: isCurrent ? Skin.accent : null)),
                           ),
                         ])
                       : Padding(
@@ -953,11 +955,11 @@ class TrackTable extends StatelessWidget {
                           ? '${i + 1}'
                           : _cell(t, c.key),
                       c.key == SortKey.rating
-                          ? style.copyWith(color: kLemonColor, fontWeight: FontWeight.w600)
+                          ? style.copyWith(color: Skin.accent, fontWeight: FontWeight.w600)
                           // Quiet on purpose: it's about the album, not this song.
                           : c.key == SortKey.albumAverage
-                          ? style.copyWith(fontSize: 11, color: Colors.white38)
-                          : (isCurrent ? style.copyWith(color: kLemonColor) : style),
+                          ? style.copyWith(fontSize: 11, color: Skin.white38)
+                          : (isCurrent ? style.copyWith(color: Skin.accent) : style),
                       right: c.right,
                     ),
                   ),
@@ -1080,7 +1082,7 @@ class _ResizeHandleState extends State<_ResizeHandle> {
           child: Container(
             width: lit ? 2 : 1,
             margin: const EdgeInsets.symmetric(vertical: 5),
-            color: lit ? kLemonColor : Colors.white12,
+            color: lit ? Skin.accent : Skin.white12,
           ),
         ),
       ),
@@ -1108,7 +1110,7 @@ class _ReorderableHeader extends StatelessWidget {
         final moving = candidates.whereType<SortKey>().firstOrNull;
         // Coming from the left lands after this column, from the right before it.
         final after = moving != null && keys.indexOf(moving) < keys.indexOf(col.key);
-        final bar = BorderSide(color: kLemonColor, width: 2);
+        final bar = BorderSide(color: Skin.accent, width: 2);
         return Container(
           decoration: BoxDecoration(
             border: moving == null ? null : Border(left: after ? BorderSide.none : bar, right: after ? bar : BorderSide.none),
@@ -1118,13 +1120,13 @@ class _ReorderableHeader extends StatelessWidget {
             axis: Axis.horizontal,
             dragAnchorStrategy: pointerDragAnchorStrategy,
             feedback: Material(
-              color: const Color(0xFF3A3A3C),
+              color: Skin.popup(const Color(0xFF3A3A3C)),
               elevation: 4,
               borderRadius: BorderRadius.circular(4),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 child: Text(col.label,
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: kLemonColor)),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Skin.accent)),
               ),
             ),
             childWhenDragging: Opacity(opacity: 0.35, child: child),
@@ -1175,14 +1177,13 @@ class Sidebar extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.only(bottom: 2),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        decoration: BoxDecoration(
-            color: sel ? kLemonColor.withValues(alpha: 0.18) : null, borderRadius: BorderRadius.circular(6)),
+        decoration: Skin.sidebarItem(sel),
         child: Row(children: [
-          Icon(icon, size: 16, color: sel ? kLemonColor : Colors.white60),
+          Icon(icon, size: 16, color: sel ? Skin.accent : Skin.white60),
           const SizedBox(width: 8),
           Expanded(child: Text(label, style: const TextStyle(fontSize: 13))),
           if (dot != null) Icon(Icons.circle, size: 7, color: dot),
-          if (trailing != null) Text(trailing, style: const TextStyle(fontSize: 11, color: Colors.white54)),
+          if (trailing != null) Text(trailing, style: TextStyle(fontSize: 11, color: Skin.white54)),
         ]),
       ),
     );
@@ -1190,21 +1191,23 @@ class Sidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const header = TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white38, letterSpacing: 1);
-    return Container(
-      color: const Color(0xFF232325),
+    final header = TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Skin.white38, letterSpacing: 1);
+    return SkinPanel(
+      lemon: const Color(0xFF232325),
+      margin: const EdgeInsets.fromLTRB(8, 8, 0, 8),
+      child: Padding(
       padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Text('LIBRARY', style: header),
+        Text('LIBRARY', style: header),
         const SizedBox(height: 6),
         _item(Icons.library_music, 'Music', Section.music, trailing: '${library.tracks.length}'),
         _item(Icons.show_chart, 'Timeline', Section.timeline),
         _item(Icons.content_copy, 'Duplicates', Section.duplicates),
         const SizedBox(height: 14),
-        const Text('SOULSEEK', style: header),
+        Text('SOULSEEK', style: header),
         const SizedBox(height: 6),
         _item(Icons.travel_explore, 'Search', Section.soulseek,
-            dot: soulseekConnected ? Colors.greenAccent : Colors.white24),
+            dot: soulseekConnected ? Skin.green : Skin.white24),
         _item(Icons.download, 'Downloads', Section.downloads,
             trailing: downloadsActive > 0 ? '$downloadsActive' : null),
         const SizedBox(height: 14),
@@ -1215,16 +1218,16 @@ class Sidebar extends StatelessWidget {
               library.scanTotal == 0
                   ? 'Looking for music…'
                   : 'Reading ${library.scanDone} of ${library.scanTotal}',
-              style: const TextStyle(fontSize: 11, color: Colors.white54)),
+              style: TextStyle(fontSize: 11, color: Skin.white54)),
           const SizedBox(height: 4),
           LinearProgressIndicator(
               value: library.scanTotal == 0 ? null : library.scanDone / library.scanTotal, minHeight: 3),
           const SizedBox(height: 8),
         ],
         if (library.lastError != null)
-          Text(library.lastError!, style: const TextStyle(fontSize: 11, color: Colors.redAccent)),
+          Text(library.lastError!, style: TextStyle(fontSize: 11, color: Skin.red)),
         Text(library.musicFolder ?? 'No music folder chosen',
-            maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.white38)),
+            maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: Skin.white38)),
         Row(children: [
           IconButton(tooltip: 'Choose music folder', icon: const Icon(Icons.folder_open, size: 18), onPressed: onChooseFolder),
           const Spacer(),
@@ -1236,6 +1239,7 @@ class Sidebar extends StatelessWidget {
           IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings, size: 18), onPressed: onSettings),
         ]),
       ]),
+      ),
     );
   }
 }
@@ -1277,11 +1281,11 @@ class LibraryCompletion extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            const Text('RATED',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white38, letterSpacing: 1)),
+            Text('RATED',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Skin.white38, letterSpacing: 1)),
             const Spacer(),
             Text(completionPercent(rated, total),
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: kLemonColor)),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Skin.accent)),
           ]),
           const SizedBox(height: 5),
           SizedBox(
@@ -1289,7 +1293,7 @@ class LibraryCompletion extends StatelessWidget {
             child: CustomPaint(painter: _CompletionPainter(value)),
           ),
           const SizedBox(height: 4),
-          Text(completionDetail(rated, total), style: const TextStyle(fontSize: 11, color: Colors.white54)),
+          Text(completionDetail(rated, total), style: TextStyle(fontSize: 11, color: Skin.white54)),
         ]),
       ),
     );
@@ -1298,22 +1302,23 @@ class LibraryCompletion extends StatelessWidget {
 
 class _CompletionPainter extends CustomPainter {
   _CompletionPainter(this.value);
+  final AppSkin skin = Skin.current;
   final double value;
 
   @override
   void paint(Canvas canvas, Size size) {
     final r = Radius.circular(size.height / 2);
     final track = RRect.fromRectAndRadius(Offset.zero & size, r);
-    canvas.drawRRect(track, Paint()..color = Colors.white12);
+    canvas.drawRRect(track, Paint()..color = Skin.white12);
     final v = value.clamp(0.0, 1.0);
     if (v > 0) {
       canvas.save();
       canvas.clipRRect(track);
-      canvas.drawRect(Rect.fromLTWH(0, 0, size.width * v, size.height), Paint()..color = kLemonColor);
+      canvas.drawRect(Rect.fromLTWH(0, 0, size.width * v, size.height), Paint()..color = Skin.accent);
       canvas.restore();
     }
     // A notch at each milestone still ahead; passed ones disappear into the bar.
-    final notch = Paint()..color = Colors.white38;
+    final notch = Paint()..color = Skin.white38;
     for (final m in kLibraryMilestones) {
       if (m >= 100 || m / 100 <= v) continue;
       final x = size.width * m / 100;
@@ -1322,7 +1327,7 @@ class _CompletionPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CompletionPainter old) => old.value != value;
+  bool shouldRepaint(_CompletionPainter old) => old.value != value || old.skin != skin;
 }
 
 // ---------------------------------------------------------------- drag-to-rate
@@ -1430,14 +1435,14 @@ class _DragRatingState extends State<DragRating> {
           alignment: widget.align,
           padding: const EdgeInsets.symmetric(horizontal: 4),
           decoration: dragging
-              ? BoxDecoration(color: kLemonColor.withValues(alpha: 0.25), borderRadius: BorderRadius.circular(4))
+              ? BoxDecoration(color: Skin.accent.withValues(alpha: 0.25), borderRadius: BorderRadius.circular(4))
               : null,
           child: Text(
             text,
             style: TextStyle(
               fontSize: widget.fontSize,
               fontWeight: FontWeight.w700,
-              color: shown == null && !dragging ? Colors.white24 : kLemonColor,
+              color: shown == null && !dragging ? Skin.white24 : Skin.accent,
             ),
           ),
         ),

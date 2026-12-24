@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<!-- Paints assets/skins/aero.webp, the meadow behind the Frutiger Aero skin.
+     Open it in Chrome and run save() in the console to download a new one. -->
+<meta charset="utf-8">
+<body style="margin:0;background:#000"><canvas id="c" width="2560" height="1600" style="width:100%"></canvas>
+<script>
+const W = 2560, H = 1600, cv = document.getElementById('c'), g = cv.getContext('2d');
+let seed = 11;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+const R = (a, b) => a + (b - a) * rnd();
+const layer = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c.getContext('2d'); };
+const put = (l, blur = 0, alpha = 1) => {
+  g.save(); g.globalAlpha = alpha; if (blur) g.filter = `blur(${blur}px)`; 
+  // Drawn a touch oversize so a blur never leaves a pale edge.
+  const m = blur * 3; g.drawImage(l.canvas, -m, -m, W + 2 * m, H + 2 * m); g.restore();
+};
+const glow = (c, x, y, r, stops) => {
+  const q = c.createRadialGradient(x, y, 0, x, y, r);
+  stops.forEach(([o, col]) => q.addColorStop(o, col));
+  c.fillStyle = q; c.fillRect(x - r, y - r, 2 * r, 2 * r);
+};
+
+// Sky.
+const sky = g.createLinearGradient(0, 0, 0, H * 0.8);
+[[0, '#0b55b8'], [0.35, '#1f7bd6'], [0.7, '#4aa5ea'], [1, '#a5dbf7']].forEach(([o, c]) => sky.addColorStop(o, c));
+g.fillStyle = sky; g.fillRect(0, 0, W, H);
+
+// Clouds: heaps of soft puffs with a flat-ish underside.
+function cloud(x, y, w, h, a) {
+  const l = layer();
+  for (let i = 0; i < 90; i++) {
+    const t = R(-1, 1), top = Math.sqrt(1 - t * t) * h;
+    const r = R(0.12, 0.3) * h * (1.3 - Math.abs(t) * 0.7);
+    glow(l, x + t * w, y - R(0, 1) * top, r * 1.7, [[0, `rgba(255,255,255,${0.3 * a})`], [0.5, `rgba(240,249,255,${0.15 * a})`], [1, 'rgba(255,255,255,0)']]);
+  }
+  put(l, 5);
+}
+cloud(330, 230, 330, 170, 0.8); cloud(640, 330, 210, 100, 0.6);
+cloud(1150, 1010, 520, 120, 0.5); cloud(150, 960, 420, 150, 0.65); cloud(2350, 960, 380, 130, 0.5);
+
+// Sun, rays and lens flare.
+const sx = 2210, sy = 300;
+g.save(); g.globalCompositeOperation = 'screen';
+glow(g, sx, sy, 1050, [[0, 'rgba(255,255,255,.75)'], [0.08, 'rgba(225,244,255,.5)'], [0.3, 'rgba(140,205,255,.22)'], [1, 'rgba(120,190,255,0)']]);
+const rays = layer();
+for (let i = 0; i < 16; i++) {
+  const a = i * Math.PI / 8 + 0.13, len = i % 4 == 0 ? 520 : i % 2 ? 190 : 320, w = i % 4 == 0 ? 9 : 6;
+  rays.save(); rays.translate(sx, sy); rays.rotate(a);
+  const q = rays.createLinearGradient(0, 0, len, 0); q.addColorStop(0, 'rgba(255,255,255,.95)'); q.addColorStop(1, 'rgba(255,255,255,0)');
+  rays.fillStyle = q; rays.beginPath(); rays.moveTo(0, -w); rays.lineTo(len, 0); rays.lineTo(0, w); rays.fill(); rays.restore();
+}
+put(rays, 2);
+glow(g, sx, sy, 110, [[0, '#fff'], [0.45, '#fff'], [1, 'rgba(255,255,255,0)']]);
+[[0.32, 60, '160,230,255', .16], [0.5, 130, '190,255,220', .13], [0.62, 200, '190,200,255', .13], [0.8, 80, '255,230,200', .12], [1.0, 270, '150,235,255', .10]].forEach(([t, r, c, a]) => {
+  const x = sx - 1500 * t, y = sy + 900 * t;
+  const q = g.createRadialGradient(x, y, r * 0.2, x, y, r);
+  q.addColorStop(0, `rgba(${c},${a * 0.5})`); q.addColorStop(0.88, `rgba(${c},${a})`); q.addColorStop(1, `rgba(${c},0)`);
+  g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+});
+g.restore();
+
+// Rolling hills, out of focus.
+function hill(y0, amp, phase, top, bot, blur) {
+  const l = layer(), q = l.createLinearGradient(0, y0 - amp, 0, H);
+  q.addColorStop(0, top); q.addColorStop(1, bot); l.fillStyle = q;
+  l.beginPath(); l.moveTo(-50, H + 50);
+  for (let x = -50; x <= W + 50; x += 20) l.lineTo(x, y0 + Math.sin(x / 640 + phase) * amp);
+  l.lineTo(W + 50, H + 50); l.fill(); put(l, blur);
+}
+hill(1120, 45, 0.4, '#8fd06a', '#3f9a2f', 9);
+hill(1215, 60, 2.7, '#6cc23f', '#1d7a22', 7);
+g.save(); g.globalCompositeOperation = 'screen';
+for (let i = 0; i < 70; i++) {
+  const r = R(8, 34);
+  glow(g, R(0, W), R(1160, 1560), r, [[0, `rgba(210,255,150,${R(.05, .22)})`], [0.8, `rgba(210,255,150,${R(.04, .14)})`], [1, 'rgba(200,255,150,0)']]);
+}
+g.restore();
+
+// Grass. Taller toward the right, like it's close to the lens.
+const tall = x => 0.55 + 0.75 * Math.pow(Math.max(0, x / W - 0.35) / 0.65, 1.6) + 0.18 * Math.pow(Math.max(0, 0.25 - x / W) / 0.25, 1.5);
+function blade(l, x, base, len, lean, w, hue, light) {
+  const tx = x + lean, ty = base - len, mx = x + lean * 0.22, my = base - len * 0.62, L = [], Rr = [];
+  for (let i = 0; i <= 18; i++) {
+    const t = i / 18, u = 1 - t;
+    const px = u * u * x + 2 * u * t * mx + t * t * tx, py = u * u * base + 2 * u * t * my + t * t * ty;
+    const dx = 2 * u * (mx - x) + 2 * t * (tx - mx), dy = 2 * u * (my - base) + 2 * t * (ty - my), n = Math.hypot(dx, dy) || 1;
+    const hw = w * Math.pow(1 - t, 0.7) * 0.5;
+    L.push([px - dy / n * hw, py + dx / n * hw]); Rr.push([px + dy / n * hw, py - dx / n * hw]);
+  }
+  const q = l.createLinearGradient(x, base, tx, ty);
+  q.addColorStop(0, `hsl(${hue + 14},75%,${light * 0.36}%)`); q.addColorStop(0.5, `hsl(${hue},72%,${light * 0.8}%)`); q.addColorStop(1, `hsl(${hue - 14},85%,${light * 1.45}%)`);
+  l.fillStyle = q; l.beginPath(); l.moveTo(...L[0]); L.forEach(p => l.lineTo(...p)); Rr.reverse().forEach(p => l.lineTo(...p)); l.fill();
+  if (w > 9) { // The lit edge.
+    l.strokeStyle = `hsla(${hue - 18},95%,78%,.5)`; l.lineWidth = Math.max(1, w * 0.1);
+    l.beginPath(); l.moveTo(...Rr[13]); for (let i = 12; i >= 1; i--) l.lineTo(...Rr[i]); l.stroke();
+  }
+  return [x, base, mx, my, tx, ty];
+}
+function field(n, len, w, light, blur, base) {
+  const l = layer(), out = [];
+  for (let i = 0; i < n; i++) {
+    const x = R(-80, W + 80), h = len * R(0.55, 1.1) * tall(x);
+    out.push(blade(l, x, base + R(0, 60), h, R(-0.35, 0.5) * h, w * R(0.6, 1.2), R(92, 112), light * R(0.8, 1.15)));
+  }
+  put(l, blur); return out;
+}
+field(1500, 330, 9, 38, 5, H + 10);
+field(1100, 420, 12, 40, 2.2, H + 30);
+const near = field(520, 560, 20, 42, 0, H + 40);
+
+// Water: a clear bead with a bright rim, a hot spot and light pooled at the bottom.
+function drop(x, y, r, a = 1) {
+  g.save(); g.globalAlpha = a;
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.save(); g.clip();
+  const q = g.createLinearGradient(x, y - r, x, y + r);
+  q.addColorStop(0, 'rgba(10,70,150,.5)'); q.addColorStop(0.5, 'rgba(110,190,245,.18)'); q.addColorStop(1, 'rgba(235,252,255,.75)');
+  g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+  glow(g, x, y + r * 0.6, r * 0.9, [[0, 'rgba(255,255,255,.65)'], [1, 'rgba(255,255,255,0)']]);
+  g.restore();
+  g.lineWidth = Math.max(1, r * 0.07); g.strokeStyle = 'rgba(235,250,255,.8)'; g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.ellipse(x - r * 0.36, y - r * 0.42, r * 0.24, r * 0.15, -0.7, 0, 7); g.fill();
+  g.restore();
+}
+near.forEach(([x, y, mx, my, tx, ty]) => {
+  if (rnd() > 0.24) return;
+  const t = R(0.45, 0.92), u = 1 - t;
+  drop(u * u * x + 2 * u * t * mx + t * t * tx, u * u * y + 2 * u * t * my + t * t * ty, R(4, 13));
+});
+[[2470, 160, 20], [2480, 235, 30], [2505, 280, 17], [2425, 420, 38], [2400, 395, 11], [2470, 555, 26], [2405, 680, 50], [2290, 640, 17], [2215, 505, 19], [2180, 610, 12], [2245, 720, 15], [2130, 700, 9], [2330, 800, 20], [2500, 790, 14], [2075, 590, 8], [1985, 760, 13], [90, 640, 15], [130, 710, 26], [70, 790, 11]]
+  .forEach(([x, y, r]) => drop(x, y, r, 0.92));
+
+function save() {
+  const a = document.createElement('a'); a.download = 'aero.webp'; a.href = cv.toDataURL('image/webp', 0.86); a.click();
+}
+</script>

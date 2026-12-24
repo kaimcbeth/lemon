@@ -14,6 +14,7 @@ import 'art_drop.dart';
 import 'playlists_ui.dart';
 import 'track_drag.dart';
 import 'widgets.dart';
+import 'skin.dart';
 
 String _plural(int n, String word) => '$n $word${n == 1 ? '' : 's'}';
 
@@ -157,7 +158,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
       const SizedBox(height: 40),
     ];
     return Container(
-      color: const Color(0xFF1C1C1E),
+      color: Skin.page,
       child: ListView(
         key: ValueKey('playlist-page-${pl.id}'),
         controller: _scroll,
@@ -200,13 +201,13 @@ class _PlaylistPageState extends State<PlaylistPage> {
                       [c.name, if (c.dates.isNotEmpty) c.dates].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: playingHere ? kLemonColor : Colors.white54),
+                      style: TextStyle(fontSize: 11, color: playingHere ? Skin.accent : Skin.white54),
                     ),
                     const SizedBox(height: 5),
                     Container(
                       height: 5,
                       decoration: BoxDecoration(
-                        color: playingHere ? kLemonColor : Colors.white.withValues(alpha: 0.16),
+                        color: playingHere ? Skin.accent : Colors.white.withValues(alpha: 0.16),
                         borderRadius: BorderRadius.circular(3),
                       ),
                     ),
@@ -246,8 +247,8 @@ class _PlaylistPageState extends State<PlaylistPage> {
               ),
               const SizedBox(height: 12),
               Text('${i + 1} OF $count',
-                  style: const TextStyle(
-                      fontSize: 10.5, fontWeight: FontWeight.w700, color: Colors.white38, letterSpacing: 1.4)),
+                  style: TextStyle(
+                      fontSize: 10.5, fontWeight: FontWeight.w700, color: Skin.white38, letterSpacing: 1.4)),
               const SizedBox(height: 3),
               MouseRegion(
                 cursor: SystemMouseCursors.click,
@@ -259,11 +260,11 @@ class _PlaylistPageState extends State<PlaylistPage> {
               ),
               if (c.dates.isNotEmpty) ...[
                 const SizedBox(height: 2),
-                Text(c.dates, style: const TextStyle(fontSize: 12.5, color: kLemonColor, fontWeight: FontWeight.w500)),
+                Text(c.dates, style: TextStyle(fontSize: 12.5, color: Skin.accent, fontWeight: FontWeight.w500)),
               ],
               if (c.description.isNotEmpty) ...[
                 const SizedBox(height: 7),
-                Text(c.description, style: const TextStyle(fontSize: 12.5, color: Colors.white60, height: 1.4)),
+                Text(c.description, style: TextStyle(fontSize: 12.5, color: Skin.white60, height: 1.4)),
               ],
               const SizedBox(height: 10),
               OutlinedButton.icon(
@@ -272,9 +273,9 @@ class _PlaylistPageState extends State<PlaylistPage> {
                 icon: const Icon(Icons.play_arrow, size: 16),
                 label: Text('Play · ${_plural(all.length, 'song')}'),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: kLemonColor,
+                  foregroundColor: Skin.accent,
                   visualDensity: VisualDensity.compact,
-                  side: BorderSide(color: kLemonColor.withValues(alpha: 0.4)),
+                  side: BorderSide(color: Skin.accent.withValues(alpha: 0.4)),
                 ),
               ),
             ]),
@@ -299,7 +300,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Text(
             section.isSmart ? 'No songs match these rules yet.' : 'No songs yet. Drag some here.',
-            style: const TextStyle(color: Colors.white38, fontSize: 13),
+            style: TextStyle(color: Skin.white38, fontSize: 13),
           ),
         ),
       );
@@ -337,7 +338,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(
-              color: candidates.isNotEmpty ? kLemonColor : Colors.transparent,
+              color: candidates.isNotEmpty ? Skin.accent : Colors.transparent,
               width: 2,
             ),
           ),
@@ -441,7 +442,7 @@ class _SongRowState extends State<_SongRow> {
   Widget build(BuildContext context) {
     final t = widget.track;
     final note = widget.note;
-    final quiet = TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.5));
+    final quiet = TextStyle(fontSize: 12, color: Skin.text(0.5));
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -451,21 +452,21 @@ class _SongRowState extends State<_SongRow> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
           color: widget.selected
-              ? kLemonColor.withValues(alpha: 0.28)
+              ? Skin.accent.withValues(alpha: 0.28)
               : widget.isCurrent
-                  ? kLemonColor.withValues(alpha: 0.12)
+                  ? Skin.accent.withValues(alpha: 0.12)
                   : (widget.odd ? Colors.white.withValues(alpha: 0.025) : null),
           borderRadius: BorderRadius.circular(6),
-          border: Border(top: BorderSide(color: widget.dropLine ? kLemonColor : Colors.transparent, width: 2)),
+          border: Border(top: BorderSide(color: widget.dropLine ? Skin.accent : Colors.transparent, width: 2)),
         ),
         child: Row(children: [
           SizedBox(
             width: 26,
             child: widget.isCurrent
-                ? Icon(widget.playing ? Icons.volume_up : Icons.volume_mute, size: 15, color: kLemonColor)
+                ? Icon(widget.playing ? Icons.volume_up : Icons.volume_mute, size: 15, color: Skin.accent)
                 : Text('${widget.number}',
                     textAlign: TextAlign.right,
-                    style: TextStyle(fontSize: 13, color: Colors.white.withValues(alpha: 0.4))),
+                    style: TextStyle(fontSize: 13, color: Skin.text(0.4))),
           ),
           const SizedBox(width: 12),
           ArtworkThumb(path: t.path, size: 44, radius: 4),
@@ -476,7 +477,7 @@ class _SongRowState extends State<_SongRow> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                      fontSize: 14, fontWeight: FontWeight.w500, color: widget.isCurrent ? kLemonColor : null)),
+                      fontSize: 14, fontWeight: FontWeight.w500, color: widget.isCurrent ? Skin.accent : null)),
               const SizedBox(height: 1),
               _NameLinks(
                   key: ValueKey('song-names-${t.id}'),
@@ -492,14 +493,14 @@ class _SongRowState extends State<_SongRow> {
                     key: ValueKey('note-${t.id}'),
                     onTap: widget.onNote,
                     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Icon(Icons.format_quote, size: 14, color: kLemonColor.withValues(alpha: 0.7)),
+                      Icon(Icons.format_quote, size: 14, color: Skin.accent.withValues(alpha: 0.7)),
                       const SizedBox(width: 5),
                       Expanded(
                         child: Text(note,
                             style: TextStyle(
                                 fontSize: 13,
                                 fontStyle: FontStyle.italic,
-                                color: Colors.white.withValues(alpha: 0.75))),
+                                color: Skin.text(0.75))),
                       ),
                     ]),
                   ),
@@ -511,7 +512,7 @@ class _SongRowState extends State<_SongRow> {
                     key: ValueKey('add-note-${t.id}'),
                     onTap: widget.onNote,
                     child: Text('+ Add a note',
-                        style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.35))),
+                        style: TextStyle(fontSize: 12, color: Skin.text(0.35))),
                   ),
                 ),
             ]),
@@ -568,7 +569,7 @@ class _NameLinksState extends State<_NameLinks> {
       onEnter: (_) => setState(() => _hover = i),
       onExit: (_) => setState(() => _hover = _hover == i ? null : _hover),
       style: on
-          ? const TextStyle(color: kLemonColor, decoration: TextDecoration.underline, decorationColor: kLemonColor)
+          ? TextStyle(color: Skin.accent, decoration: TextDecoration.underline, decorationColor: Skin.accent)
           : null,
     );
   }
@@ -626,13 +627,13 @@ class _Hero extends StatelessWidget {
           ),
         ),
       ),
-      const Positioned.fill(
+      Positioned.fill(
         child: DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0x001C1C1E), Color(0xFF1C1C1E)],
+              colors: Skin.playlistFade,
               stops: [0.3, 1],
             ),
           ),
@@ -662,13 +663,13 @@ class _Hero extends StatelessWidget {
                     InkWell(
                       onTap: () => onOpen(p),
                       child: Text('${p.name}  ›  ',
-                          style: const TextStyle(fontSize: 12, color: Colors.white60, fontWeight: FontWeight.w500)),
+                          style: TextStyle(fontSize: 12, color: Skin.white60, fontWeight: FontWeight.w500)),
                     ),
                 ]),
               if (up.isNotEmpty) const SizedBox(height: 6),
               Text(pl.isSmart ? 'SMART PLAYLIST' : 'PLAYLIST',
-                  style: const TextStyle(
-                      fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white54, letterSpacing: 2)),
+                  style: TextStyle(
+                      fontSize: 11, fontWeight: FontWeight.w700, color: Skin.white54, letterSpacing: 2)),
               const SizedBox(height: 4),
               Text(pl.name,
                   maxLines: 2,
@@ -680,16 +681,16 @@ class _Hero extends StatelessWidget {
                     if (pl.dates.isNotEmpty)
                       TextSpan(
                           text: '${pl.dates} · ',
-                          style: const TextStyle(color: kLemonColor, fontWeight: FontWeight.w600)),
+                          style: TextStyle(color: Skin.accent, fontWeight: FontWeight.w600)),
                     TextSpan(text: facts),
                   ]),
-                  style: const TextStyle(fontSize: 14, color: Colors.white60)),
+                  style: TextStyle(fontSize: 14, color: Skin.white60)),
               if (pl.description.isNotEmpty) ...[
                 const SizedBox(height: 6),
                 Text(pl.description,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13, color: Colors.white70)),
+                    style: TextStyle(fontSize: 13, color: Skin.white70)),
               ],
               const SizedBox(height: 16),
               Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -697,32 +698,32 @@ class _Hero extends StatelessWidget {
                   onPressed: empty ? null : onPlay,
                   icon: const Icon(Icons.play_arrow, size: 18),
                   label: const Text('Play'),
-                  style: FilledButton.styleFrom(backgroundColor: kLemonColor, foregroundColor: const Color(0xFF1C1C1E)),
+                  style: FilledButton.styleFrom(backgroundColor: Skin.accent, foregroundColor: const Color(0xFF1C1C1E)),
                 ),
                 OutlinedButton.icon(
                   onPressed: empty ? null : onShuffle,
                   icon: const Icon(Icons.shuffle, size: 16),
                   label: const Text('Shuffle'),
-                  style: OutlinedButton.styleFrom(foregroundColor: kLemonColor),
+                  style: OutlinedButton.styleFrom(foregroundColor: Skin.accent),
                 ),
                 OutlinedButton.icon(
                   key: const ValueKey('new-sub-playlist'),
                   onPressed: onNewSub,
-                  icon: const Icon(Icons.add, size: 16, color: kLemonColor),
+                  icon: Icon(Icons.add, size: 16, color: Skin.accent),
                   label: const Text('Sub-playlist'),
                   style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
                 ),
                 IconButton(
                   tooltip: 'Edit details',
                   icon: const Icon(Icons.edit_outlined, size: 18),
-                  color: Colors.white70,
+                  color: Skin.white70,
                   onPressed: onDetails,
                 ),
                 Builder(
                   builder: (button) => IconButton(
                     tooltip: 'More',
                     icon: const Icon(Icons.more_horiz, size: 20),
-                    color: Colors.white70,
+                    color: Skin.white70,
                     onPressed: () {
                       final box = button.findRenderObject() as RenderBox;
                       onMenu(box.localToGlobal(box.size.bottomLeft(Offset.zero)));
@@ -733,7 +734,7 @@ class _Hero extends StatelessWidget {
                   key: const ValueKey('playlist-list-view'),
                   tooltip: 'Show as a list',
                   icon: const Icon(Icons.view_list, size: 20),
-                  color: Colors.white70,
+                  color: Skin.white70,
                   onPressed: onListView,
                 ),
               ]),
@@ -779,7 +780,7 @@ class PlaylistPicture extends StatelessWidget {
       if (albums.isEmpty) {
         child = Container(
           color: Colors.white.withValues(alpha: 0.06),
-          child: Icon(Icons.queue_music, size: height * 0.35, color: Colors.white24),
+          child: Icon(Icons.queue_music, size: height * 0.35, color: Skin.white24),
         );
       } else {
         final cw = width / n, ch = height / n;

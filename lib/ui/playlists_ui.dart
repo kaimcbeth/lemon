@@ -7,7 +7,7 @@ import '../library.dart';
 import '../playlists.dart';
 import 'art_drop.dart';
 import 'track_drag.dart';
-import 'widgets.dart';
+import 'skin.dart';
 
 enum _Zone { before, inside, after }
 
@@ -177,7 +177,7 @@ class _PlaylistSidebarState extends State<PlaylistSidebar> {
             child: IgnorePointer(
               child: Container(
                 height: 2.5,
-                decoration: BoxDecoration(color: kLemonColor, borderRadius: BorderRadius.circular(2)),
+                decoration: BoxDecoration(color: Skin.accent, borderRadius: BorderRadius.circular(2)),
               ),
             ),
           ),
@@ -216,7 +216,7 @@ class _PlaylistSidebarState extends State<PlaylistSidebar> {
             top: 0,
             bottom: 0,
             child: Center(
-              child: Text(label, style: const TextStyle(fontSize: 11, color: kLemonColor, fontWeight: FontWeight.w600)),
+              child: Text(label, style: TextStyle(fontSize: 11, color: Skin.accent, fontWeight: FontWeight.w600)),
             ),
           ),
         ]);
@@ -230,11 +230,11 @@ class _PlaylistSidebarState extends State<PlaylistSidebar> {
   static Widget _dropHighlight(bool over, Widget child) => AnimatedContainer(
         duration: const Duration(milliseconds: 90),
         decoration: BoxDecoration(
-          color: over ? kLemonColor.withValues(alpha: 0.22) : Colors.transparent,
+          color: over ? Skin.accent.withValues(alpha: 0.22) : Colors.transparent,
           borderRadius: BorderRadius.circular(7),
         ),
         foregroundDecoration: over
-            ? BoxDecoration(border: Border.all(color: kLemonColor, width: 1.5), borderRadius: BorderRadius.circular(7))
+            ? BoxDecoration(border: Border.all(color: Skin.accent, width: 1.5), borderRadius: BorderRadius.circular(7))
             : null,
         child: child,
       );
@@ -266,10 +266,7 @@ class _PlaylistSidebarState extends State<PlaylistSidebar> {
     final row = Container(
       margin: const EdgeInsets.only(bottom: 2),
       padding: EdgeInsets.only(left: 2.0 + depth * 14, right: 8, top: 5, bottom: 5),
-      decoration: BoxDecoration(
-        color: sel ? kLemonColor.withValues(alpha: 0.18) : null,
-        borderRadius: BorderRadius.circular(6),
-      ),
+      decoration: Skin.sidebarItem(sel),
       child: Row(children: [
         SizedBox(
           width: 16,
@@ -278,7 +275,7 @@ class _PlaylistSidebarState extends State<PlaylistSidebar> {
                   key: ValueKey('playlist-fold-${pl.id}'),
                   behavior: HitTestBehavior.opaque,
                   onTap: () => setState(() => open ? _open.remove(pl.id) : _open.add(pl.id)),
-                  child: Icon(open ? Icons.expand_more : Icons.chevron_right, size: 15, color: Colors.white54),
+                  child: Icon(open ? Icons.expand_more : Icons.chevron_right, size: 15, color: Skin.white54),
                 )
               : null,
         ),
@@ -290,7 +287,7 @@ class _PlaylistSidebarState extends State<PlaylistSidebar> {
                     ? Icons.auto_stories
                     : Icons.queue_music,
             size: 15,
-            color: sel ? kLemonColor : Colors.white54),
+            color: sel ? Skin.accent : Skin.white54),
         const SizedBox(width: 8),
         Expanded(child: Text(pl.name, style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
       ]),
@@ -308,9 +305,9 @@ class _PlaylistSidebarState extends State<PlaylistSidebar> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: const Color(0xFF2E2E31),
+                color: Skin.popup(const Color(0xFF2E2E31)),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: kLemonColor.withValues(alpha: 0.7)),
+                border: Border.all(color: Skin.accent.withValues(alpha: 0.7)),
               ),
               child: Text(pl.name, style: const TextStyle(fontSize: 12, color: Colors.white)),
             ),
@@ -328,17 +325,17 @@ class _PlaylistSidebarState extends State<PlaylistSidebar> {
 
   @override
   Widget build(BuildContext context) {
-    const header = TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white38, letterSpacing: 1);
+    final header = TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Skin.white38, letterSpacing: 1);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _newPlaylistDropTarget(
           context,
           Row(children: [
-            const Expanded(child: Text('PLAYLISTS', style: header)),
+            Expanded(child: Text('PLAYLISTS', style: header)),
             PopupMenuButton<String>(
               tooltip: 'New playlist',
               padding: EdgeInsets.zero,
               iconSize: 16,
-              icon: const Icon(Icons.add, size: 16, color: Colors.white54),
+              icon: Icon(Icons.add, size: 16, color: Skin.white54),
               onSelected: (v) => _newPlaylist(context, smart: v == 'smart'),
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'plain', child: Text('New Playlist')),
@@ -350,10 +347,10 @@ class _PlaylistSidebarState extends State<PlaylistSidebar> {
         child: library.playlists.isEmpty
             ? _newPlaylistDropTarget(
                 context,
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(top: 4),
                   child: Text('Click + to make one, or drag songs here',
-                      style: TextStyle(fontSize: 12, color: Colors.white30)),
+                      style: TextStyle(fontSize: 12, color: Skin.white30)),
                 ),
                 fill: true)
             : ListView(children: [for (final (pl, depth) in _rows()) _row(context, pl, depth)]),
@@ -509,19 +506,19 @@ class _DetailsDialogState extends State<_DetailsDialog> {
                 child: Container(
                   width: 150,
                   height: 150,
-                  color: Colors.white10,
+                  color: Skin.white10,
                   child: shown == null
-                      ? const Icon(Icons.add_photo_alternate_outlined, size: 40, color: Colors.white38)
+                      ? Icon(Icons.add_photo_alternate_outlined, size: 40, color: Skin.white38)
                       : Image.file(File(shown),
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: Colors.white38)),
+                          errorBuilder: (_, __, ___) => Icon(Icons.broken_image, color: Skin.white38)),
                 ),
               ),
             ),
             const SizedBox(height: 6),
             TextButton(onPressed: _choose, child: Text(shown == null ? 'Choose Picture…' : 'Change Picture…')),
             if (canPasteArt)
-              const Text('or drop or paste one', style: TextStyle(fontSize: 11, color: Colors.white38)),
+              Text('or drop or paste one', style: TextStyle(fontSize: 11, color: Skin.white38)),
             if (shown != null) TextButton(onPressed: () => setState(() => _photo = ''), child: const Text('Remove')),
           ]),
           const SizedBox(width: 18),
@@ -736,8 +733,8 @@ class _SmartDialogState extends State<_SmartDialog> {
             const Text(' songs'),
           ]),
           const SizedBox(height: 8),
-          const Text('Example: Rating is at least 8, and Date added is in the last 30 days.',
-              style: TextStyle(fontSize: 12, color: Colors.white38)),
+          Text('Example: Rating is at least 8, and Date added is in the last 30 days.',
+              style: TextStyle(fontSize: 12, color: Skin.white38)),
         ]),
       ),
       actions: [

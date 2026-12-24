@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.51",
+    "date": "2026-12-24",
+    "title": "A Frutiger Aero skin",
+    "changes": [
+      "Lemon has a second look: glass panels, glossy green buttons and a sunny sky over wet grass. Turn it on in Settings, under Appearance.",
+      "It changes straight away, without a restart, and Lemon remembers your choice. The original dark look is still there and still the default.",
+      "It works on Mac, Windows and Android."
+    ]
+  },
+  {
     "version": "0.50",
     "date": "2026-12-22",
     "title": "Shift-rating rates every selected song",

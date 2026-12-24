@@ -17,6 +17,7 @@ import 'soulseek_sign_in.dart';
 import 'fetch_genres_dialog.dart';
 import 'walkthrough.dart';
 import 'widgets.dart';
+import 'skin.dart';
 
 const _audioExt = {'mp3', 'flac', 'm4a', 'ogg', 'opus', 'wav', 'aiff', 'aif', 'wma', 'ape', 'wv', 'alac', 'aac'};
 const _lossless = {'flac', 'wav', 'aiff', 'aif', 'ape', 'wv', 'alac'};
@@ -289,7 +290,7 @@ class _SoulseekViewState extends State<SoulseekView> {
                                     ? 'Nothing in ${_formats.join(' or ')} yet. $hidden ${hidden == 1 ? 'folder is' : 'folders are'} in other formats.'
                                     : 'Waiting for results…',
                             textAlign: TextAlign.center,
-                            style: const TextStyle(color: Colors.white38)))
+                            style: TextStyle(color: Skin.white38)))
                     : ListView.builder(
                         itemCount: results.length,
                         itemBuilder: (context, i) => _AlbumTile(
@@ -336,7 +337,7 @@ class _ResultControls extends StatelessWidget {
             selected: on,
             showCheckmark: false,
             visualDensity: VisualDensity.compact,
-            selectedColor: kLemonColor.withValues(alpha: 0.25),
+            selectedColor: Skin.accent.withValues(alpha: 0.25),
             onSelected: (_) => tap(),
           ),
         );
@@ -362,9 +363,9 @@ class _ResultControls extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.sort, size: 16, color: Colors.white60),
+              Icon(Icons.sort, size: 16, color: Skin.white60),
               const SizedBox(width: 4),
-              Text(sort.label, style: const TextStyle(fontSize: 12, color: Colors.white70)),
+              Text(sort.label, style: TextStyle(fontSize: 12, color: Skin.white70)),
             ]),
           ),
         ),
@@ -383,10 +384,10 @@ class _StatusLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = switch (client.state) {
-      SlskState.connected => Colors.greenAccent,
+      SlskState.connected => Skin.green,
       SlskState.connecting => Colors.amber,
-      SlskState.failed => Colors.redAccent,
-      SlskState.disconnected => Colors.white38,
+      SlskState.failed => Skin.red,
+      SlskState.disconnected => Skin.white38,
     };
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 8, 6),
@@ -396,7 +397,7 @@ class _StatusLine extends StatelessWidget {
         Expanded(
           child: Text(
             session == null ? client.status : '${client.status} · $albums folders from ${session!.responses.length} people',
-            style: const TextStyle(fontSize: 12, color: Colors.white60),
+            style: TextStyle(fontSize: 12, color: Skin.white60),
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -419,13 +420,13 @@ class _NotConnected extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Icon(Icons.travel_explore, size: 44, color: Colors.white24),
+            Icon(Icons.travel_explore, size: 44, color: Skin.white24),
             const SizedBox(height: 10),
             const Text('Sign in to Soulseek',
                 textAlign: TextAlign.center, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
-            const Text('Then search for any artist or album and add it straight to your library.',
-                textAlign: TextAlign.center, style: TextStyle(color: Colors.white54)),
+            Text('Then search for any artist or album and add it straight to your library.',
+                textAlign: TextAlign.center, style: TextStyle(color: Skin.white54)),
             const SizedBox(height: 16),
             SoulseekSignIn(client: client, library: library),
           ]),
@@ -443,7 +444,7 @@ class _ResultCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const placeholder = Icon(Icons.album, color: Colors.white30);
+    final placeholder = Icon(Icons.album, color: Skin.white30);
     return ListenableBuilder(
       listenable: SearchCovers.instance,
       builder: (context, _) {
@@ -452,7 +453,7 @@ class _ResultCover extends StatelessWidget {
           width: 40,
           height: 40,
           clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(4)),
+          decoration: BoxDecoration(color: Skin.white10, borderRadius: BorderRadius.circular(4)),
           child: url == null
               ? placeholder
               : Image.network(
@@ -487,7 +488,7 @@ class _AlbumTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = album;
-    const dim = TextStyle(fontSize: 12, color: Colors.white54);
+    final dim = TextStyle(fontSize: 12, color: Skin.white54);
     final compact = MediaQuery.sizeOf(context).width < 700;
     return Column(children: [
       InkWell(
@@ -495,7 +496,7 @@ class _AlbumTile extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(children: [
-            Icon(expanded ? Icons.expand_more : Icons.chevron_right, size: 18, color: Colors.white38),
+            Icon(expanded ? Icons.expand_more : Icons.chevron_right, size: 18, color: Skin.white38),
             const SizedBox(width: 6),
             if (!compact) _ResultCover(folder: a.folder, query: query),
             const SizedBox(width: 12),
@@ -574,7 +575,7 @@ class _SlotBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = free ? Colors.greenAccent : Colors.orangeAccent;
+    final color = free ? Skin.green : Skin.orange;
     return Tooltip(
       message: free ? 'Can start sending right away' : '$queue people waiting in line',
       child: Container(
@@ -613,11 +614,11 @@ class DownloadsView extends StatelessWidget {
               if (!compact) const Text('Downloads', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
               if (!compact) const SizedBox(width: 12),
               Text('${downloads.activeCount} in progress',
-                  style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                  style: TextStyle(color: Skin.white54, fontSize: 12)),
               const Spacer(),
               if (!compact)
                 Text('Sharing: ${client.activeUploads} uploading, ${client.queuedUploads} waiting, ${client.uploadsCompleted} sent',
-                    style: const TextStyle(color: Colors.white38, fontSize: 12)),
+                    style: TextStyle(color: Skin.white38, fontSize: 12)),
               const SizedBox(width: 12),
               TextButton(onPressed: downloads.clearFinished, child: const Text('Clear finished')),
             ]),
@@ -626,11 +627,11 @@ class DownloadsView extends StatelessWidget {
           const Divider(height: 1),
           Expanded(
             child: items.isEmpty
-                ? const Center(
+                ? Center(
                     child: Padding(
                       padding: EdgeInsets.all(24),
                       child: Text('Nothing downloading. Find music in Soulseek, or paste a YouTube link above.',
-                          textAlign: TextAlign.center, style: TextStyle(color: Colors.white38)),
+                          textAlign: TextAlign.center, style: TextStyle(color: Skin.white38)),
                     ))
                 : ListView.separated(
                     itemCount: items.length,
@@ -638,10 +639,10 @@ class DownloadsView extends StatelessWidget {
                     itemBuilder: (context, i) {
                       final it = items[i];
                       final color = switch (it.state) {
-                        DlState.done => Colors.greenAccent,
-                        DlState.failed => Colors.redAccent,
-                        DlState.transferring || DlState.converting => kLemonColor,
-                        _ => Colors.white54,
+                        DlState.done => Skin.green,
+                        DlState.failed => Skin.red,
+                        DlState.transferring || DlState.converting => Skin.accent,
+                        _ => Skin.white54,
                       };
                       final reveal = it.state == DlState.done && it.output != null && onReveal != null
                           ? () => onReveal!(it.output!)
@@ -659,7 +660,7 @@ class DownloadsView extends StatelessWidget {
                                   it.isYouTube
                                       ? 'YouTube${it.size > 0 ? '  ·  ${formatSize(it.size)}' : ''}'
                                       : '${it.albumFolder}  ·  ${it.user}  ·  ${formatSize(it.size)}',
-                                  style: const TextStyle(fontSize: 11, color: Colors.white38),
+                                  style: TextStyle(fontSize: 11, color: Skin.white38),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis),
                               const SizedBox(height: 4),
@@ -675,7 +676,7 @@ class DownloadsView extends StatelessWidget {
                                 },
                                 minHeight: 3,
                                 color: color,
-                                backgroundColor: Colors.white10,
+                                backgroundColor: Skin.white10,
                               ),
                             ]),
                           ),
@@ -786,7 +787,7 @@ class _YouTubeBoxState extends State<YouTubeBox> {
               style: const TextStyle(fontSize: 13),
               decoration: InputDecoration(
                 isDense: true,
-                prefixIcon: const Icon(Icons.smart_display, size: 18, color: Colors.redAccent),
+                prefixIcon: Icon(Icons.smart_display, size: 18, color: Skin.red),
                 hintText: 'Paste a YouTube link (a video or a playlist)',
                 border: const OutlineInputBorder(),
                 suffixIcon: IconButton(
@@ -810,7 +811,7 @@ class _YouTubeBoxState extends State<YouTubeBox> {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(_message!,
-                style: TextStyle(fontSize: 12, color: _error ? Colors.redAccent : Colors.white54)),
+                style: TextStyle(fontSize: 12, color: _error ? Skin.red : Skin.white54)),
           ),
       ]),
     );
@@ -875,8 +876,8 @@ class _SettingsDialogState extends State<_SettingsDialog> {
 
   @override
   Widget build(BuildContext context) {
-    const h = TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kLemonColor);
-    const note = TextStyle(fontSize: 12, color: Colors.white54);
+    final h = TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Skin.accent);
+    final note = TextStyle(fontSize: 12, color: Skin.white54);
     return AlertDialog(
       title: const Text('Settings'),
       content: SizedBox(
@@ -885,7 +886,14 @@ class _SettingsDialogState extends State<_SettingsDialog> {
           listenable: widget.client,
           builder: (context, _) => SingleChildScrollView(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-              const Text('SOULSEEK ACCOUNT', style: h),
+              Text('APPEARANCE', style: h),
+              const SizedBox(height: 8),
+              SkinPicker(onPick: (s) {
+                widget.library.setSetting(kSkinSetting, s.name);
+                Skin.use(s);
+              }),
+              const SizedBox(height: 20),
+              Text('SOULSEEK ACCOUNT', style: h),
               const SizedBox(height: 8),
               SoulseekSignIn(client: widget.client, library: widget.library),
               const SizedBox(height: 12),
@@ -899,14 +907,14 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                       onChanged: _savePort),
                 ),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Text('Used the next time you sign in. Your password is stored only on this device.', style: note),
                 ),
               ]),
               const SizedBox(height: 20),
-              const Text('QUALITY', style: h),
+              Text('QUALITY', style: h),
               const SizedBox(height: 4),
-              const Text('What “Add to Library” keeps. Lower numbers mean smaller files; original keeps the files as you downloaded them.',
+              Text('What “Add to Library” keeps. Lower numbers mean smaller files; original keeps the files as you downloaded them.',
                   style: note),
               DropdownButton<Quality>(
                 value: widget.library.quality,
@@ -923,16 +931,16 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                 style: note,
               ),
               const SizedBox(height: 20),
-              const Text('SHARED FOLDERS', style: h),
+              Text('SHARED FOLDERS', style: h),
               const SizedBox(height: 4),
-              const Text(
+              Text(
                   'Other Soulseek users can browse and download from these. Your ratings are removed from every file you send.',
                   style: note),
               const SizedBox(height: 8),
-              if (_shared.isEmpty) const Text('Nothing shared yet.', style: TextStyle(color: Colors.white38)),
+              if (_shared.isEmpty) Text('Nothing shared yet.', style: TextStyle(color: Skin.white38)),
               for (final s in _shared)
                 Row(children: [
-                  const Icon(Icons.folder_shared, size: 18, color: Colors.white54),
+                  Icon(Icons.folder_shared, size: 18, color: Skin.white54),
                   const SizedBox(width: 8),
                   Expanded(child: Text(s, style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
                   IconButton(icon: const Icon(Icons.close, size: 16), tooltip: 'Stop sharing', onPressed: () => _removeShare(s)),
@@ -943,21 +951,21 @@ class _SettingsDialogState extends State<_SettingsDialog> {
               ),
               Text('${widget.client.shares.fileCount} files shared', style: note),
               const SizedBox(height: 20),
-              const Text('ALBUM SCORES', style: h),
+              Text('ALBUM SCORES', style: h),
               const SizedBox(height: 4),
-              const Text(
+              Text(
                   'An album\'s score is the average of its rated songs, padded with $kScoreWeight pretend songs rated at your '
                   'overall average. Short EPs get pulled toward your average more than long albums, so they have to '
                   'earn a high score. An album needs more than half its songs rated, and an artist 10 rated songs, to get one.',
                   style: note),
               const SizedBox(height: 20),
-              const Text('PICTURES', style: h),
+              Text('PICTURES', style: h),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 value: ArtistPhotos.instance.enabled,
                 title: const Text('Find artist photos and album covers online'),
-                subtitle: const Text(
+                subtitle: Text(
                     'Looks up artist photos, and covers for Soulseek search results, on Deezer. Only artist and album names are sent. '
                     'Right-click an artist to choose your own photo.',
                     style: note),
@@ -967,9 +975,9 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                 }),
               ),
               const SizedBox(height: 20),
-              const Text('GENRES', style: h),
+              Text('GENRES', style: h),
               const SizedBox(height: 4),
-              const Text(
+              Text(
                   'Fetch Genres asks MusicBrainz first. With these it also asks Last.fm (keeping only tags that are real genres) '
                   'and Discogs (to settle ties). Both are free: get a Last.fm API key at last.fm/api/account/create and a Discogs '
                   'token at discogs.com/settings/developers. Only artist and album names are sent.',
@@ -989,9 +997,9 @@ class _SettingsDialogState extends State<_SettingsDialog> {
               ),
               if (Updater.supported) ...[
                 const SizedBox(height: 20),
-                const Text('UPDATES', style: h),
+                Text('UPDATES', style: h),
                 const SizedBox(height: 4),
-                const Text('Lemon checks for a new version when it opens and every hour, and asks before installing it.', style: note),
+                Text('Lemon checks for a new version when it opens and every hour, and asks before installing it.', style: note),
                 const SizedBox(height: 8),
                 Row(children: [
                   Expanded(

@@ -11,6 +11,7 @@ import 'art_drop.dart';
 import 'artist_photo.dart';
 import 'track_drag.dart';
 import 'widgets.dart';
+import 'skin.dart';
 
 /// What a page is about.
 enum PageKind {
@@ -220,11 +221,11 @@ class _CollectionPageState extends State<CollectionPage> {
       final photo = small ? 96.0 : 150.0;
       return Container(
         key: ValueKey('$_prefix-page-header'),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFF3A3726), Color(0xFF232325)],
+            colors: Skin.pageHeader,
           ),
         ),
         padding: const EdgeInsets.fromLTRB(10, 8, 20, 20),
@@ -236,7 +237,7 @@ class _CollectionPageState extends State<CollectionPage> {
               key: ValueKey('$_prefix-page-back'),
               onPressed: widget.onBack,
               style: TextButton.styleFrom(
-                foregroundColor: Colors.white70,
+                foregroundColor: Skin.white70,
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 minimumSize: const Size(0, 28),
                 textStyle: const TextStyle(fontSize: 12.5),
@@ -260,8 +261,8 @@ class _CollectionPageState extends State<CollectionPage> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                   Text(widget.kind.label,
-                      style: const TextStyle(
-                          fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.w600, color: Colors.white54)),
+                      style: TextStyle(
+                          fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.w600, color: Skin.white54)),
                   const SizedBox(height: 4),
                   Text(a.title,
                       key: ValueKey('$_prefix-page-name'),
@@ -276,19 +277,19 @@ class _CollectionPageState extends State<CollectionPage> {
                   Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 4, children: [
                     if (a.hasScore)
                       Row(mainAxisSize: MainAxisSize.min, children: [
-                        const Icon(Icons.star_rounded, size: 16, color: kLemonColor),
+                        Icon(Icons.star_rounded, size: 16, color: Skin.accent),
                         const SizedBox(width: 3),
                         Text(a.score.toStringAsFixed(1),
                             key: ValueKey('$_prefix-page-score'),
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kLemonColor)),
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Skin.accent)),
                       ]),
-                    Text(_factsLine, style: const TextStyle(fontSize: 13, color: Colors.white60)),
+                    Text(_factsLine, style: TextStyle(fontSize: 13, color: Skin.white60)),
                     if (a.tracks.isNotEmpty)
                       Row(key: ValueKey('$_prefix-page-completion'), mainAxisSize: MainAxisSize.min, children: [
                         RatingCompletionBar(album: a, width: 90, height: 4),
                         const SizedBox(width: 6),
                         Text('${a.ratedCount * 100 ~/ a.tracks.length}% rated',
-                            style: const TextStyle(fontSize: 12, color: Colors.white54)),
+                            style: TextStyle(fontSize: 12, color: Skin.white54)),
                       ]),
                   ]),
                   const SizedBox(height: 14),
@@ -333,7 +334,7 @@ class _CollectionPageState extends State<CollectionPage> {
   Widget _albumRow() {
     final genre = widget.kind == PageKind.genre;
     return Container(
-      color: const Color(0xFF232325),
+      color: Skin.strip(const Color(0xFF232325)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 2, 20, 6),
@@ -385,7 +386,7 @@ class _CollectionPageState extends State<CollectionPage> {
     final shown = min == null ? n : songs.where((t) => passesMinRating(t, min)).length;
     return Container(
       height: 36,
-      color: const Color(0xFF262628),
+      color: Skin.strip(const Color(0xFF262628)),
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Row(children: [
         // The name and count take the room on the left; the quick filter keeps to the far right.
@@ -400,7 +401,7 @@ class _CollectionPageState extends State<CollectionPage> {
             const SizedBox(width: 8),
             Text(min == null ? _plural(n, 'song') : '$shown of ${_plural(n, 'song')}',
                 key: ValueKey('$_prefix-page-song-count'),
-                style: const TextStyle(fontSize: 11.5, color: Colors.white38)),
+                style: TextStyle(fontSize: 11.5, color: Skin.white38)),
             if (sel != null) ...[
               const SizedBox(width: 6),
               TextButton(
@@ -447,9 +448,9 @@ class _ArtistLinkState extends State<_ArtistLink> {
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w600,
-              color: _hover && widget.onTap != null ? kLemonColor : Colors.white,
+              color: _hover && widget.onTap != null ? Skin.accent : Colors.white,
               decoration: _hover && widget.onTap != null ? TextDecoration.underline : null,
-              decorationColor: kLemonColor,
+              decorationColor: Skin.accent,
             )),
       ),
     );
@@ -491,15 +492,12 @@ class RatingQuickFilter extends StatelessWidget {
               height: 22,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: on ? kLemonColor : Colors.transparent,
-                borderRadius: BorderRadius.circular(11),
-              ),
+              decoration: Skin.pill(on, radius: 11),
               child: Text(label,
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: on ? FontWeight.w700 : FontWeight.w500,
-                    color: on ? Colors.black87 : Colors.white60,
+                    color: on ? Colors.black87 : Skin.white60,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   )),
             ),
@@ -509,14 +507,14 @@ class RatingQuickFilter extends StatelessWidget {
     }
 
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(Icons.star_rounded, size: 14, color: value == null ? Colors.white38 : kLemonColor),
+      Icon(Icons.star_rounded, size: 14, color: value == null ? Skin.white38 : Skin.accent),
       const SizedBox(width: 6),
       Container(
         padding: const EdgeInsets.all(2),
         decoration: BoxDecoration(
-          color: const Color(0xFF1C1C1E),
+          color: Skin.field,
           borderRadius: BorderRadius.circular(13),
-          border: Border.all(color: Colors.white12),
+          border: Border.all(color: Skin.white12),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           segment(null),
