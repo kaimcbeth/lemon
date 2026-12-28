@@ -21,9 +21,9 @@ void main() {
       ];
 
   test('an album ranks by score among the scored albums', () {
-    final best = album('Best', [9, 9]), tie1 = album('Tie 1', [8, 8]), tie2 = album('Tie 2', [8, 8]);
-    final last = album('Last', [5, 5]);
-    final few = album('Few', [10, null, null]), single = album('Hit - Single', [10, 10]);
+    final best = album('Best', [9, 9, 9, 9]), tie1 = album('Tie 1', [8, 8, 8, 8]), tie2 = album('Tie 2', [8, 8, 8, 8]);
+    final last = album('Last', [5, 5, 5, 5]);
+    final few = album('Few', [10, null, null, null]), single = album('Hit - Single', [10, 10]);
     final all = [...last, ...tie1, ...few, ...best, ...single, ...tie2];
     final scores = albumScores(all, RatingPrior.of(all));
 
