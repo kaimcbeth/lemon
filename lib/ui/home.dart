@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 
 import '../artist_photos.dart';
 import '../downloads.dart';
+import '../file_drag.dart';
 import '../id3.dart';
 import '../library.dart';
 import '../player.dart';
@@ -342,6 +343,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _dragOver(Offset global) {
+    if (FileDrag.instance.isOwnDrop) return;
     final overArt = ArtDrops.hover(global);
     final music = !overArt && (ModalRoute.of(context)?.isCurrent ?? true);
     if (music != _dragging) setState(() => _dragging = music);
@@ -1437,6 +1439,8 @@ class _HomeScreenState extends State<HomeScreen> {
         },
         onDragDone: (d) {
           setState(() => _dragging = false);
+          // Songs dragged out and back in: Lemon's own drag takes care of those.
+          if (FileDrag.instance.isOwnDrop) return;
           final paths = d.files.map((f) => f.path).where((p) => p.isNotEmpty).toList();
           if (ArtDrops.drop(d.globalPosition, paths)) return;
           // A dialog is open over the window: it isn't a place to drop music.

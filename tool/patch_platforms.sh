@@ -24,6 +24,13 @@ import MediaPlayer/' macos/Runner/MainFlutterWindow.swift
     cat tool/macos/MediaKeys.swift >> macos/Runner/MainFlutterWindow.swift
   fi
   grep -q 'LemonMediaKeys.register' macos/Runner/MainFlutterWindow.swift || { echo "::error::media keys patch did not apply"; exit 1; }
+  # Dragging songs out of the window as files (see lib/file_drag.dart).
+  if ! grep -q 'LemonFileDrag' macos/Runner/MainFlutterWindow.swift; then
+    sed -i '' 's/^\( *\)RegisterGeneratedPlugins(registry: flutterViewController)/&\
+\1LemonFileDrag.register(with: flutterViewController)/' macos/Runner/MainFlutterWindow.swift
+    cat tool/macos/FileDrag.swift >> macos/Runner/MainFlutterWindow.swift
+  fi
+  grep -q 'LemonFileDrag.register' macos/Runner/MainFlutterWindow.swift || { echo "::error::file drag patch did not apply"; exit 1; }
   # In-app updates (Sparkle). Updates must be signed with the matching private key,
   # which lives only in the SPARKLE_PRIVATE_KEY secret on GitHub.
   plist=macos/Runner/Info.plist

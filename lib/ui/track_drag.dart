@@ -1,8 +1,10 @@
-// Dragging songs (rows of a song list, or album covers) onto a playlist in the sidebar.
+// Dragging songs (rows of a song list, or album covers) onto a playlist in the sidebar, or out of the
+// window as files.
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../file_drag.dart';
 import '../library.dart';
 import 'skin.dart';
 
@@ -35,7 +37,10 @@ class TrackDraggable extends StatelessWidget {
     return SlopDraggable<TrackDrag>(
       data: data,
       dragAnchorStrategy: pointerDragAnchorStrategy,
-      onDragStarted: onDragStarted,
+      onDragStarted: () {
+        FileDrag.instance.begin(() => data.tracks);
+        onDragStarted?.call();
+      },
       maxSimultaneousDrags: enabled ? null : 0,
       feedback: _DragBadge(data: data),
       child: child,
@@ -124,7 +129,10 @@ class _DragBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = data.tracks;
     final label = t.length == 1 ? t.first.title : '${t.length} songs';
-    return Transform.translate(
+    return ValueListenableBuilder(
+      valueListenable: FileDrag.instance.active,
+      builder: (context, asFiles, child) => asFiles ? const SizedBox() : child!,
+      child: Transform.translate(
       offset: const Offset(12, 8),
       child: Material(
         color: Colors.transparent,
@@ -148,6 +156,7 @@ class _DragBadge extends StatelessWidget {
             ),
           ]),
         ),
+      ),
       ),
     );
   }
