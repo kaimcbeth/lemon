@@ -172,6 +172,17 @@ Map<String, double> albumScores(Iterable<Track> tracks, RatingPrior prior) {
   };
 }
 
+/// Where the album the songs shown belong to ranks among every scored album in [scores] (see [albumScores]), best
+/// first, for the line under the song list. Albums with the same score share a place. Null when the songs aren't
+/// all from one album, or it has no score.
+({int rank, int total})? albumRank(List<Track> songs, Map<String, double> scores) {
+  if (songs.isEmpty) return null;
+  final key = albumKeyOf(songs.first);
+  final score = scores[key];
+  if (score == null || songs.any((t) => albumKeyOf(t) != key)) return null;
+  return (rank: 1 + scores.values.where((s) => s > score).length, total: scores.length);
+}
+
 /// An album only gets a score once most of its songs are rated: more than half.
 bool hasEnoughRatedForScore(int rated, int songs) => rated > 0 && rated * 2 > songs;
 
