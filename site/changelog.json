@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.55",
+    "date": "2026-12-28",
+    "title": "Drag songs out as files",
+    "changes": [
+      "On a Mac, drag songs or album covers out of Lemon and into Finder to copy their files there. It works with other apps that take files too.",
+      "Select several songs or albums first and they all come along.",
+      "It's always a copy, so your music folder stays as it is."
+    ]
+  },
+  {
     "version": "0.54",
     "date": "2026-12-28",
     "title": "A plainer album rank",

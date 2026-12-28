@@ -22,6 +22,10 @@ Rating progress: a ring on each album cover fills as you rate its songs, and the
 
 Albums: Cmd-click (Ctrl-click on Windows) a cover to select more than one album, Shift-click to select a run of them; the songs underneath are all of theirs.
 
+## Dragging songs out (Mac)
+
+Drag songs, album covers or the playing song out of Lemon's window and into Finder, or any app that takes files, to get copies of the files. The originals always stay in your music folder. With several songs or albums selected, all of them come along.
+
 ## Skins
 
 Settings → Appearance switches between Lemon's dark look and **Frutiger Aero** (glass, sky and wet grass). Colours that differ between them live in `lib/ui/skin.dart`.
