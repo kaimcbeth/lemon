@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.53",
+    "date": "2026-12-28",
+    "title": "See where an album ranks",
+    "changes": [
+      "Select an album and the line under its songs shows its place among all your albums, like \"Ranked #12 of 62 albums\". It's on the album's own page too.",
+      "It goes by album score. Albums with the same score share a place, and albums without a score, singles included, aren't counted."
+    ]
+  },
+  {
     "version": "0.52",
     "date": "2026-12-28",
     "title": "Singles with B-sides aren't scored either",

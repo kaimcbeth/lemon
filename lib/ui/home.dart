@@ -1752,6 +1752,19 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Text('${_view.length} songs, $time',
               maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: Skin.white54)),
         ),
+        if (albumRank(_view, _albumAvg) case final r?) ...[
+          Text('  ·  ', style: TextStyle(fontSize: 11, color: Skin.white24)),
+          Flexible(
+            child: Tooltip(
+              message: 'By score, among every album in your library that has one',
+              child: Text('Ranked #${r.rank} of ${r.total} album${r.total == 1 ? '' : 's'}',
+                  key: const ValueKey('album-rank'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: Skin.white70)),
+            ),
+          ),
+        ],
         if (musicBrainzMatch(_view) case final mb?) ...[
           Text('  ·  ', style: TextStyle(fontSize: 11, color: Skin.white24)),
           Icon(mb.all ? Icons.verified : Icons.help_outline,
