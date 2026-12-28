@@ -569,7 +569,11 @@ class _NowPlaying extends StatelessWidget {
                         const SizedBox(width: 16),
                         IconButton(iconSize: 36, icon: const Icon(Icons.skip_next), onPressed: player.next),
                       ]),
-                      ShuffleButton(player: player, size: 28),
+                      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        ShuffleButton(player: player, size: 28),
+                        const SizedBox(width: 16),
+                        LoopTrackButton(player: player, size: 28),
+                      ]),
                       const SizedBox(height: 16),
                       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                         Icon(Icons.star_rounded, color: Skin.accent, size: 34),
