@@ -71,7 +71,7 @@ void main() {
     final order = scores.keys.toList()..sort((a, b) => scores[b]!.compareTo(scores[a]!));
     // The first two tie for #1, so the next is #3.
     final name = order[2].split('\u0000').last;
-    final want = 'Ranked #3 of ${order.length} albums';
+    final want = 'Ranked 3 of ${order.length} albums';
     Finder tile() => find.descendant(of: find.byType(AlbumGrid), matching: find.text(name)).first;
 
     await tester.ensureVisible(tile());
