@@ -8,6 +8,22 @@ class LemonFileDrag: NSObject, NSDraggingSource {
 
   static func register(with controller: FlutterViewController) {
     shared = LemonFileDrag(controller)
+    dragFromBackground(controller.view)
+  }
+
+  /// Lets songs be dragged while another app (usually Finder) is in front. desktop_drop
+  /// covers the window with a view that has the Mac's defaults: the first press only
+  /// brings the window forward, over the Finder window the songs are meant for. With
+  /// these two, the press counts and the window comes forward when the button is let go,
+  /// unless it was a file drag.
+  private static func dragFromBackground(_ view: NSView) {
+    let yes: @convention(block) (NSView, NSEvent?) -> Bool = { _, _ in true }
+    for cover in view.subviews where String(describing: type(of: cover)) == "DropTarget" {
+      for name in [#selector(NSView.acceptsFirstMouse(for:)), #selector(NSView.shouldDelayWindowOrdering(for:))] {
+        guard let method = class_getInstanceMethod(NSView.self, name) else { continue }
+        class_replaceMethod(type(of: cover), name, imp_implementationWithBlock(yes), method_getTypeEncoding(method))
+      }
+    }
   }
 
   private let controller: FlutterViewController
