@@ -5,6 +5,7 @@ on:
 jobs:
   drag:
     runs-on: macos-latest
+    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -16,3 +17,4 @@ jobs:
           sed -i '' "s#enable: widget.demo == null#enable: true#" lib/ui/home.dart
       - run: bash tool/ci_step.sh "build" flutter build macos --debug
       - run: bash tool/tmp_drag/run.sh
+        env: { GH_TOKEN: "${{ github.token }}" }

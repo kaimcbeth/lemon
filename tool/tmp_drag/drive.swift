@@ -29,6 +29,10 @@ var last = pts[0]
 for (i, p) in pts.dropFirst().enumerated() {
   for s in 1...50 { let f = Double(s) / 50; post(.leftMouseDragged, CGPoint(x: last.x + (p.x - last.x) * f, y: last.y + (p.y - last.y) * f)) }
   last = p; usleep(700000)
+  if i == 0, ProcessInfo.processInfo.environment["RAISE"] != nil {
+    let o = Process(); o.executableURL = URL(fileURLWithPath: "/usr/bin/osascript"); o.arguments = ["-e", "tell application \"Finder\" to activate"]
+    try! o.run(); o.waitUntilExit(); usleep(700000)
+  }
   let c = Process(); c.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); c.arguments = ["-x", "-C", "/tmp/way\(i).png"]; try! c.run(); c.waitUntilExit()
 }
 if esc { for d in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: d)!.post(tap: .cghidEventTap); usleep(100000) }; usleep(500000) }
