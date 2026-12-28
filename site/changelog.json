@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.52",
+    "date": "2026-12-28",
+    "title": "Singles with B-sides aren't scored either",
+    "changes": [
+      "A single with a B-side or two no longer gets an album score or a place when you sort by Score. Before, only releases with one song, or with \"Single\" in the name, were left out.",
+      "Anything with two songs in your library now counts as a single, and so does anything with three songs that's named after one of them. If the name ends in \"EP\", it still gets a score.",
+      "The songs keep their own ratings."
+    ]
+  },
+  {
     "version": "0.51",
     "date": "2026-12-24",
     "title": "A Frutiger Aero skin",
