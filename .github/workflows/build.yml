@@ -30,7 +30,9 @@ jobs:
 
   macos:
     needs: check
-    runs-on: macos-latest
+    # An Intel Mac: GitHub's Apple silicon ones (macos-latest) were often unavailable, which cancelled the build and
+    # its release. The app is built for both kinds of Mac either way.
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
