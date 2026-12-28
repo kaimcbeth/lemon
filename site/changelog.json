@@ -1,10 +1,18 @@
 [
   {
+    "version": "0.54",
+    "date": "2026-12-28",
+    "title": "A plainer album rank",
+    "changes": [
+      "The rank under a selected album's songs no longer has a hash: it reads \"Ranked 12 of 62 albums\"."
+    ]
+  },
+  {
     "version": "0.53",
     "date": "2026-12-28",
     "title": "See where an album ranks",
     "changes": [
-      "Select an album and the line under its songs shows its place among all your albums, like \"Ranked #12 of 62 albums\". It's on the album's own page too.",
+      "Select an album and the line under its songs shows its place among all your albums, like \"Ranked 12 of 62 albums\". It's on the album's own page too.",
       "It goes by album score. Albums with the same score share a place, and albums without a score, singles included, aren't counted."
     ]
   },
