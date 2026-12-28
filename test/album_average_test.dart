@@ -49,14 +49,26 @@ void main() {
     expect(s[albumKeyOf(tracks[4])], closeTo((24 + kScoreWeight * 7.8) / (4 + kScoreWeight), 1e-9)); // 4 of 5 rated is enough
   });
 
-  test('singles are known by having one song or by name', () {
-    expect(isSingle('Song', 1), isTrue);
-    expect(isSingle('Song - Single', 3), isTrue);
-    expect(isSingle('Song (Single)', 2), isTrue);
-    expect(isSingle('Song [single]', 2), isTrue);
-    expect(isSingle('Short Album', 2), isFalse);
-    expect(isSingle('Every Single', 10), isFalse);
-    expect(isSingle('The Singles', 10), isFalse);
+  test('singles are known by their songs or by name', () {
+    expect(isSingle('Song', ['Song']), isTrue);
+    expect(isSingle('Song - Single', ['A', 'B', 'C', 'D']), isTrue);
+    expect(isSingle('Song (Single)', ['A', 'B', 'C', 'D']), isTrue);
+    expect(isSingle('Song [single]', ['A', 'B', 'C', 'D']), isTrue);
+    expect(isSingle('Every Single', ['A', 'B', 'C', 'D']), isFalse);
+    expect(isSingle('The Singles', ['A', 'B', 'C', 'D']), isFalse);
+  });
+
+  test('a single with B-sides is still a single; an EP is not', () {
+    expect(isSingle('Watch Me Burn', ['Watch Me Burn', 'Disobey']), isTrue);
+    expect(isSingle('This / That', ['This', 'That']), isTrue);
+    expect(isSingle('Hit', ['Hit (feat. Someone)', 'B-side', 'Hit [Live]']), isTrue);
+    expect(isSingle("Don't Stop", ['Don’t Stop', 'B', 'C']), isTrue);
+    expect(isSingle('Senpai EP', ['One', 'Two', 'Three']), isFalse);
+    expect(isSingle('Hit EP', ['Hit', 'Two', 'Three']), isFalse);
+    expect(isSingle('Short (E.P.)', ['One', 'Two']), isFalse);
+    expect(isSingle('Three Songs', ['One', 'Two', 'Three']), isFalse);
+    expect(isSingle('???', ['!!!', 'Two', 'Three']), isFalse); // nothing left to compare
+    expect(isSingle('Hit', ['Hit', 'Two', 'Three', 'Four']), isFalse);
   });
 
   test('singles get no album score', () {
@@ -64,6 +76,7 @@ void main() {
       ...tracks,
       ...album('D', 'Lone', [10]),
       ...album('D', 'Hit - Single', [10, 9]),
+      ...album('D', 'With B-side', [7.5, 8.5]),
     ];
     final s = albumScores(all, RatingPrior.of(all));
     expect(s.keys, {albumKeyOf(tracks[0]), albumKeyOf(tracks[4])});
