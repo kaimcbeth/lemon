@@ -134,21 +134,37 @@ String albumKeyOf(Track t) => '${t.browseArtist}\u0000${t.browseAlbum}';
 
 final _singleName = RegExp(r'(\s[-–—]\s*single|[(\[]single[)\]])\s*$', caseSensitive: false);
 
-/// Whether an album called [name] with [songs] songs is a single: it has just one song, or its name ends in
-/// "- Single" or "(Single)". Singles never get an album score or a place in a ranking.
-bool isSingle(String name, int songs) => songs == 1 || _singleName.hasMatch(name);
+final _epName = RegExp(r'\bE\.?P\.?[)\]]?\s*$', caseSensitive: false);
+final _titleExtras = RegExp(r'\([^)]*\)|\[[^\]]*\]|\s(feat|ft|featuring)\b.*$', caseSensitive: false);
+final _notLetters = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
+
+/// A song or album name with "(Remix)", "feat. X", punctuation and capitals out of the way.
+String _bareTitle(String s) => s.replaceAll(_titleExtras, '').toLowerCase().replaceAll(_notLetters, '');
+
+/// Whether an album called [name] with the songs [titles] is a single. Singles never get an album score or a
+/// place in a ranking. It is one when:
+/// - it has one song, or its name ends in "- Single" or "(Single)";
+/// - it has two songs (a single and its B-side), unless its name ends in "EP";
+/// - it has three songs and is named after one of them, unless its name ends in "EP".
+bool isSingle(String name, List<String> titles) {
+  if (titles.length == 1 || _singleName.hasMatch(name)) return true;
+  if (titles.length > 3 || _epName.hasMatch(name)) return false;
+  if (titles.length == 2) return true;
+  final bare = _bareTitle(name);
+  return bare.isNotEmpty && titles.any((t) => _bareTitle(t) == bare);
+}
 
 /// The [albumKeyOf] of every single in [library]. Pass the whole library, not just the songs shown, so an album
 /// with one song matching a search isn't taken for a single.
 Set<String> singleKeys(Iterable<Track> library) {
-  final count = <String, int>{}, name = <String, String>{};
+  final titles = <String, List<String>>{}, name = <String, String>{};
   for (final t in library) {
     final k = albumKeyOf(t);
-    count[k] = (count[k] ?? 0) + 1;
+    (titles[k] ??= []).add(t.title);
     name[k] = t.album;
   }
   return {
-    for (final e in count.entries)
+    for (final e in titles.entries)
       if (isSingle(name[e.key]!, e.value)) e.key,
   };
 }
