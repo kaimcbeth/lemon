@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../library.dart';
 import '../musicbrainz.dart';
-import '../tags.dart';
 import 'skin.dart';
 
 /// "Match with MusicBrainz": find the release, review the changes, apply.
@@ -175,8 +174,8 @@ class _MbDialogState extends State<_MbDialog> {
     final art = _doCover ? _cover : null;
     final int failed;
     try {
-      failed = await writeFieldsInBackground(jobs, picture: art);
-      await widget.library.addFiles(widget.tracks.map((t) => t.path).toList());
+      failed = await widget.library.writeTags(
+          'the MusicBrainz match for ${jobs.length} song${jobs.length == 1 ? '' : 's'}', jobs, picture: art);
     } catch (e) {
       // Never leave the dialog stuck on "Saving…".
       if (mounted) {

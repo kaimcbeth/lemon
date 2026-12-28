@@ -234,6 +234,10 @@ class FlacFile {
     'mb_album_id': 'MUSICBRAINZ_ALBUMID',
   };
 
+  /// Whether the comment [name] holds one of the fields [keys] (from [fieldKeys]).
+  static bool holds(String name, Iterable<String> keys) =>
+      keys.any((k) => fieldKeys[k] == name || (k == 'year' && name == 'YEAR'));
+
   static bool writeRating(String path, double? rating) => rewrite(path, (f) {
         final c = f.comments.where((e) => e.$1 != kRatingField).toList();
         if (rating != null) c.add((kRatingField, formatRating(normalizeRating(rating))));
@@ -247,7 +251,7 @@ class FlacFile {
       fields.forEach((key, value) {
         final k = fieldKeys[key];
         if (k == null) return;
-        c = c.where((e) => e.$1 != k && !(key == 'year' && e.$1 == 'YEAR')).toList();
+        c = c.where((e) => !holds(e.$1, [key])).toList();
         if (value.trim().isNotEmpty) c.add((k, value.trim()));
       });
       f.setComments(c);

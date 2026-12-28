@@ -392,8 +392,10 @@ Future<void> runPlaylistAction(BuildContext context, LibraryStore library, Playl
     case 'edit':
       final r = await showSmartPlaylistDialog(context, name: pl.name, rules: pl.smart);
       if (r != null) {
-        if (r.$1 != pl.name) library.renamePlaylist(pl, r.$1);
-        library.updateRules(pl, r.$2);
+        library.undoablePlaylists('changes to “${pl.name}”', () {
+          if (r.$1 != pl.name) library.renamePlaylist(pl, r.$1);
+          library.updateRules(pl, r.$2);
+        });
       }
     case 'sub':
       final name = await askName(context, 'New Sub-playlist in “${pl.name}”', 'Untitled');
@@ -483,8 +485,8 @@ class _DetailsDialogState extends State<_DetailsDialog> {
   Future<void> _save() async {
     final pl = widget.playlist;
     final name = _name.text.trim().isEmpty ? pl.name : _name.text.trim();
-    widget.library.updatePlaylistDetails(pl, name: name, dates: _dates.text, description: _about.text);
-    if (_photo != null) await widget.library.setPlaylistPhoto(pl, _photo!.isEmpty ? null : _photo);
+    await widget.library
+        .updatePlaylistDetails(pl, name: name, dates: _dates.text, description: _about.text, photo: _photo);
     if (mounted) Navigator.pop(context);
   }
 

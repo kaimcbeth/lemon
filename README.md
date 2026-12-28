@@ -22,6 +22,10 @@ Rating progress: a ring on each album cover fills as you rate its songs, and the
 
 Albums: Cmd-click (Ctrl-click on Windows) a cover to select more than one album, Shift-click to select a run of them; the songs underneath are all of theirs.
 
+## Undo
+
+`Cmd+Z` (`Ctrl+Z` on Windows) takes back the last thing you did, and says what it undid; press it again to go further back (up to 100 steps, until Lemon closes). It covers ratings, song info, genres, MusicBrainz matches, artwork, artist photos, everything about playlists, and songs moved to the Trash, which come back with their plays and playlist places. While you're typing it undoes the typing instead. Adding music and downloads aren't undone.
+
 ## Dragging songs out (Mac)
 
 Drag songs, album covers or the playing song out of Lemon's window and into Finder, or any app that takes files, to get copies of the files. The originals always stay in your music folder. With several songs or albums selected, all of them come along.

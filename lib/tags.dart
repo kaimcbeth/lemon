@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
+
 import 'flac.dart';
 import 'id3.dart';
 
@@ -45,20 +47,103 @@ bool writeFieldsAny(String path, Map<String, String> fields,
 /// Writes [jobs] (path, fields) off the main thread. Returns how many files
 /// could not be written; one bad file doesn't stop the rest.
 Future<int> writeFieldsInBackground(List<(String, Map<String, String>)> jobs,
+        {Uint8List? picture, String pictureMime = 'image/jpeg', bool removePicture = false}) async =>
+    (await writeFieldsKeepingOld(jobs, picture: picture, pictureMime: pictureMime, removePicture: removePicture)).failed;
+
+/// [writeFieldsInBackground], also returning what the written files had before, for [restoreFieldsInBackground].
+Future<({int failed, List<OldFields> old})> writeFieldsKeepingOld(List<(String, Map<String, String>)> jobs,
     {Uint8List? picture, String pictureMime = 'image/jpeg', bool removePicture = false}) {
   return Isolate.run(() {
     var failed = 0;
+    final old = <OldFields>[];
+    final pictures = <String, Uint8List>{};
     for (final (path, fields) in jobs) {
       try {
-        if (!writeFieldsAny(path, fields, picture: picture, pictureMime: pictureMime, removePicture: removePicture)) {
+        final before = OldFields._read(path, fields.keys.toList(), picture != null || removePicture, pictures);
+        if (writeFieldsAny(path, fields, picture: picture, pictureMime: pictureMime, removePicture: removePicture)) {
+          if (before != null) old.add(before);
+        } else {
           failed++;
         }
       } catch (_) {
         failed++;
       }
     }
-    return failed;
+    return (failed: failed, old: old);
   });
+}
+
+/// Puts back what each file (by its path now) had before. Returns how many files could not be written.
+Future<int> restoreFieldsInBackground(List<(String, OldFields)> jobs) =>
+    Isolate.run(() => jobs.where((j) => !j.$2._write(j.$1)).length);
+
+/// What some fields (and the pictures) of one file were before they were changed, exactly as the file had them:
+/// a missing field stays missing, and every picture keeps its kind and description.
+class OldFields {
+  OldFields._(this.path, this._keys, this._picture, this._version, this._frames, this._comments, this._pictures);
+
+  final String path;
+  final List<String> _keys;
+  final bool _picture;
+  final int _version; // MP3: the ID3 version the frames are written for
+  final List<Id3Frame> _frames; // MP3
+  final List<(String, String)> _comments; // FLAC
+  final List<Uint8List> _pictures; // FLAC
+
+  /// The pictures it holds, to add up their size (songs on one album share the same one).
+  Iterable<Uint8List> get pictures => _picture ? [..._pictures, for (final f in _frames) if (f.id == 'APIC') f.data] : const [];
+
+  /// [seen] holds the pictures read so far, so an album's songs keep one copy of their cover between them.
+  static OldFields? _read(String path, List<String> keys, bool picture, Map<String, Uint8List> seen) {
+    Uint8List share(Uint8List d) => seen[sha1.convert(d).toString()] ??= d;
+    final raf = File(path).openSync();
+    try {
+      if (isFlac(path)) {
+        final f = FlacFile.read(raf);
+        if (f == null) return null;
+        return OldFields._(path, keys, picture, 0, const [], f.comments.where((c) => FlacFile.holds(c.$1, keys)).toList(), [
+          if (picture)
+            for (final b in f.blocks)
+              if (b.type == 6) share(b.data),
+        ]);
+      }
+      final total = Id3Tag.headerSize(raf.readSync(10));
+      raf.setPositionSync(0);
+      var tag = total == 0 ? Id3Tag(3, const [], 0) : Id3Tag.parse(raf.readSync(total));
+      if (tag == null) return null;
+      // Writing turns the oldest kind of tag into the next one up, so keep the frames as they'll be written.
+      if (tag.version == 2) tag = Id3Tag(3, Id3Tag.convertV22(tag.frames), total);
+      return OldFields._(path, keys, picture, tag.version, [
+        for (final f in tag.frames)
+          if (Id3Tag.holds(tag, f, keys, picture: picture)) f.id == 'APIC' ? Id3Frame(f.id, f.flags, share(f.data)) : f,
+      ], const [], const []);
+    } finally {
+      raf.closeSync();
+    }
+  }
+
+  bool _write(String path) {
+    if (!File(path).existsSync()) return false;
+    if (isFlac(path)) {
+      return FlacFile.rewrite(path, (f) {
+        f.setComments([...f.comments.where((c) => !FlacFile.holds(c.$1, _keys)), ..._comments]);
+        if (!_picture) return;
+        f.blocks.removeWhere((b) => b.type == 6);
+        f.blocks.addAll(_pictures.map((d) => FlacBlock(6, d)));
+      });
+    }
+    var sameVersion = true;
+    final ok = Id3Tag.rewrite(path, (tag, frames) {
+      // Another app has since changed the kind of tag: these frames wouldn't fit it, so leave the file alone.
+      if (tag.version != _version) {
+        sameVersion = false;
+        return;
+      }
+      frames.removeWhere((f) => Id3Tag.holds(tag, f, _keys, picture: _picture));
+      frames.addAll(_frames);
+    });
+    return ok && sameVersion;
+  }
 }
 
 Future<bool> hasRatingInBackground(String path) => Isolate.run(() => readTrackInfo(path)?['rating'] != null);

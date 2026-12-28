@@ -19,7 +19,7 @@ class _Store extends LibraryStore {
   final rated = <(Set<int>, double?)>[];
 
   @override
-  Future<int> setRating(List<Track> list, double? rating) async {
+  Future<int> setRating(List<Track> list, double? rating, {Object? group}) async {
     rated.add(({for (final t in list) t.id}, rating));
     return 0;
   }

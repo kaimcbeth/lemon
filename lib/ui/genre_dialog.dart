@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../library.dart';
-import '../tags.dart';
 import 'skin.dart';
 
 /// Every genre in [tracks], A to Z, once each (case-insensitively), without blanks.
@@ -173,8 +172,9 @@ class _GenreDialogState extends State<_GenreDialog> {
       _error = null;
     });
     final paths = changed.map((t) => t.path).toList();
-    final failed = await writeFieldsInBackground([for (final p in paths) (p, {'genre': genre})]);
-    await widget.library.addFiles(paths);
+    final failed = await widget.library.writeTags(
+        'the genre of ${paths.length == 1 ? '“${changed.first.title}”' : '${paths.length} songs'}',
+        [for (final p in paths) (p, {'genre': genre})]);
     if (!mounted) return;
     if (failed > 0) {
       setState(() {

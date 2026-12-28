@@ -13,6 +13,8 @@ import 'playlists.dart';
 
 import 'tags.dart';
 import 'timeline.dart';
+import 'trash.dart';
+import 'undo.dart';
 
 /// What the system calls the place deleted files go: "the Trash" or "the Recycle Bin".
 String get trashName => Platform.isWindows ? 'Recycle Bin' : 'Trash';
@@ -436,6 +438,17 @@ class LibraryStore extends ChangeNotifier {
   /// Set when the music folder changes: that scan's songs aren't new either.
   bool _freshFolder = false;
 
+  /// What Cmd+Z takes back: ratings, song info, artwork, playlists and songs moved to the Trash.
+  final undoHistory = UndoSteps();
+
+  /// Where deleted songs go. Tests swap in their own.
+  @visibleForTesting
+  SystemTrash trash = const SystemTrash();
+
+  /// The highest song and playlist ids used so far. Ids are never used again while Lemon is open, so undoing
+  /// something can't land on a newer song or playlist.
+  int _lastTrackId = 0, _lastPlaylistId = 0;
+
   /// Where Lemon keeps its own files (the database, playlist photos).
   String? _dataDir;
 
@@ -493,8 +506,12 @@ class LibraryStore extends ChangeNotifier {
     } else {
       newSince = since;
     }
+    int lastId(String table) => _db.select('SELECT MAX(id) AS id FROM $table').first['id'] as int? ?? 0;
+    _lastTrackId = lastId('tracks');
+    _lastPlaylistId = lastId('playlists');
     _load();
     _loadPlaylists();
+    _sweepPlaylistPhotos();
   }
 
   String? getSetting(String key) {
@@ -557,148 +574,262 @@ class LibraryStore extends ChangeNotifier {
     }
   }
 
+  /// Playlist pictures stay on disk while undo might want them back. Last time's leftovers go now.
+  void _sweepPlaylistPhotos() {
+    final data = _dataDir;
+    if (data == null) return;
+    final used = {for (final pl in playlists) if (pl.photo != null) p.basename(pl.photo!)};
+    try {
+      final dir = Directory(p.join(data, 'playlist-photos'));
+      if (!dir.existsSync()) return;
+      for (final f in dir.listSync(followLinks: false)) {
+        final name = p.basename(f.path);
+        // Only names Lemon itself gives them (see [_keepPhoto]).
+        if (f is File && RegExp(r'^\d+-\d+(\.|$)').hasMatch(name) && !used.contains(name)) f.deleteSync();
+      }
+    } catch (e) {
+      debugPrint('Could not tidy playlist pictures: $e');
+    }
+  }
+
+  // Every playlist as it's saved: its own row, then its songs (id, position, note) in order.
+  Map<int, (Row, List<(int, int, String?)>)> _playlistRows() {
+    final songs = <int, List<(int, int, String?)>>{};
+    for (final r in _db.select('SELECT playlist_id, track_id, position, note FROM playlist_tracks '
+        'ORDER BY playlist_id, position, rowid')) {
+      (songs[r['playlist_id'] as int] ??= [])
+          .add((r['track_id'] as int, r['position'] as int, r['note'] as String?));
+    }
+    return {
+      for (final r in _db.select('SELECT * FROM playlists')) r['id'] as int: (r, songs[r['id'] as int] ?? const []),
+    };
+  }
+
+  /// Runs [change], which changes playlists, and returns how to put back the ones it changed (null when it changed
+  /// none).
+  void Function()? _playlistChange(void Function() change) {
+    final before = _playlistRows();
+    change();
+    final after = _playlistRows();
+    final changed = {
+      for (final id in {...before.keys, ...after.keys})
+        if (before[id] == null ||
+            after[id] == null ||
+            !listEquals(before[id]!.$1.values, after[id]!.$1.values) ||
+            !listEquals(before[id]!.$2, after[id]!.$2))
+          id: before[id],
+    };
+    if (changed.isEmpty) return null;
+    return () {
+      _db.execute('BEGIN');
+      changed.forEach((id, old) {
+        _db.execute('DELETE FROM playlist_tracks WHERE playlist_id = ?', [id]);
+        _db.execute('DELETE FROM playlists WHERE id = ?', [id]);
+        if (old == null) return;
+        _insertRow('playlists', old.$1);
+        for (final (track, position, note) in old.$2) {
+          // Songs that have left the library since stay out.
+          _db.execute(
+              'INSERT INTO playlist_tracks(playlist_id, track_id, position, note) '
+              'SELECT ?, id, ?, ? FROM tracks WHERE id = ?',
+              [id, position, note, track]);
+        }
+      });
+      _db.execute('COMMIT');
+      _loadPlaylists();
+    };
+  }
+
+  void _insertRow(String table, Row row) => _db.execute(
+      'INSERT INTO $table(${row.keys.join(', ')}) VALUES(${List.filled(row.length, '?').join(', ')})', row.values);
+
+  bool _inUndoable = false;
+
+  /// Runs [change] to the playlists as one thing Cmd+Z can take back, called [label].
+  T undoablePlaylists<T>(String label, T Function() change) {
+    if (_inUndoable) return change(); // part of a bigger change
+    _inUndoable = true;
+    late T result;
+    final void Function()? putBack;
+    try {
+      putBack = _playlistChange(() => result = change());
+    } finally {
+      _inUndoable = false;
+    }
+    if (putBack != null) {
+      undoHistory.add(UndoStep(label, () async {
+        putBack!();
+        notifyListeners();
+        return 0;
+      }));
+    }
+    return result;
+  }
+
+  static String _songs(List<Track> list) => list.length == 1 ? '“${list.first.title}”' : '${list.length} songs';
+
+  /// Undoes the last thing done. Null when there's nothing to undo.
+  Future<UndoResult?> undo() => undoHistory.undo();
+
   /// The loaded copy of [pl] (playlists are read again after most changes, so a kept one can be out of date).
   Playlist _current(Playlist pl) => playlists.firstWhere((p) => p.id == pl.id, orElse: () => pl);
 
   /// A new playlist, at the top level or (with [parent]) as the last sub-playlist inside [parent].
   Playlist createPlaylist(String name, {SmartRules? smart, List<Track> tracks = const [], Playlist? parent}) {
-    final position = parent == null ? 0 : childPlaylists(parent.id, playlists).length;
-    _db.execute('INSERT INTO playlists(name, rules, parent_id, position) VALUES(?, ?, ?, ?)',
-        [name, smart?.encode(), parent?.id, position]);
-    final id = _db.lastInsertRowId;
-    _loadPlaylists();
-    final pl = playlists.firstWhere((p) => p.id == id);
-    if (tracks.isNotEmpty) addToPlaylist(pl, tracks);
-    notifyListeners();
-    return pl;
+    return undoablePlaylists('making “$name”', () {
+      final position = parent == null ? 0 : childPlaylists(parent.id, playlists).length;
+      final id = ++_lastPlaylistId;
+      _db.execute('INSERT INTO playlists(id, name, rules, parent_id, position) VALUES(?, ?, ?, ?, ?)',
+          [id, name, smart?.encode(), parent?.id, position]);
+      _loadPlaylists();
+      final pl = playlists.firstWhere((p) => p.id == id);
+      if (tracks.isNotEmpty) addToPlaylist(pl, tracks);
+      notifyListeners();
+      return pl;
+    });
   }
 
   void renamePlaylist(Playlist pl, String name) {
-    _db.execute('UPDATE playlists SET name = ? WHERE id = ?', [name, pl.id]);
-    _loadPlaylists();
-    notifyListeners();
+    undoablePlaylists('renaming “${pl.name}”', () {
+      _db.execute('UPDATE playlists SET name = ? WHERE id = ?', [name, pl.id]);
+      _loadPlaylists();
+      notifyListeners();
+    });
   }
 
-  /// Saves a playlist's name, dates and description.
-  void updatePlaylistDetails(Playlist pl, {required String name, required String dates, required String description}) {
-    _db.execute('UPDATE playlists SET name = ?, dates = ?, description = ? WHERE id = ?',
-        [name, dates.trim(), description.trim(), pl.id]);
-    _loadPlaylists();
-    notifyListeners();
+  /// Saves a playlist's name, dates and description, and with [photo], its picture ('' takes it away).
+  Future<void> updatePlaylistDetails(Playlist pl,
+      {required String name, required String dates, required String description, String? photo}) async {
+    final kept = photo == null || photo.isEmpty ? null : await _keepPhoto(pl, photo);
+    undoablePlaylists('changes to “${pl.name}”', () {
+      _db.execute('UPDATE playlists SET name = ?, dates = ?, description = ? WHERE id = ?',
+          [name, dates.trim(), description.trim(), pl.id]);
+      if (photo != null) _db.execute('UPDATE playlists SET photo = ? WHERE id = ?', [kept, pl.id]);
+      _loadPlaylists();
+      notifyListeners();
+    });
   }
 
   /// Gives a playlist its own picture (a copy of [source]), or takes it away (null).
   Future<void> setPlaylistPhoto(Playlist pl, String? source) async {
-    final old = pl.photo;
-    String? kept;
-    if (source != null) {
-      final dir = Directory(p.join(_dataDir ?? Directory.systemTemp.path, 'playlist-photos'));
-      await dir.create(recursive: true);
-      kept = p.join(dir.path, '${pl.id}-${DateTime.now().millisecondsSinceEpoch}${p.extension(source).toLowerCase()}');
-      await File(source).copy(kept);
-    }
-    _db.execute('UPDATE playlists SET photo = ? WHERE id = ?', [kept, pl.id]);
-    if (old != null && old != kept && _dataDir != null && p.isWithin(_dataDir!, old)) {
-      try {
-        await File(old).delete();
-      } catch (_) {}
-    }
-    _loadPlaylists();
-    notifyListeners();
+    final kept = source == null ? null : await _keepPhoto(pl, source);
+    undoablePlaylists('the picture change for “${pl.name}”', () {
+      _db.execute('UPDATE playlists SET photo = ? WHERE id = ?', [kept, pl.id]);
+      _loadPlaylists();
+      notifyListeners();
+    });
+  }
+
+  /// Copies [source] into Lemon's own folder. The picture it replaces stays there for undo until Lemon next opens
+  /// (see [_sweepPlaylistPhotos]).
+  Future<String> _keepPhoto(Playlist pl, String source) async {
+    final dir = Directory(p.join(_dataDir ?? Directory.systemTemp.path, 'playlist-photos'));
+    await dir.create(recursive: true);
+    final kept = p.join(dir.path, '${pl.id}-${DateTime.now().millisecondsSinceEpoch}${p.extension(source).toLowerCase()}');
+    await File(source).copy(kept);
+    return kept;
   }
 
   /// Moves [pl] inside [parent] (as its last sub-playlist), or to the top level when [parent] is null.
   /// Refuses to move a playlist into itself or into one of its own sub-playlists.
   bool movePlaylist(Playlist pl, Playlist? parent) {
-    pl = _current(pl);
-    if (parent != null && !canNest(pl, parent, playlists)) return false;
-    final position = parent == null ? 0 : childPlaylists(parent.id, playlists).where((c) => c.id != pl.id).length;
-    _db.execute('UPDATE playlists SET parent_id = ?, position = ? WHERE id = ?', [parent?.id, position, pl.id]);
-    _loadPlaylists();
-    notifyListeners();
-    return true;
+    return undoablePlaylists('moving “${pl.name}”', () {
+      pl = _current(pl);
+      if (parent != null && !canNest(pl, parent, playlists)) return false;
+      final position = parent == null ? 0 : childPlaylists(parent.id, playlists).where((c) => c.id != pl.id).length;
+      _db.execute('UPDATE playlists SET parent_id = ?, position = ? WHERE id = ?', [parent?.id, position, pl.id]);
+      _loadPlaylists();
+      notifyListeners();
+      return true;
+    });
   }
 
   /// Puts [pl] just before (or, with [after], just after) the sub-playlist [beside], in the same parent. [pl] can
   /// come from anywhere: it moves into that parent if it isn't already there. Refuses a move that would put a
   /// playlist inside itself, and does nothing beside a top-level playlist (the top level is in name order).
   bool placePlaylist(Playlist pl, Playlist beside, {bool after = false}) {
-    pl = _current(pl);
-    beside = _current(beside);
-    final parentId = beside.parentId;
-    if (parentId == null || pl.id == beside.id) return false;
-    final parent = playlists.where((p) => p.id == parentId).firstOrNull;
-    if (parent == null || !canNest(pl, parent, playlists)) return false;
-    final siblings = childPlaylists(parentId, playlists).where((s) => s.id != pl.id).toList();
-    final at = siblings.indexWhere((s) => s.id == beside.id);
-    siblings.insert(after ? at + 1 : at, pl);
-    _db.execute('BEGIN');
-    _db.execute('UPDATE playlists SET parent_id = ? WHERE id = ?', [parentId, pl.id]);
-    for (var k = 0; k < siblings.length; k++) {
-      _db.execute('UPDATE playlists SET position = ? WHERE id = ?', [k, siblings[k].id]);
-    }
-    _db.execute('COMMIT');
-    _loadPlaylists();
-    notifyListeners();
-    return true;
+    return undoablePlaylists('moving “${pl.name}”', () {
+      pl = _current(pl);
+      beside = _current(beside);
+      final parentId = beside.parentId;
+      if (parentId == null || pl.id == beside.id) return false;
+      final parent = playlists.where((p) => p.id == parentId).firstOrNull;
+      if (parent == null || !canNest(pl, parent, playlists)) return false;
+      final siblings = childPlaylists(parentId, playlists).where((s) => s.id != pl.id).toList();
+      final at = siblings.indexWhere((s) => s.id == beside.id);
+      siblings.insert(after ? at + 1 : at, pl);
+      _db.execute('BEGIN');
+      _db.execute('UPDATE playlists SET parent_id = ? WHERE id = ?', [parentId, pl.id]);
+      for (var k = 0; k < siblings.length; k++) {
+        _db.execute('UPDATE playlists SET position = ? WHERE id = ?', [k, siblings[k].id]);
+      }
+      _db.execute('COMMIT');
+      _loadPlaylists();
+      notifyListeners();
+      return true;
+    });
   }
 
   /// Moves a sub-playlist one place earlier ([by] = -1) or later (1) among its parent's.
   void reorderPlaylist(Playlist pl, int by) {
-    pl = _current(pl);
-    final siblings = childPlaylists(pl.parentId, playlists);
-    if (pl.parentId == null) return; // the top level is in name order
-    final i = siblings.indexWhere((s) => s.id == pl.id);
-    final j = i + by;
-    if (i < 0 || j < 0 || j >= siblings.length) return;
-    siblings.insert(j, siblings.removeAt(i));
-    _db.execute('BEGIN');
-    for (var k = 0; k < siblings.length; k++) {
-      _db.execute('UPDATE playlists SET position = ? WHERE id = ?', [k, siblings[k].id]);
-    }
-    _db.execute('COMMIT');
-    _loadPlaylists();
-    notifyListeners();
+    undoablePlaylists('moving “${pl.name}”', () {
+      pl = _current(pl);
+      final siblings = childPlaylists(pl.parentId, playlists);
+      if (pl.parentId == null) return; // the top level is in name order
+      final i = siblings.indexWhere((s) => s.id == pl.id);
+      final j = i + by;
+      if (i < 0 || j < 0 || j >= siblings.length) return;
+      siblings.insert(j, siblings.removeAt(i));
+      _db.execute('BEGIN');
+      for (var k = 0; k < siblings.length; k++) {
+        _db.execute('UPDATE playlists SET position = ? WHERE id = ?', [k, siblings[k].id]);
+      }
+      _db.execute('COMMIT');
+      _loadPlaylists();
+      notifyListeners();
+    });
   }
 
   void updateRules(Playlist pl, SmartRules rules) {
-    _db.execute('UPDATE playlists SET rules = ? WHERE id = ?', [rules.encode(), pl.id]);
-    _loadPlaylists();
-    notifyListeners();
+    undoablePlaylists('changes to “${pl.name}”', () {
+      _db.execute('UPDATE playlists SET rules = ? WHERE id = ?', [rules.encode(), pl.id]);
+      _loadPlaylists();
+      notifyListeners();
+    });
   }
 
   /// Deletes [pl]. Its sub-playlists move up into its place (they aren't deleted with it).
   void deletePlaylist(Playlist pl) {
-    pl = _current(pl);
-    final children = childPlaylists(pl.id, playlists);
-    var position = pl.parentId == null ? 0 : childPlaylists(pl.parentId, playlists).length;
-    _db.execute('BEGIN');
-    for (final c in children) {
-      _db.execute('UPDATE playlists SET parent_id = ?, position = ? WHERE id = ?', [pl.parentId, position++, c.id]);
-    }
-    _db.execute('DELETE FROM playlist_tracks WHERE playlist_id = ?', [pl.id]);
-    _db.execute('DELETE FROM playlists WHERE id = ?', [pl.id]);
-    _db.execute('COMMIT');
-    final photo = pl.photo;
-    if (photo != null && _dataDir != null && p.isWithin(_dataDir!, photo)) {
-      File(photo).delete().ignore();
-    }
-    _loadPlaylists();
-    notifyListeners();
+    undoablePlaylists('deleting “${pl.name}”', () {
+      pl = _current(pl);
+      final children = childPlaylists(pl.id, playlists);
+      var position = pl.parentId == null ? 0 : childPlaylists(pl.parentId, playlists).length;
+      _db.execute('BEGIN');
+      for (final c in children) {
+        _db.execute('UPDATE playlists SET parent_id = ?, position = ? WHERE id = ?', [pl.parentId, position++, c.id]);
+      }
+      _db.execute('DELETE FROM playlist_tracks WHERE playlist_id = ?', [pl.id]);
+      _db.execute('DELETE FROM playlists WHERE id = ?', [pl.id]);
+      _db.execute('COMMIT');
+      _loadPlaylists();
+      notifyListeners();
+    });
   }
 
   /// Sets (or, when empty, clears) the note on [track] in [pl]: why it's there.
   void setNote(Playlist pl, Track track, String note) {
-    pl = _current(pl);
-    final n = note.trim();
-    _db.execute('UPDATE playlist_tracks SET note = ? WHERE playlist_id = ? AND track_id = ?',
-        [n.isEmpty ? null : n, pl.id, track.id]);
-    if (n.isEmpty) {
-      pl.notes.remove(track.id);
-    } else {
-      pl.notes[track.id] = n;
-    }
-    notifyListeners();
+    undoablePlaylists('the note on “${track.title}”', () {
+      pl = _current(pl);
+      final n = note.trim();
+      _db.execute('UPDATE playlist_tracks SET note = ? WHERE playlist_id = ? AND track_id = ?',
+          [n.isEmpty ? null : n, pl.id, track.id]);
+      if (n.isEmpty) {
+        pl.notes.remove(track.id);
+      } else {
+        pl.notes[track.id] = n;
+      }
+      notifyListeners();
+    });
   }
 
   /// The note for [track] and the playlist it's on, looking in [within] (and its sub-playlists) first, then in
@@ -714,112 +845,168 @@ class LibraryStore extends ChangeNotifier {
 
   /// Adds [add] to the end of [pl], skipping songs already in it. Returns how many were added.
   int addToPlaylist(Playlist pl, List<Track> add) {
-    pl = _current(pl);
-    if (pl.isSmart) return 0;
-    var pos = pl.trackIds.length;
-    final before = pos;
-    _db.execute('BEGIN');
-    for (final t in add) {
-      if (pl.trackIds.contains(t.id)) continue;
-      _db.execute('INSERT INTO playlist_tracks(playlist_id, track_id, position) VALUES(?, ?, ?)', [pl.id, t.id, pos++]);
-      pl.trackIds.add(t.id);
-    }
-    _db.execute('COMMIT');
-    notifyListeners();
-    return pos - before;
+    return undoablePlaylists('adding ${_songs(add)} to “${pl.name}”', () {
+      pl = _current(pl);
+      if (pl.isSmart) return 0;
+      var pos = pl.trackIds.length;
+      final before = pos;
+      _db.execute('BEGIN');
+      for (final t in add) {
+        if (pl.trackIds.contains(t.id)) continue;
+        _db.execute('INSERT INTO playlist_tracks(playlist_id, track_id, position) VALUES(?, ?, ?)', [pl.id, t.id, pos++]);
+        pl.trackIds.add(t.id);
+      }
+      _db.execute('COMMIT');
+      notifyListeners();
+      return pos - before;
+    });
   }
 
   /// Puts [songs] into [target] before its song at [index] (counted in [target]'s own songs; its length for the
   /// end), keeping their order. Songs already in [target] move there. Songs in another playlist inside [within]
   /// move out of it (their notes come along), so dragging between sub-playlists moves rather than copies.
   void placeInPlaylist(Playlist target, List<Track> songs, int index, {Playlist? within}) {
-    target = _current(target);
-    if (target.isSmart) return;
-    final ids = <int>[];
-    for (final t in songs) {
-      if (!ids.contains(t.id)) ids.add(t.id);
-    }
-    if (ids.isEmpty) return;
-    final notes = <int, String>{};
-    _db.execute('BEGIN');
-    if (within != null) {
-      for (final other in playlistTree(within, playlists)) {
-        if (other.id == target.id || other.isSmart || !other.trackIds.any(ids.contains)) continue;
-        for (final id in ids) {
-          final n = other.notes.remove(id);
-          if (n != null) notes[id] = n;
-          _db.execute('DELETE FROM playlist_tracks WHERE playlist_id = ? AND track_id = ?', [other.id, id]);
-        }
-        other.trackIds.removeWhere(ids.contains);
-        for (var i = 0; i < other.trackIds.length; i++) {
-          _db.execute('UPDATE playlist_tracks SET position = ? WHERE playlist_id = ? AND track_id = ?',
-              [i, other.id, other.trackIds[i]]);
+    undoablePlaylists('moving ${_songs(songs)} in “${target.name}”', () {
+      target = _current(target);
+      if (target.isSmart) return;
+      final ids = <int>[];
+      for (final t in songs) {
+        if (!ids.contains(t.id)) ids.add(t.id);
+      }
+      if (ids.isEmpty) return;
+      final notes = <int, String>{};
+      _db.execute('BEGIN');
+      if (within != null) {
+        for (final other in playlistTree(within, playlists)) {
+          if (other.id == target.id || other.isSmart || !other.trackIds.any(ids.contains)) continue;
+          for (final id in ids) {
+            final n = other.notes.remove(id);
+            if (n != null) notes[id] = n;
+            _db.execute('DELETE FROM playlist_tracks WHERE playlist_id = ? AND track_id = ?', [other.id, id]);
+          }
+          other.trackIds.removeWhere(ids.contains);
+          for (var i = 0; i < other.trackIds.length; i++) {
+            _db.execute('UPDATE playlist_tracks SET position = ? WHERE playlist_id = ? AND track_id = ?',
+                [i, other.id, other.trackIds[i]]);
+          }
         }
       }
-    }
-    var at = index.clamp(0, target.trackIds.length);
-    at -= target.trackIds.take(at).where(ids.contains).length;
-    target.trackIds.removeWhere(ids.contains);
-    target.trackIds.insertAll(at, ids);
-    for (final e in notes.entries) {
-      target.notes.putIfAbsent(e.key, () => e.value);
-    }
-    _db.execute('DELETE FROM playlist_tracks WHERE playlist_id = ?', [target.id]);
-    for (var i = 0; i < target.trackIds.length; i++) {
-      final id = target.trackIds[i];
-      _db.execute('INSERT INTO playlist_tracks(playlist_id, track_id, position, note) VALUES(?, ?, ?, ?)',
-          [target.id, id, i, target.notes[id]]);
-    }
-    _db.execute('COMMIT');
-    notifyListeners();
+      var at = index.clamp(0, target.trackIds.length);
+      at -= target.trackIds.take(at).where(ids.contains).length;
+      target.trackIds.removeWhere(ids.contains);
+      target.trackIds.insertAll(at, ids);
+      for (final e in notes.entries) {
+        target.notes.putIfAbsent(e.key, () => e.value);
+      }
+      _db.execute('DELETE FROM playlist_tracks WHERE playlist_id = ?', [target.id]);
+      for (var i = 0; i < target.trackIds.length; i++) {
+        final id = target.trackIds[i];
+        _db.execute('INSERT INTO playlist_tracks(playlist_id, track_id, position, note) VALUES(?, ?, ?, ?)',
+            [target.id, id, i, target.notes[id]]);
+      }
+      _db.execute('COMMIT');
+      notifyListeners();
+    });
   }
 
   /// Takes songs out of [pl] and out of any sub-playlist inside it.
   void removeFromPlaylist(Playlist pl, List<Track> remove) {
-    pl = _current(pl);
-    final ids = remove.map((t) => t.id).toSet();
-    _db.execute('BEGIN');
-    for (final each in playlistTree(pl, playlists)) {
-      if (each.isSmart || !each.trackIds.any(ids.contains)) continue;
-      each.trackIds.removeWhere(ids.contains);
-      each.notes.removeWhere((id, _) => ids.contains(id));
-      for (final id in ids) {
-        _db.execute('DELETE FROM playlist_tracks WHERE playlist_id = ? AND track_id = ?', [each.id, id]);
+    undoablePlaylists('removing ${_songs(remove)} from “${pl.name}”', () {
+      pl = _current(pl);
+      final ids = remove.map((t) => t.id).toSet();
+      _db.execute('BEGIN');
+      for (final each in playlistTree(pl, playlists)) {
+        if (each.isSmart || !each.trackIds.any(ids.contains)) continue;
+        each.trackIds.removeWhere(ids.contains);
+        each.notes.removeWhere((id, _) => ids.contains(id));
+        for (final id in ids) {
+          _db.execute('DELETE FROM playlist_tracks WHERE playlist_id = ? AND track_id = ?', [each.id, id]);
+        }
+        for (var i = 0; i < each.trackIds.length; i++) {
+          _db.execute('UPDATE playlist_tracks SET position = ? WHERE playlist_id = ? AND track_id = ?',
+              [i, each.id, each.trackIds[i]]);
+        }
       }
-      for (var i = 0; i < each.trackIds.length; i++) {
-        _db.execute('UPDATE playlist_tracks SET position = ? WHERE playlist_id = ? AND track_id = ?',
-            [i, each.id, each.trackIds[i]]);
-      }
-    }
-    _db.execute('COMMIT');
-    notifyListeners();
+      _db.execute('COMMIT');
+      notifyListeners();
+    });
   }
 
   /// Moves songs' files to the Trash (the Recycle Bin on Windows; deleted for
   /// good on Android) and forgets them.
   /// A folder left with no music in it (only cover art and the like) goes too.
   /// Returns how many files could not be removed.
-  Future<int> trashTracks(List<Track> list) async {
+  Future<int> trashTracks(List<Track> list) => undoHistory.track(_trashTracks(list));
+
+  Future<int> _trashTracks(List<Track> list) async {
     var failed = 0;
-    final folders = <String>{};
+    final gone = <Track, String?>{}; // where each one is in the Trash
+    final onDisk = <int>{};
     for (final t in list) {
       try {
-        if (await File(t.path).exists()) await _removeFromDisk(t.path);
-        _db.execute('DELETE FROM tracks WHERE id = ?', [t.id]);
-        _db.execute('DELETE FROM playlist_tracks WHERE track_id = ?', [t.id]);
-        folders.add(p.dirname(t.path));
+        final there = await File(t.path).exists();
+        gone[t] = there ? await trash.move(t.path) : null;
+        if (there) onDisk.add(t.id);
       } catch (e) {
         debugPrint('Could not remove ${t.path}: $e');
         failed++;
       }
     }
-    for (final dir in folders) {
+    final folders = <String, String?>{};
+    for (final dir in {for (final t in gone.keys) p.dirname(t.path)}) {
       try {
-        if (leftoverFolder(dir, musicFolder)) await _removeFromDisk(dir);
+        if (leftoverFolder(dir, musicFolder)) folders[dir] = await trash.move(dir);
       } catch (e) {
         debugPrint('Could not remove folder $dir: $e');
       }
     }
+    final rows = <Row>[];
+    final playlistsBack = _playlistChange(() {
+      for (final t in gone.keys) {
+        rows.addAll(_db.select('SELECT * FROM tracks WHERE id = ?', [t.id]));
+        _db.execute('DELETE FROM tracks WHERE id = ?', [t.id]);
+        _db.execute('DELETE FROM playlist_tracks WHERE track_id = ?', [t.id]);
+      }
+    });
+    if (onDisk.isNotEmpty && trash.canRestore) {
+      final songs = {for (final e in gone.entries) if (onDisk.contains(e.key.id)) e.key: e.value};
+      undoHistory.add(UndoStep('moving ${_songs(songs.keys.toList())} to the $trashName',
+          () => _untrash(songs, folders, rows, playlistsBack)));
+    }
+    _load();
+    _loadPlaylists();
+    notifyListeners();
+    return failed;
+  }
+
+  /// Puts songs back from the Trash: their files (and the folders that went with them), then their places in the
+  /// library and in playlists. Returns how many files couldn't come back.
+  Future<int> _untrash(
+      Map<Track, String?> songs, Map<String, String?> folders, List<Row> rows, void Function()? playlistsBack) async {
+    // Folders first, with their cover art, so the songs have somewhere to go.
+    for (final e in folders.entries) {
+      try {
+        await trash.restore(e.key, e.value);
+      } catch (err) {
+        debugPrint('Could not put back folder ${e.key}: $err');
+      }
+    }
+    var failed = 0;
+    for (final e in songs.entries) {
+      try {
+        await trash.restore(e.key.path, e.value);
+      } catch (err) {
+        debugPrint('Could not put back ${e.key.path}: $err');
+        failed++;
+        continue;
+      }
+      // A scan may have found the file already: the row it had before (plays, date added) wins.
+      _db.execute('DELETE FROM tracks WHERE path = ?', [e.key.path]);
+      for (final r in rows) {
+        if (r['id'] == e.key.id) _insertRow('tracks', r);
+      }
+    }
+    playlistsBack?.call();
     _load();
     _loadPlaylists();
     notifyListeners();
@@ -828,52 +1015,6 @@ class LibraryStore extends ChangeNotifier {
 
   /// Where screenshot mode pretends the music lives.
   static String get demoMusicFolder => Platform.isWindows ? r'C:\Users\you\Music\Lemon' : '/Users/you/Music/Lemon';
-
-  static Future<void> _removeFromDisk(String path) async {
-    if (Platform.isWindows) {
-      // The Recycle Bin, through the same call File Explorer's Delete uses.
-      // The path goes in as an environment variable so no quoting can break it.
-      final r = await Process.run(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', _recycleScript],
-        environment: {'LEMON_TRASH': path},
-      );
-      if (r.exitCode == 0) return;
-      throw Exception(r.stderr);
-    }
-    if (Platform.isMacOS) {
-      // Ask macOS itself for a Trash move (with Put Back), without going through
-      // Finder, which needs an extra permission and can be slow to answer.
-      final r = await Process.run('osascript', ['-l', 'JavaScript', '-e', _trashScript, path]);
-      if (r.exitCode == 0) return;
-      throw Exception(r.stderr);
-    }
-    final type = FileSystemEntity.typeSync(path, followLinks: false);
-    if (type == FileSystemEntityType.directory) {
-      await Directory(path).delete(recursive: true);
-    } else {
-      await File(path).delete();
-    }
-  }
-
-  static const _recycleScript = r'''
-$ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName Microsoft.VisualBasic
-$p = $env:LEMON_TRASH
-if (Test-Path -LiteralPath $p -PathType Container) {
-  [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p, 'OnlyErrorDialogs', 'SendToRecycleBin')
-} else {
-  [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, 'OnlyErrorDialogs', 'SendToRecycleBin')
-}''';
-
-  static const _trashScript = r"""
-function run(argv) {
-  ObjC.import('Foundation');
-  const err = Ref();
-  const ok = $.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError($.NSURL.fileURLWithPath(argv[0]), null, err);
-  if (!ok) throw new Error(err[0] ? ObjC.unwrap(err[0].localizedDescription) : 'Could not move to the Trash');
-  return 'ok';
-}""";
 
   /// Files that don't count as "something left in the folder" once the music is gone.
   static const _leftoverExtensions = {
@@ -1026,9 +1167,9 @@ function run(argv) {
     final now = DateTime.now().millisecondsSinceEpoch;
     _db.execute('BEGIN');
     final stmt = _db.prepare('''
-      INSERT INTO tracks(path, title, artist, album, album_artist, genre, track_no, disc_no, year,
+      INSERT INTO tracks(id, path, title, artist, album, album_artist, genre, track_no, disc_no, year,
                          duration_ms, bitrate, rating, mtime, size, date_added, mb_album_id)
-      VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(path) DO UPDATE SET
         title = excluded.title, artist = excluded.artist, album = excluded.album,
         album_artist = excluded.album_artist, genre = excluded.genre,
@@ -1039,7 +1180,7 @@ function run(argv) {
     for (final m in infos) {
       final st = stats[m['path']] ?? [0, 0];
       stmt.execute([
-        m['path'], m['title'], m['artist'], m['album'], m['album_artist'], m['genre'],
+        ++_lastTrackId, m['path'], m['title'], m['artist'], m['album'], m['album_artist'], m['genre'],
         m['track_no'], m['disc_no'], m['year'], m['duration_ms'], m['bitrate'], m['rating'],
         st[0], st[1], now, m['mb_album_id'] ?? '',
       ]);
@@ -1109,32 +1250,91 @@ function run(argv) {
   /// How many songs in the library have a rating.
   int get ratedCount => tracks.where((t) => t.rating != null).length;
 
+  /// Changes the tags of songs' files: [jobs] is each file with its new fields, and [picture] or [removePicture]
+  /// changes the artwork of all of them. [label] names it for Cmd+Z. Returns how many files could not be written.
+  Future<int> writeTags(String label, List<(String, Map<String, String>)> jobs,
+      {Uint8List? picture, String pictureMime = 'image/jpeg', bool removePicture = false}) {
+    return undoHistory.track(() async {
+      final r = await writeFieldsKeepingOld(jobs, picture: picture, pictureMime: pictureMime, removePicture: removePicture);
+      final ids = {for (final t in tracks) t.path: t.id};
+      final old = [for (final o in r.old) if (ids[o.path] != null) (ids[o.path]!, o)];
+      if (old.isNotEmpty) {
+        final pictures = Set<Uint8List>.identity()..addAll([for (final (_, o) in old) ...o.pictures]);
+        undoHistory.add(UndoStep(label, () => _restoreTags(old), bytes: pictures.fold(0, (n, d) => n + d.length)));
+      }
+      await addFiles([for (final (path, _) in jobs) path]);
+      return r.failed;
+    }());
+  }
+
+  Future<int> _restoreTags(List<(int, OldFields)> old) async {
+    // By song, not by path: the music folder may have moved since.
+    final paths = {for (final t in tracks) t.id: t.path};
+    final jobs = [for (final (id, o) in old) if (paths[id] != null) (paths[id]!, o)];
+    final failed = await restoreFieldsInBackground(jobs);
+    await addFiles([for (final (path, _) in jobs) path]);
+    return failed + old.length - jobs.length;
+  }
+
   /// Writes the rating into each file, then updates the index.
   /// Returns how many files could not be written.
-  Future<int> setRating(List<Track> list, double? rating) async {
+  /// Ratings with the same [group], one straight after the other, are undone together.
+  Future<int> setRating(List<Track> list, double? rating, {Object? group}) =>
+      undoHistory.track(_setRating(list, rating, group));
+
+  /// The ratings the newest rating step goes back to, by song id.
+  Map<int, double?> _ratingsBefore = {};
+
+  Future<int> _setRating(List<Track> list, double? rating, Object? group) async {
     final value = rating == null ? null : normalizeRating(rating);
     final ratedBefore = ratedCount;
     var failed = 0, newTens = 0;
+    final last = undoHistory.last;
+    final joins = group != null && identical(last?.group, group);
+    // Joining the rating before it: what the songs had before that one is what undo goes back to.
+    final before = joins ? _ratingsBefore : _ratingsBefore = {};
+    for (final t in list) {
+      before.putIfAbsent(t.id, () => t.rating);
+    }
+    final step = UndoStep('rating ${_songs(list)}', () => _restoreRatings(before), group: group);
+    if (!joins && before.isNotEmpty) undoHistory.add(step);
     for (final t in list) {
       final wasTen = t.rating == 10;
-      final ok = await _writeRatingInBackground(t.path, value);
-      if (!ok) {
+      if (!await _rateFile(t, value)) {
         failed++;
+        if (!joins) before.remove(t.id);
         continue;
-      }
-      final st = File(t.path).statSync();
-      _db.execute('UPDATE tracks SET rating = ?, mtime = ?, size = ? WHERE id = ?',
-          [value, st.modified.millisecondsSinceEpoch, st.size, t.id]);
-      t.rating = value;
-      for (final same in tracks) {
-        if (same.id == t.id && !identical(same, t)) same.rating = value;
       }
       if (value == 10 && !wasTen) newTens++;
     }
+    if (!joins && before.isEmpty) undoHistory.discard(step);
     notifyListeners();
     if (newTens > 0) _perfectTens.add(newTens);
     final milestone = libraryMilestoneCrossed(ratedBefore, ratedCount, tracks.length);
     if (milestone != null) _milestones.add(milestone);
+    return failed;
+  }
+
+  Future<bool> _rateFile(Track t, double? value) async {
+    if (!await _writeRatingInBackground(t.path, value)) return false;
+    final st = File(t.path).statSync();
+    _db.execute('UPDATE tracks SET rating = ?, mtime = ?, size = ? WHERE id = ?',
+        [value, st.modified.millisecondsSinceEpoch, st.size, t.id]);
+    t.rating = value;
+    for (final same in tracks) {
+      if (same.id == t.id && !identical(same, t)) same.rating = value;
+    }
+    return true;
+  }
+
+  Future<int> _restoreRatings(Map<int, double?> before) async {
+    var failed = 0;
+    final byId = {for (final t in tracks) t.id: t};
+    for (final e in before.entries) {
+      final t = byId[e.key];
+      if (t == null || !await _rateFile(t, e.value)) failed++;
+    }
+    notifyListeners();
     return failed;
   }
 

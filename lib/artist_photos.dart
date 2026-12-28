@@ -251,6 +251,27 @@ class ArtistPhotos extends ChangeNotifier {
     return b.takeBytes();
   }
 
+  /// Remembers the photo [artist] has now. Calling what it returns puts it back.
+  Future<Future<void> Function()> keep(String artist) async {
+    await open();
+    final k = _key(artist);
+    final was = _index[k];
+    final old = was?.file == null ? null : File(p.join(_dir!.path, was!.file!));
+    final bytes = old != null && await old.exists() ? await old.readAsBytes() : null;
+    return () async {
+      if (_index[k]?.file != was?.file) await _deleteFile(k);
+      if (was == null || (was.file != null && bytes == null)) {
+        // It hadn't been looked up yet (or its file was missing): look again.
+        _index.remove(k);
+        _queued.remove(k);
+      } else {
+        if (bytes != null) await old!.writeAsBytes(bytes, flush: true);
+        _index[k] = was;
+      }
+      _changed();
+    };
+  }
+
   /// Uses the picture at [source] for [artist] from now on.
   Future<void> setCustom(String artist, String source) async {
     await open();
