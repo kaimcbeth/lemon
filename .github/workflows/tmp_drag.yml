@@ -14,6 +14,7 @@ jobs:
       - run: bash tool/patch_platforms.sh
       - run: |
           sed -i '' "s#/demo/#/tmp/lemon-demo/#" lib/demo.dart
+          sed -i '' 's#await autoUpdater.checkForUpdates(inBackground: true);##' lib/updater.dart
           sed -i '' "s#enable: widget.demo == null#enable: true#" lib/ui/home.dart
       - run: bash tool/ci_step.sh "build" flutter build macos --debug
       - run: bash tool/tmp_drag/run.sh
