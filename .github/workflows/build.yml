@@ -65,6 +65,8 @@ jobs:
           if-no-files-found: warn
       - name: Screenshots with sample songs
         continue-on-error: true
+        # Usually 9 to 15 minutes. It can hang, and must not hold up the release.
+        timeout-minutes: 20
         run: |
           APP=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
           BIN=$(ls "$APP/Contents/MacOS/" | head -1)
