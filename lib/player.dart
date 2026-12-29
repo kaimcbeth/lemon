@@ -21,8 +21,11 @@ List<T> shuffleAfter<T>(List<T> queue, int index, Random random) =>
 
 /// Plays a queue of tracks and counts plays.
 class PlayerController extends ChangeNotifier {
-  PlayerController(this.library, {Random? random}) : _random = random ?? Random() {
+  PlayerController(this.library, {Random? random, AudioPlayer? audio})
+      : _random = random ?? Random(),
+        _player = audio ?? AudioPlayer() {
     _shuffle = library.getSetting('shuffle') == 'on';
+    _loopTrack = library.getSetting('loop_track') == 'on';
     _player.playerStateStream.listen((s) {
       if (s.processingState == ProcessingState.completed) _onCompleted();
       notifyListeners();
@@ -30,7 +33,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   final LibraryStore library;
-  final AudioPlayer _player = AudioPlayer();
+  final AudioPlayer _player;
   final Random _random;
   List<Track> _queue = [];
   int _index = -1;
@@ -38,6 +41,7 @@ class PlayerController extends ChangeNotifier {
   /// The queue in its own order, kept so turning shuffle off puts it back.
   List<Track> _ordered = [];
   bool _shuffle = false;
+  bool _loopTrack = false;
   bool _advancing = false;
   String? error;
 
@@ -72,6 +76,15 @@ class PlayerController extends ChangeNotifier {
   }
 
   void toggleShuffle() => shuffle = !shuffle;
+
+  /// Loop track on: the current song starts again when it ends. Next and Previous still change song.
+  bool get loopTrack => _loopTrack;
+
+  void toggleLoopTrack() {
+    _loopTrack = !_loopTrack;
+    library.setSetting('loop_track', _loopTrack ? 'on' : 'off');
+    notifyListeners();
+  }
 
   /// Plays [tracks], starting with the song at [start]. With no [start], begins at
   /// the top, or with a random song when shuffle is on.
@@ -121,7 +134,7 @@ class PlayerController extends ChangeNotifier {
     try {
       final t = current;
       if (t != null) library.recordPlay(t);
-      await _playIndex(_index + 1);
+      await _playIndex(_loopTrack ? _index : _index + 1);
     } finally {
       _advancing = false;
     }

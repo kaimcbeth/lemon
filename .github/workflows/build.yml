@@ -63,10 +63,22 @@ jobs:
             Lemon-mac.zip
             appcast.xml
           if-no-files-found: warn
+
+  # Its own job, which the release doesn't wait for: taking these on the Intel Mac that builds the app could
+  # crash the whole machine ("lost communication with the server"), and that failed the Mac build with it.
+  macos-screens:
+    needs: macos
+    runs-on: macos-26
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Lemon-mac
       - name: Screenshots with sample songs
-        continue-on-error: true
         run: |
-          APP=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
+          ditto -x -k Lemon-mac.zip app
+          APP=$(ls -d app/*.app | head -1)
           BIN=$(ls "$APP/Contents/MacOS/" | head -1)
           n=1
           for s in main browse tracks albums artists artistpage albumpage genres genrepage search rating menu welcome scanning soulseek downloads settings aero playlist smart tags duplicates timeline walk1 walk3 walk4 vis0 vis1 vis2 vis3; do

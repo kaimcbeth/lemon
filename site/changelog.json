@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.56",
+    "date": "2026-12-28",
+    "title": "Loop a song",
+    "changes": [
+      "A loop button sits beside shuffle, in the player bar and on the phone's Now Playing screen. Turn it on and the current song starts again each time it ends.",
+      "Next and Previous still change song, and the new song loops instead.",
+      "Lemon remembers whether it's on, the same as shuffle."
+    ]
+  },
+  {
     "version": "0.55",
     "date": "2026-12-28",
     "title": "Drag songs out as files",
