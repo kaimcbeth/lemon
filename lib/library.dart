@@ -201,6 +201,17 @@ Map<String, double> albumScores(Iterable<Track> tracks, RatingPrior prior) {
   return (rank: 1 + scores.values.where((s) => s > score).length, total: scores.length);
 }
 
+/// The place of every scored album in [scores] (see [albumScores]), best first, by [albumKeyOf]. Albums with the
+/// same score share a place, as in [albumRank].
+Map<String, int> albumRanks(Map<String, double> scores) {
+  final keys = scores.keys.toList()..sort((a, b) => scores[b]!.compareTo(scores[a]!));
+  final ranks = <String, int>{};
+  for (var i = 0; i < keys.length; i++) {
+    ranks[keys[i]] = i > 0 && scores[keys[i]] == scores[keys[i - 1]] ? ranks[keys[i - 1]]! : i + 1;
+  }
+  return ranks;
+}
+
 /// An album only gets a score once most of its songs are rated: more than half.
 bool hasEnoughRatedForScore(int rated, int songs) => rated > 0 && rated * 2 > songs;
 
