@@ -1,12 +1,22 @@
 [
   {
-    "version": "0.56",
+    "version": "0.57",
     "date": "2026-12-28",
     "title": "Undo",
     "changes": [
       "Cmd+Z (Ctrl+Z on Windows) takes back the last thing you did. Press it again to go further back.",
       "It works for ratings, song info, genres, artwork, artist photos and playlists.",
       "Songs you moved to the Trash come back too, with their play counts and places in playlists."
+    ]
+  },
+  {
+    "version": "0.56",
+    "date": "2026-12-28",
+    "title": "Loop a song",
+    "changes": [
+      "A loop button sits beside shuffle, in the player bar and on the phone's Now Playing screen. Turn it on and the current song starts again each time it ends.",
+      "Next and Previous still change song, and the new song loops instead.",
+      "Lemon remembers whether it's on, the same as shuffle."
     ]
   },
   {

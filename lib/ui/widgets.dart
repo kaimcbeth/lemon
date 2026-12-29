@@ -34,6 +34,24 @@ class ShuffleButton extends StatelessWidget {
       );
 }
 
+/// Loop the current song on/off: lemon when on, grey when off.
+class LoopTrackButton extends StatelessWidget {
+  const LoopTrackButton({super.key, required this.player, this.size = 20});
+  final PlayerController player;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        key: const ValueKey('loop-track'),
+        iconSize: size,
+        isSelected: player.loopTrack,
+        icon: Icon(Icons.repeat_one, color: Skin.white38),
+        selectedIcon: Icon(Icons.repeat_one_on_outlined, color: Skin.accent),
+        tooltip: player.loopTrack ? 'Loop track is on' : 'Loop track is off',
+        onPressed: player.toggleLoopTrack,
+      );
+}
+
 const kRowHeight = 22.0;
 
 String formatDuration(int ms) {
@@ -140,6 +158,7 @@ class PlayerBar extends StatelessWidget {
         ),
         IconButton(icon: const Icon(Icons.skip_next), onPressed: player.next, tooltip: 'Next'),
         ShuffleButton(player: player),
+        LoopTrackButton(player: player),
         const SizedBox(width: 12),
         if (t != null)
           GestureDetector(
