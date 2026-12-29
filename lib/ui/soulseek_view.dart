@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
@@ -958,6 +959,19 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                   'overall average. Short EPs get pulled toward your average more than long albums, so they have to '
                   'earn a high score. An album needs more than half its songs rated, and an artist 10 rated songs, to get one.',
                   style: note),
+              // The phone app has no album covers to put a rank on.
+              if (!Platform.isAndroid)
+                SwitchListTile(
+                  key: const ValueKey('show-album-ranks'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: widget.library.showAlbumRanks,
+                  title: const Text('Show rank on album covers'),
+                  subtitle: Text(
+                      'Each scored album\'s place among all your albums, in the bottom left of its cover.',
+                      style: note),
+                  onChanged: (on) => setState(() => widget.library.showAlbumRanks = on),
+                ),
               const SizedBox(height: 20),
               Text('PICTURES', style: h),
               SwitchListTile(

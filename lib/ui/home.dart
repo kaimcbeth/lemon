@@ -79,6 +79,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int? _anchor;
   List<Track> _view = const [];
   Map<String, double> _albumAvg = const {}; // whole-library album scores
+  Map<String, int> _albumRanks = const {}; // the ranks shown on covers; empty when that's off
   Section _section = Section.music;
 
   /// The library page (all music, or a playlist) that stays put while Soulseek, Downloads or Duplicates is open.
@@ -1095,6 +1096,7 @@ class _HomeScreenState extends State<HomeScreen> {
               _saveViewSettings();
             },
             newSince: lib.newSince,
+            ranks: _albumRanks,
           ),
         ),
         // Drag this line to give the covers or the songs more room.
@@ -1297,6 +1299,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onOpenArtist: ref.kind == PageKind.album ? () => _openPage(PageKind.artist, c.artist) : null,
       onArt: ref.kind == PageKind.album ? (art) => _setArtwork(c.tracks, art) : null,
       newSince: lib.newSince,
+      ranks: _albumRanks,
       minRating: min,
       onMinRating: ref.kind == PageKind.album
           ? null
@@ -1521,6 +1524,7 @@ class _HomeScreenState extends State<HomeScreen> {
             final prior = lib.ratingPrior;
             final singles = singleKeys(lib.tracks);
             _albumAvg = albumScores(lib.tracks, prior);
+            _albumRanks = lib.showAlbumRanks ? albumRanks(_albumAvg) : const {};
             var albums = const <Album>[];
             if (_albumView) {
               albums = groupAlbums(all, _albumSort, _albumAscending,

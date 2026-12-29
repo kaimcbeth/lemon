@@ -201,6 +201,17 @@ Map<String, double> albumScores(Iterable<Track> tracks, RatingPrior prior) {
   return (rank: 1 + scores.values.where((s) => s > score).length, total: scores.length);
 }
 
+/// Every scored album's place, by key (see [albumRank]), for the number on its cover.
+Map<String, int> albumRanks(Map<String, double> scores) {
+  final order = scores.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  final ranks = <String, int>{};
+  for (var i = 0; i < order.length; i++) {
+    final tied = i > 0 && order[i].value == order[i - 1].value;
+    ranks[order[i].key] = tied ? ranks[order[i - 1].key]! : i + 1;
+  }
+  return ranks;
+}
+
 /// An album only gets a score once most of its songs are rated: more than half.
 bool hasEnoughRatedForScore(int rated, int songs) => rated > 0 && rated * 2 > songs;
 
@@ -522,6 +533,13 @@ class LibraryStore extends ChangeNotifier {
   void setSetting(String key, String value) =>
       _db.execute('INSERT INTO settings(key, value) VALUES(?, ?) '
           'ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value]);
+
+  /// Whether album covers show the album's rank in their bottom-left corner. Off until turned on in Settings.
+  bool get showAlbumRanks => getSetting('album_ranks') == 'on';
+  set showAlbumRanks(bool on) {
+    setSetting('album_ranks', on ? 'on' : 'off');
+    notifyListeners();
+  }
 
   /// What album and artist scores are pulled toward: the average of every rated song.
   RatingPrior get ratingPrior => RatingPrior.of(tracks);
