@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../genres.dart';
 import '../library.dart';
 import '../musicbrainz.dart';
-import '../tags.dart';
 import 'genre_dialog.dart';
 import 'skin.dart';
 
@@ -107,8 +106,8 @@ class _FetchGenresDialogState extends State<FetchGenresDialog> {
       _applying = true;
       _error = null;
     });
-    final failed = await writeFieldsInBackground(jobs);
-    await widget.library.addFiles([for (final (p, _) in jobs) p]);
+    final failed = await widget.library
+        .writeTags('the genre${jobs.length == 1 ? ' of 1 song' : 's of ${jobs.length} songs'}', jobs);
     if (!mounted) return;
     if (failed > 0) {
       setState(() {

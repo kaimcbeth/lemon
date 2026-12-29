@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.57",
+    "date": "2026-12-28",
+    "title": "Undo",
+    "changes": [
+      "Cmd+Z (Ctrl+Z on Windows) takes back the last thing you did. Press it again to go further back.",
+      "It works for ratings, song info, genres, artwork, artist photos and playlists.",
+      "Songs you moved to the Trash come back too, with their play counts and places in playlists."
+    ]
+  },
+  {
     "version": "0.56",
     "date": "2026-12-28",
     "title": "Loop a song",

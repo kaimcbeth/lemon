@@ -15,7 +15,7 @@ import '../library.dart';
 import '../player.dart';
 import '../playlists.dart';
 import '../soulseek/client.dart';
-import '../tags.dart';
+import '../undo.dart';
 import '../visualizer.dart';
 import 'album_grid.dart';
 import 'art_drop.dart';
@@ -136,6 +136,9 @@ class _HomeScreenState extends State<HomeScreen> {
   // Number-key rating: "7" then "." within 2 seconds = 7.5.
   int? _pendingDigit;
   DateTime _pendingAt = DateTime(0);
+
+  /// Shared by "7" and the "." after it, so one Cmd+Z undoes both.
+  Object? _digitRating;
 
   LibraryStore get lib => widget.library;
   PlayerController get player => widget.player;
@@ -285,9 +288,9 @@ class _HomeScreenState extends State<HomeScreen> {
     return c == null ? const [] : [c];
   }
 
-  Future<void> _rate(List<Track> targets, double? rating) async {
+  Future<void> _rate(List<Track> targets, double? rating, {Object? group}) async {
     if (targets.isEmpty) return;
-    final failed = await lib.setRating(targets, rating);
+    final failed = await lib.setRating(targets, rating, group: group);
     if (failed > 0 && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text("Couldn't save the rating into $failed file${failed == 1 ? '' : 's'} "
@@ -301,6 +304,36 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _rateFromList(Track t, double? rating) {
     final bulk = HardwareKeyboard.instance.isShiftPressed && _selected.contains(t.id) && _selected.length > 1;
     return _rate(bulk ? _selectedTracks : [t], rating);
+  }
+
+  /// Cmd+Z: takes back the last change to ratings, song info, artwork, playlists or photos, or brings songs back
+  /// from the Trash, and says which.
+  Future<void> _undo() async {
+    _pendingDigit = null;
+    final UndoResult? r;
+    try {
+      r = await lib.undo();
+    } catch (e) {
+      _say("Couldn't undo that: $e");
+      return;
+    }
+    if (!mounted) return;
+    if (r != null) {
+      setState(() {
+        // A genre, artist or album picked in the browser may have just gone back to its old name.
+        if ((_genre != null && !lib.tracks.any((t) => t.browseGenre == _genre)) ||
+            (_artist != null && !lib.tracks.any((t) => t.browseArtist == _artist)) ||
+            (_album != null && !lib.tracks.any((t) => t.browseAlbum == _album))) {
+          _genre = _artist = _album = null;
+        }
+      });
+    }
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    _say(r == null
+        ? 'Nothing to undo.'
+        : r.failed == 0
+        ? 'Undid ${r.label}.'
+        : "Couldn't undo ${r.label} for ${r.failed} file${r.failed == 1 ? '' : 's'}.");
   }
 
   Future<void> _rateWithDialog(List<Track> targets) async {
@@ -354,9 +387,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (songs.isEmpty) return;
     final paths = songs.map((t) => t.path).toList();
     _say('Setting artwork…');
-    final failed = await writeFieldsInBackground([for (final p in paths) (p, const <String, String>{})],
+    final failed = await lib.writeTags(
+        'the new artwork on ${songs.length == 1 ? '“${songs.first.title}”' : '${songs.length} songs'}',
+        [for (final p in paths) (p, const <String, String>{})],
         picture: art.bytes, pictureMime: art.mime);
-    await lib.addFiles(paths);
     if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final n = paths.length - failed;
@@ -792,6 +826,14 @@ class _HomeScreenState extends State<HomeScreen> {
       return KeyEventResult.handled;
     }
     if (e is KeyRepeatEvent) return KeyEventResult.ignored;
+    // Cmd+Z undoes the last change, wherever you are in the window.
+    if (k == LogicalKeyboardKey.keyZ &&
+        (HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isControlPressed) &&
+        !HardwareKeyboard.instance.isShiftPressed &&
+        !HardwareKeyboard.instance.isAltPressed) {
+      _undo();
+      return KeyEventResult.handled;
+    }
     if (_section != Section.music && _section != Section.playlist && k != LogicalKeyboardKey.space) {
       return KeyEventResult.ignored;
     }
@@ -862,13 +904,13 @@ class _HomeScreenState extends State<HomeScreen> {
       final d = digit >= 0 ? digit : int.parse(ch!);
       _pendingDigit = d == 0 ? null : d;
       _pendingAt = DateTime.now();
-      _rate(_ratingTargets, d == 0 ? 10 : d.toDouble());
+      _rate(_ratingTargets, d == 0 ? 10 : d.toDouble(), group: _digitRating = Object());
       return KeyEventResult.handled;
     }
     if ((ch == '.' || ch == ',' || k == LogicalKeyboardKey.period || k == LogicalKeyboardKey.numpadDecimal) &&
         _pendingDigit != null) {
       if (DateTime.now().difference(_pendingAt) < const Duration(seconds: 2)) {
-        _rate(_ratingTargets, _pendingDigit! + 0.5);
+        _rate(_ratingTargets, _pendingDigit! + 0.5, group: _digitRating);
       }
       _pendingDigit = null;
       return KeyEventResult.handled;
@@ -1357,15 +1399,25 @@ class _HomeScreenState extends State<HomeScreen> {
       ];
 
   Future<void> _artistPhotoAction(ArtistPhotos photos, String artist, String choice) async {
+    /// Changes the photo, keeping the old one for Cmd+Z.
+    Future<void> change(Future<void> Function() to) async {
+      final putBack = await photos.keep(artist);
+      await to();
+      lib.undoHistory.add(UndoStep('the photo change for $artist', () async {
+        await putBack();
+        return 0;
+      }));
+    }
+
     switch (choice) {
       case 'photo-choose':
         final r = await FilePicker.platform.pickFiles(type: FileType.image, dialogTitle: 'Choose a photo of $artist');
         final path = r?.files.single.path;
-        if (path != null) await photos.setCustom(artist, path);
+        if (path != null) await change(() => photos.setCustom(artist, path));
       case 'photo-again':
-        await photos.findAgain(artist);
+        await change(() => photos.findAgain(artist));
       case 'photo-none':
-        await photos.remove(artist);
+        await change(() => photos.remove(artist));
     }
   }
 

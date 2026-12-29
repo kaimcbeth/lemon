@@ -42,6 +42,8 @@ jobs:
       - run: flutter create --platforms=macos,android --org com.kaimcbeth --project-name lemon .
       - run: bash tool/patch_platforms.sh
       - run: flutter pub get && dart run flutter_launcher_icons
+      # The real Trash, which the tests on Linux can't reach.
+      - run: bash tool/ci_step.sh "Trash test" flutter test test/system_trash_test.dart
       - run: bash tool/ci_step.sh "macOS build" flutter build macos --release --build-name "$(python3 tool/update_feeds.py version)" --build-number "$BUILD_NUMBER"
       - run: |
           APP=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
@@ -155,6 +157,8 @@ jobs:
       - run: flutter create --platforms=windows,macos,android --org com.kaimcbeth --project-name lemon .
       - run: bash tool/patch_platforms.sh
       - run: flutter pub get && dart run flutter_launcher_icons
+      # The real Recycle Bin, which the tests on Linux can't reach.
+      - run: bash tool/ci_step.sh "Recycle Bin test" flutter test test/system_trash_test.dart
       - run: bash tool/ci_step.sh "Windows build" flutter build windows --release --build-name "$(python tool/update_feeds.py version)" --build-number "$BUILD_NUMBER"
       - name: Installer (Inno Setup)
         env:

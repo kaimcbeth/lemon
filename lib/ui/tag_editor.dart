@@ -5,7 +5,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../id3.dart';
-import '../tags.dart';
 import '../library.dart';
 import 'art_drop.dart';
 import 'genre_dialog.dart';
@@ -120,9 +119,9 @@ class _TagEditorState extends State<_TagEditor> {
     setState(() => _saving = true);
     final paths = tracks.map((t) => t.path).toList();
     final art = _newArt, mime = _newArtMime, remove = _removeArt;
-    final failed = await writeFieldsInBackground([for (final p in paths) (p, changes)],
+    final failed = await widget.library.writeTags(
+        'changes to ${many ? '${paths.length} songs' : '“${tracks.first.title}”'}', [for (final p in paths) (p, changes)],
         picture: art, pictureMime: mime, removePicture: remove);
-    await widget.library.addFiles(paths);
     if (!mounted) return;
     if (failed > 0) {
       setState(() {

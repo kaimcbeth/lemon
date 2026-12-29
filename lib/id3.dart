@@ -351,30 +351,31 @@ class Id3Tag {
     'disc_no': ['TPOS'],
   };
 
+  /// Whether [f] holds one of the fields [keys] (from [editableFields], or 'mb_album_id'), or with [picture], a picture.
+  static bool holds(Id3Tag tag, Id3Frame f, Iterable<String> keys, {bool picture = false}) {
+    if (picture && f.id == 'APIC') return true;
+    if (keys.any((k) => editableFields[k]?.contains(f.id) ?? false)) return true;
+    if (f.id != 'TXXX' || !keys.contains('mb_album_id')) return false;
+    final c = tag.content(f);
+    final t = c == null ? null : decodeTxxx(c);
+    return t != null && t.$1.trim().toUpperCase() == kMbAlbumIdField.toUpperCase();
+  }
+
   /// Sets text fields (keys from [editableFields]); an empty value removes
   /// the field. [picture] replaces the cover art; [removePicture] deletes it.
   static bool writeFields(String path, Map<String, String> fields,
       {Uint8List? picture, String pictureMime = 'image/jpeg', bool removePicture = false}) {
     return rewrite(path, (tag, frames) {
       final version = tag.version == 4 ? 4 : 3;
+      frames.removeWhere((f) => holds(tag, f, fields.keys, picture: picture != null || removePicture));
       fields.forEach((key, value) {
         final ids = editableFields[key];
-        if (ids == null) return;
-        frames.removeWhere((f) => ids.contains(f.id) || (key == 'year' && (f.id == 'TYER' || f.id == 'TDRC')));
-        if (value.trim().isEmpty) return;
+        if (ids == null || value.trim().isEmpty) return;
         final id = key == 'year' ? (version == 4 ? 'TDRC' : 'TYER') : ids.first;
         frames.add(Id3Frame(id, 0, textData(version, value.trim())));
       });
       final mb = fields['mb_album_id'];
-      if (mb != null) {
-        frames.removeWhere((f) {
-          if (f.id != 'TXXX') return false;
-          final t = tag.content(f) == null ? null : decodeTxxx(tag.content(f)!);
-          return t != null && t.$1.trim().toUpperCase() == kMbAlbumIdField.toUpperCase();
-        });
-        if (mb.trim().isNotEmpty) frames.add(Id3Frame('TXXX', 0, txxxData(kMbAlbumIdField, mb.trim())));
-      }
-      if (picture != null || removePicture) frames.removeWhere((f) => f.id == 'APIC');
+      if (mb != null && mb.trim().isNotEmpty) frames.add(Id3Frame('TXXX', 0, txxxData(kMbAlbumIdField, mb.trim())));
       if (picture != null) {
         frames.add(Id3Frame('APIC', 0,
             Uint8List.fromList([0, ...latin1.encode(pictureMime), 0, 3, 0, ...picture])));
