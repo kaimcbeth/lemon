@@ -11,6 +11,7 @@ import 'package:lemon/soulseek/client.dart';
 import 'package:lemon/soulseek/shares.dart';
 import 'package:lemon/ui/album_grid.dart';
 import 'package:lemon/ui/home.dart';
+import 'package:lemon/ui/widgets.dart';
 import 'package:lemon/visualizer.dart';
 
 void main() {
@@ -38,6 +39,85 @@ void main() {
     expect(albumRank(single, scores), isNull);
     expect(albumRank([...best, ...last], scores), isNull);
     expect(albumRank([], scores), isNull);
+  });
+
+  test('every scored album gets its rank, and ties share one', () {
+    expect(albumRanks({'a': 7, 'b': 9, 'c': 8, 'd': 8}), {'b': 1, 'c': 2, 'd': 2, 'a': 4});
+    expect(albumRanks({}), isEmpty);
+  });
+
+  testWidgets('a setting puts the rank in the bottom left of album covers', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final dir = Directory.systemTemp.createTempSync('lemon-rank');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'), (_) async => dir.path);
+    final lib = LibraryStore();
+    await tester.runAsync(lib.open);
+    lib.loadDemo(demoTracks());
+    lib.setSetting('onboarded', '1');
+    lib.setSetting('library_view', 'albums');
+    final client = SoulseekClient(ShareIndex());
+    await tester.pumpWidget(MaterialApp(
+      home: HomeScreen(
+        library: lib,
+        player: PlayerController(lib),
+        client: client,
+        downloads: DownloadManager(client, lib),
+        onSharesChanged: () async {},
+        analyzer: AudioAnalyzer(),
+      ),
+    ));
+    await tester.pump();
+    final badge = find.byKey(const ValueKey('rank-badge'));
+    expect(badge, findsNothing);
+
+    // Turned on in Settings: the covers behind it change straight away.
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const ValueKey('show-album-ranks'));
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(lib.showAlbumRanks, isTrue);
+
+    final ranks = albumRanks(albumScores(lib.tracks, lib.ratingPrior));
+    expect(badge, findsNWidgets(ranks.length));
+    for (final e in ranks.entries) {
+      final tile = find.byKey(ValueKey(e.key));
+      final onTile = find.descendant(of: tile, matching: badge);
+      expect(tester.widget<Text>(find.descendant(of: onTile, matching: find.byType(Text))).data, '${e.value}');
+      final cover = tester.getRect(find.descendant(of: tile, matching: find.byType(ArtworkThumb)));
+      expect(tester.getRect(onTile).left - cover.left, closeTo(5, 1));
+      expect(cover.bottom - tester.getRect(onTile).bottom, closeTo(5, 1));
+    }
+
+    lib.showAlbumRanks = false;
+    await tester.pump();
+    expect(badge, findsNothing);
+  });
+
+  testWidgets('a long rank stays clear of the score on the smallest cover', (tester) async {
+    final tracks = [
+      for (var i = 0; i < 4; i++)
+        Track(id: i, path: '/$i.mp3', title: 'T$i', artist: 'A', album: 'B', rating: i == 0 ? null : 9)
+    ];
+    final album = groupAlbums(tracks, AlbumSort.title, true).single;
+    await tester.pumpWidget(MaterialApp(
+      home: Center(
+        child: SizedBox(
+          width: kMinCoverSize + 12,
+          child: AlbumTile(album: album, size: kMinCoverSize, selected: false, rating: ratingBadge(album), rank: 1234),
+        ),
+      ),
+    ));
+    expect(tester.takeException(), isNull);
+    final rank = tester.getRect(find.byKey(const ValueKey('rank-badge')));
+    expect(rank.right, lessThan(tester.getRect(find.byKey(const ValueKey('rating-badge'))).left));
   });
 
   testWidgets('selecting an album shows its rank under the songs, whatever the search', (tester) async {

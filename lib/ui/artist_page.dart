@@ -93,6 +93,7 @@ class CollectionPage extends StatefulWidget {
     this.onArt,
     required this.songs,
     this.newSince,
+    this.ranks = const {},
     this.minRating,
     this.onMinRating,
   });
@@ -130,6 +131,9 @@ class CollectionPage extends StatefulWidget {
   /// The song table (and anything under it).
   final Widget songs;
   final int? newSince;
+
+  /// Each album's rank by key, shown on the covers in the row of albums. Empty: no ranks.
+  final Map<String, int> ranks;
 
   /// The quick filter over the songs (artists and genres): only songs rated at least this, or null for all of them.
   final double? minRating;
@@ -365,6 +369,7 @@ class _CollectionPageState extends State<CollectionPage> {
                     selected: al.key == widget.selectedAlbum,
                     isNew: widget.newSince != null && al.isNewSince(widget.newSince!),
                     rating: ratingBadge(al),
+                    rank: widget.ranks[al.key],
                     // On a genre's page the albums are by many artists, so say whose each one is.
                     detail: genre ? al.artist : (al.year.isEmpty ? ' ' : al.year),
                     detailMuted: true,

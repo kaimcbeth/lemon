@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.58",
+    "date": "2026-12-29",
+    "title": "Ranks on album covers",
+    "changes": [
+      "Album covers can show the album's rank among all your albums: just the number, in the bottom left.",
+      "It's off to start with. Turn on \"Show rank on album covers\" in Settings, under Album Scores."
+    ]
+  },
+  {
     "version": "0.57",
     "date": "2026-12-28",
     "title": "Undo",

@@ -273,6 +273,7 @@ class AlbumGrid extends StatefulWidget {
     required this.coverSize,
     required this.onCoverSize,
     this.newSince,
+    this.ranks = const {},
     this.onArt,
   });
 
@@ -295,6 +296,9 @@ class AlbumGrid extends StatefulWidget {
 
   /// Albums added after this (milliseconds) that nobody has played yet get a small "new" dot. Null: no dots.
   final int? newSince;
+
+  /// Each album's rank by key (see [albumRanks]), shown on its cover. Empty: no ranks.
+  final Map<String, int> ranks;
 
   /// A picture dropped on an album's cover: that album's new artwork. Null: covers don't take drops.
   final void Function(Album album, PickedArt art)? onArt;
@@ -458,6 +462,7 @@ class _AlbumGridState extends State<AlbumGrid> {
                           selected: widget.selected.contains(a.key),
                           isNew: !a.isGroup && widget.newSince != null && a.isNewSince(widget.newSince!),
                           rating: ratingBadge(a),
+                          rank: widget.ranks[a.key],
                           detail: a.isArtist ? artistSummary(a) : (a.isGenre ? genreSummary(a) : null),
                           detailMuted: true,
                           onArt: widget.onArt == null || a.isGroup ? null : (art) => widget.onArt!(a, art),
@@ -623,6 +628,7 @@ class AlbumTile extends StatefulWidget {
       this.detailMuted = false,
       this.isNew = false,
       this.rating,
+      this.rank,
       this.onArt});
   final Album album;
   final double size;
@@ -633,6 +639,9 @@ class AlbumTile extends StatefulWidget {
 
   /// The rating number shown small in the cover's bottom-right corner (see [ratingBadge]).
   final String? rating;
+
+  /// The album's rank, shown small in the cover's bottom-left corner. Null shows nothing.
+  final int? rank;
 
   /// An extra line under the name (an artist's album and song count).
   final String? detail;
@@ -718,6 +727,18 @@ class _AlbumTileState extends State<AlbumTile> with SingleTickerProviderStateMix
           ),
         );
       },
+    );
+  }
+
+  Widget _rankBadge() {
+    return Container(
+      key: const ValueKey('rank-badge'),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text('${widget.rank}', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Skin.white70)),
     );
   }
 
@@ -838,9 +859,19 @@ class _AlbumTileState extends State<AlbumTile> with SingleTickerProviderStateMix
             ),
           if (widget.rating != null && (a.isArtist || !_hover))
             Positioned(
+              left: widget.rank == null ? null : 8,
               right: a.isArtist ? s * 0.08 : 8,
               bottom: a.isArtist ? s * 0.08 : 8,
-              child: _scoreBadge(a),
+              child: widget.rank == null
+                  ? _scoreBadge(a)
+                  : Row(children: [
+                      // On a small cover a long rank shrinks rather than running into the score.
+                      Expanded(
+                        child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: _rankBadge()),
+                      ),
+                      const SizedBox(width: 2),
+                      _scoreBadge(a),
+                    ]),
             )
           else if (widget.rating == null && !_hover && albumProgress(a) != null)
             Positioned(right: 8, bottom: 8, child: _progressBadge(a)),
