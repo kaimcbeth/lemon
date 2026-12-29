@@ -229,6 +229,26 @@ String progressTooltip(Album a) {
 /// The number in the corner of a cover: the score, whatever the sort. Null shows nothing.
 String? ratingBadge(Album a) => a.hasScore ? a.score.toStringAsFixed(1) : null;
 
+/// An album's line in the ranking: its place and score among the whole library's albums.
+typedef RankedAlbum = ({int rank, double score});
+
+/// The albums in [albums] that have a place in the ranking, best first (ties by artist, then title), and each one's
+/// place and score by key. [scores] is the whole library's ([albumScores]), so a search keeps the real places.
+({List<Album> albums, Map<String, RankedAlbum> ranking}) rankAlbums(List<Album> albums, Map<String, double> scores) {
+  final ranks = albumRanks(scores);
+  final ranking = {
+    for (final a in albums)
+      if (ranks[a.key] case final r?) a.key: (rank: r, score: scores[a.key]!),
+  };
+  final ranked = albums.where((a) => ranking.containsKey(a.key)).toList()
+    ..sort((a, b) {
+      var c = ranking[a.key]!.rank.compareTo(ranking[b.key]!.rank);
+      if (c == 0) c = _cmpStr(a.artist, b.artist);
+      return c != 0 ? c : _cmpStr(a.title, b.title);
+    });
+  return (albums: ranked, ranking: ranking);
+}
+
 /// The selection after clicking the tile [key] in [shown], as in Finder: a plain click picks just that tile,
 /// Cmd (or Ctrl) adds or removes it, and Shift picks every tile from [anchor] to it.
 Set<String> selectionAfterClick(List<Album> shown, Set<String> selected, String key, String? anchor,
@@ -256,7 +276,9 @@ const kMinCoverSize = 90.0;
 const kMaxCoverSize = 320.0;
 const kDefaultCoverSize = 150.0;
 
-/// Sort bar plus the grid of covers.
+const kRankRowHeight = 30.0;
+
+/// Sort bar plus the grid of covers, or the ranking: a list of albums, best first.
 class AlbumGrid extends StatefulWidget {
   const AlbumGrid({
     super.key,
@@ -274,9 +296,17 @@ class AlbumGrid extends StatefulWidget {
     required this.onCoverSize,
     this.newSince,
     this.onArt,
+    this.ranking,
+    this.onRankList,
   });
 
   final List<Album> albums;
+
+  /// Set: [albums] show as a list with these places and scores (see [rankAlbums]). Null: as covers.
+  final Map<String, RankedAlbum>? ranking;
+
+  /// Switches between the covers (false) and the ranking list (true). Null: no switch.
+  final ValueChanged<bool>? onRankList;
 
   /// The keys of the selected tiles (Cmd-click picks more than one).
   final Set<String> selected;
@@ -418,8 +448,16 @@ class _AlbumGridState extends State<AlbumGrid> {
       Expanded(
         child: shown.isEmpty
             ? Center(
-                child: Text(_find.text.isEmpty ? 'No $noun' : 'No $noun match “${_find.text.trim()}”',
+                child: Text(
+                    _find.text.isEmpty
+                        ? (widget.ranking != null
+                            ? 'No ranked albums here yet.\nAn album gets a place once more than half its songs are rated.'
+                            : 'No $noun')
+                        : 'No $noun match “${_find.text.trim()}”',
+                    textAlign: TextAlign.center,
                     style: TextStyle(color: Skin.white38)))
+            : widget.ranking != null
+            ? _rankList(shown, widget.ranking!)
             : LayoutBuilder(builder: (context, box) {
                 final tile = widget.coverSize + 12; // the cover, its selection ring and a small gap
                 final columns = ((box.maxWidth - 16) / tile).floor().clamp(1, 1000);
@@ -477,6 +515,73 @@ class _AlbumGridState extends State<AlbumGrid> {
     ]);
   }
 
+  Widget _rankList(List<Album> shown, Map<String, RankedAlbum> ranking) => Listener(
+        // A click under the last album clears the selection.
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (e) {
+          if (!_tileHit && !isSecondaryClick(e) && widget.selected.isNotEmpty &&
+              _scroll.offset + e.localPosition.dy > shown.length * kRankRowHeight + 4) {
+            widget.onSelect(const {});
+          }
+          _tileHit = false;
+        },
+        child: ListView.builder(
+          key: const ValueKey('rank-list'),
+          controller: _scroll,
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          itemExtent: kRankRowHeight,
+          itemCount: shown.length,
+          itemBuilder: (context, i) {
+            final a = shown[i];
+            return TrackDraggable(
+              tracks: () => _dragTracks(a),
+              onDragStarted: () => _narrowTo = null,
+              child: Listener(
+                onPointerDown: (e) => _down(a, e),
+                onPointerUp: (_) => _up(a),
+                child: RankRow(
+                  key: ValueKey(a.key),
+                  album: a,
+                  place: ranking[a.key]!,
+                  selected: widget.selected.contains(a.key),
+                  striped: i.isOdd,
+                ),
+              ),
+            );
+          },
+        ),
+      );
+
+  /// Covers or ranking, beside the view switch.
+  Widget _layoutSwitch() {
+    Widget button(bool list, IconData icon, String tip) {
+      final on = (widget.ranking != null) == list;
+      return Tooltip(
+        message: tip,
+        waitDuration: const Duration(milliseconds: 500),
+        child: InkWell(
+          key: ValueKey(list ? 'albums-ranking' : 'albums-covers'),
+          borderRadius: BorderRadius.circular(4),
+          onTap: on ? null : () => widget.onRankList!(list),
+          child: Container(
+            width: 26,
+            height: 22,
+            decoration: BoxDecoration(color: on ? Skin.white24 : null, borderRadius: BorderRadius.circular(4)),
+            child: Icon(icon, size: 14, color: on ? Skin.accent : Skin.white70),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(color: Skin.white10, borderRadius: BorderRadius.circular(5)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        button(false, Icons.grid_view, 'Covers'),
+        button(true, Icons.format_list_numbered, 'Ranking: every scored album, best first'),
+      ]),
+    );
+  }
+
   Widget _toolbar(int count) {
     final label = TextStyle(fontSize: 12, color: Skin.white70);
     return Container(
@@ -488,61 +593,68 @@ class _AlbumGridState extends State<AlbumGrid> {
         final roomy = box.maxWidth > 1100;
         return Row(children: [
           if (widget.leading != null) ...[widget.leading!(roomy), const SizedBox(width: 16)],
-          if (roomy) ...[Text('Sort by:', style: label), const SizedBox(width: 6)],
-          _Dropdown<AlbumSort>(
-            value: widget.sort,
-            items: {for (final s in AlbumSort.forGroup(widget.group)) s: s.labelFor(widget.group)},
-            // Ratings read best highest first.
-            onChanged: (s) =>
-                widget.onSort(s, s == AlbumSort.score && widget.sort != AlbumSort.score ? false : widget.ascending),
-          ),
-          const SizedBox(width: 6),
-          Tooltip(
-            message: widget.ascending ? 'Ascending (click for descending)' : 'Descending (click for ascending)',
-            waitDuration: const Duration(milliseconds: 500),
-            child: InkWell(
-              key: const ValueKey('sort-direction'),
-              borderRadius: BorderRadius.circular(5),
-              onTap: () => widget.onSort(widget.sort, !widget.ascending),
-              child: Container(
-                width: 24,
-                height: 22,
-                decoration: BoxDecoration(color: Skin.white10, borderRadius: BorderRadius.circular(5)),
-                child:
-                    Icon(widget.ascending ? Icons.arrow_upward : Icons.arrow_downward, size: 14, color: Skin.white70),
+          if (widget.onRankList != null) ...[_layoutSwitch(), const SizedBox(width: 14)],
+          // The ranking has one order and one size.
+          if (widget.ranking == null) ...[
+              if (roomy) ...[Text('Sort by:', style: label), const SizedBox(width: 6)],
+              _Dropdown<AlbumSort>(
+                value: widget.sort,
+                items: {for (final s in AlbumSort.forGroup(widget.group)) s: s.labelFor(widget.group)},
+                // Ratings read best highest first.
+                onChanged: (s) =>
+                    widget.onSort(s, s == AlbumSort.score && widget.sort != AlbumSort.score ? false : widget.ascending),
+              ),
+              const SizedBox(width: 6),
+              Tooltip(
+                message: widget.ascending ? 'Ascending (click for descending)' : 'Descending (click for ascending)',
+                waitDuration: const Duration(milliseconds: 500),
+                child: InkWell(
+                  key: const ValueKey('sort-direction'),
+                  borderRadius: BorderRadius.circular(5),
+                  onTap: () => widget.onSort(widget.sort, !widget.ascending),
+                  child: Container(
+                    width: 24,
+                    height: 22,
+                    decoration: BoxDecoration(color: Skin.white10, borderRadius: BorderRadius.circular(5)),
+                    child:
+                        Icon(widget.ascending ? Icons.arrow_upward : Icons.arrow_downward, size: 14, color: Skin.white70),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+            ],
+            Flexible(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 200), child: _findBox())),
+            const Spacer(),
+            if (roomy)
+              Text(
+                  '${_find.text.trim().isEmpty ? '' : '$count of '}${widget.albums.length} '
+                  '${widget.ranking != null ? 'ranked ' : ''}'
+                  '${switch (widget.group) {
+                    GridGroup.albums => 'album',
+                    GridGroup.artists => 'artist',
+                    GridGroup.genres => 'genre',
+                  }}${widget.albums.length == 1 ? '' : 's'}',
+                  style: TextStyle(fontSize: 11, color: Skin.white38)),
+            if (widget.ranking == null) ...[
+            const SizedBox(width: 16),
+            if (roomy) Text('Size:', style: label),
+            SizedBox(
+              width: 110,
+              child: SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 3,
+                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                  overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+                ),
+                child: Slider(
+                  value: widget.coverSize.clamp(kMinCoverSize, kMaxCoverSize),
+                  min: kMinCoverSize,
+                  max: kMaxCoverSize,
+                  onChanged: widget.onCoverSize,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 14),
-          Flexible(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 200), child: _findBox())),
-          const Spacer(),
-          if (roomy)
-            Text(
-                '${_find.text.trim().isEmpty ? '' : '$count of '}${widget.albums.length} '
-                '${switch (widget.group) {
-                  GridGroup.albums => 'album',
-                  GridGroup.artists => 'artist',
-                  GridGroup.genres => 'genre',
-                }}${widget.albums.length == 1 ? '' : 's'}',
-                style: TextStyle(fontSize: 11, color: Skin.white38)),
-          const SizedBox(width: 16),
-          if (roomy) Text('Size:', style: label),
-          SizedBox(
-            width: 110,
-            child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 3,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-              ),
-              child: Slider(
-                value: widget.coverSize.clamp(kMinCoverSize, kMaxCoverSize),
-                min: kMinCoverSize,
-                max: kMaxCoverSize,
-                onChanged: widget.onCoverSize,
-              ),
-            ),
-          ),
+          ],
         ]);
       }),
     );
@@ -608,6 +720,55 @@ class _Dropdown<T> extends StatelessWidget {
           },
         ),
       ),
+    );
+  }
+}
+
+/// One album in the ranking list: place, small cover, name, artist, year and score.
+class RankRow extends StatelessWidget {
+  const RankRow({super.key, required this.album, required this.place, required this.selected, this.striped = false});
+  final Album album;
+  final RankedAlbum place;
+  final bool selected, striped;
+
+  @override
+  Widget build(BuildContext context) {
+    final quiet = TextStyle(fontSize: 12, color: selected ? Skin.white70 : Skin.white54);
+    Widget text(String s, TextStyle style) => Text(s, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      color: selected ? Skin.accent.withValues(alpha: 0.22) : (striped ? Colors.white.withValues(alpha: 0.025) : null),
+      child: Row(children: [
+        SizedBox(
+          width: 40,
+          child: Text('${place.rank}',
+              key: const ValueKey('rank-number'),
+              textAlign: TextAlign.right,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: Skin.white70,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              )),
+        ),
+        const SizedBox(width: 14),
+        ArtworkThumb(path: album.coverPath, size: 24, radius: 3, placeholder: CoverPlaceholder(album: album, size: 24)),
+        const SizedBox(width: 10),
+        Expanded(flex: 5, child: text(album.title, const TextStyle(fontSize: 13, fontWeight: FontWeight.w500))),
+        const SizedBox(width: 12),
+        Expanded(flex: 4, child: text(album.artist, quiet)),
+        const SizedBox(width: 12),
+        SizedBox(width: 40, child: text(album.year, quiet)),
+        const SizedBox(width: 12),
+        Icon(Icons.star_rounded, size: 13, color: Skin.accent),
+        const SizedBox(width: 3),
+        SizedBox(
+          width: 28,
+          child: Text(place.score.toStringAsFixed(1),
+              maxLines: 1, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        ),
+      ]),
     );
   }
 }

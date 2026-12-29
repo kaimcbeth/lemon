@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.58",
+    "date": "2026-12-29",
+    "title": "Album rankings as a list",
+    "changes": [
+      "The Albums view has a new list button beside the view switch. It shows every album with a score in one compact list, best first, with its place, year and score.",
+      "Search or Find narrows the list, and each album keeps its real place.",
+      "Lemon remembers whether you were looking at covers or the list."
+    ]
+  },
+  {
     "version": "0.57",
     "date": "2026-12-28",
     "title": "Undo",

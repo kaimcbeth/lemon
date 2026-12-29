@@ -18,7 +18,7 @@ Keyboard: select a song, press `1`–`9` (`0` = 10), then `.` straight after for
 
 Mouse: drag a song's rating up or down, or double-click it to clear. With several songs selected, hold Shift while you do it to rate them all.
 
-Rating progress: a ring on each album cover fills as you rate its songs, and the album's score appears once more than half are rated. Singles (one or two songs, three songs when the release is named after one of them, or a name ending in "- Single" or "(Single)"; two and three song releases named "… EP" don't count) don't get an album score or a place in rankings; their songs keep their own ratings. Select an album and the line under its songs says where it ranks among all your scored albums. The Rated meter at the bottom of the sidebar shows how much of the whole library is rated, with a celebration at 10%, 25%, 50%, 75%, 90% and 100%.
+Rating progress: a ring on each album cover fills as you rate its songs, and the album's score appears once more than half are rated. Singles (one or two songs, three songs when the release is named after one of them, or a name ending in "- Single" or "(Single)"; two and three song releases named "… EP" don't count) don't get an album score or a place in rankings; their songs keep their own ratings. Select an album and the line under its songs says where it ranks among all your scored albums. The list button in the Albums view's toolbar shows all of them in rank order. The Rated meter at the bottom of the sidebar shows how much of the whole library is rated, with a celebration at 10%, 25%, 50%, 75%, 90% and 100%.
 
 Albums: Cmd-click (Ctrl-click on Windows) a cover to select more than one album, Shift-click to select a run of them; the songs underneath are all of theirs.
 

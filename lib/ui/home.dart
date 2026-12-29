@@ -95,6 +95,11 @@ class _HomeScreenState extends State<HomeScreen> {
   AlbumSort _albumSort = AlbumSort.artist;
   GridGroup _gridGroup = GridGroup.albums;
   bool _albumAscending = true;
+
+  /// The Albums view as a list in rank order instead of covers.
+  bool _rankList = false;
+  bool get _showRankList => _albumView && _gridGroup == GridGroup.albums && _rankList;
+  Map<String, RankedAlbum> _ranking = const {};
   double _coverSize = kDefaultCoverSize;
 
   /// Row height in the Tracks view (its Size slider): the covers are this minus a little.
@@ -152,6 +157,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _gridGroup = GridGroup.parse(lib.getSetting('album_group'));
     if (!AlbumSort.forGroup(_gridGroup).contains(_albumSort)) _albumSort = AlbumSort.artist;
     _albumAscending = lib.getSetting('album_ascending') != 'false';
+    _rankList = lib.getSetting('album_rank_list') == 'true';
     _coverSize = (double.tryParse(lib.getSetting('album_cover_size') ?? '') ?? kDefaultCoverSize)
         .clamp(kMinCoverSize, kMaxCoverSize);
     _trackRowHeight = (double.tryParse(lib.getSetting('tracks_row_height') ?? '') ?? kBigRowHeight)
@@ -978,6 +984,7 @@ class _HomeScreenState extends State<HomeScreen> {
       lib.setSetting('album_sort', _albumSort.name);
       lib.setSetting('album_group', _gridGroup.name);
       lib.setSetting('album_ascending', '$_albumAscending');
+      lib.setSetting('album_rank_list', '$_rankList');
       lib.setSetting('album_cover_size', _coverSize.toStringAsFixed(0));
       lib.setSetting('album_grid_share', _gridShare.toStringAsFixed(3));
       lib.setSetting('tracks_row_height', _trackRowHeight.toStringAsFixed(0));
@@ -1066,7 +1073,7 @@ class _HomeScreenState extends State<HomeScreen> {
           height: gridHeight,
           child: AlbumGrid(
             // Remembers how far down the covers were, so coming back from a page (or another view) finds them there.
-            key: PageStorageKey('grid-$_scrollScope-${_gridGroup.name}'),
+            key: PageStorageKey('grid-$_scrollScope-${_gridGroup.name}${_showRankList ? '-ranking' : ''}'),
             albums: albums,
             selected: _gridAlbums,
             onSelect: _selectGridAlbums,
@@ -1095,6 +1102,14 @@ class _HomeScreenState extends State<HomeScreen> {
               _saveViewSettings();
             },
             newSince: lib.newSince,
+            ranking: _showRankList ? _ranking : null,
+            onRankList: _gridGroup != GridGroup.albums
+                ? null
+                : (list) {
+                    setState(() => _rankList = list);
+                    _saveViewSettings();
+                    _focus.requestFocus();
+                  },
           ),
         ),
         // Drag this line to give the covers or the songs more room.
@@ -1525,6 +1540,11 @@ class _HomeScreenState extends State<HomeScreen> {
             if (_albumView) {
               albums = groupAlbums(all, _albumSort, _albumAscending,
                   group: _gridGroup, prior: prior, singles: singles);
+              if (_showRankList) {
+                final ranked = rankAlbums(albums, _albumAvg);
+                albums = ranked.albums;
+                _ranking = ranked.ranking;
+              }
               _gridAlbumList = albums;
               // The songs of every picked album, in grid order (all songs when none is picked).
               final sel = albums.where((a) => _gridAlbums.contains(a.key)).toList();
